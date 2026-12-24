@@ -28,7 +28,18 @@ The value also depends on how text is split into tokens. Two papers with differe
 
 **ROUGE** (Lin, 2004) is common for summaries, and it looks at the other direction. ROUGE-$`n`$ asks which share of the $n$-grams of the *reference* the candidate recovered. In our example it is again $5/6$ for single words, because both sentences have six words. ROUGE-L uses the longest common subsequence: the longest list of words that occurs in both texts in the same order, where gaps are allowed. Here it is “the cat on the mat”, five words out of six.
 
-Both scores fail when many different answers are good. “A feline rests upon the rug” means almost the same as the reference and shares only the word “the” with it. So overlap scores are useful where the reference limits the wording strongly, as in translation, and as cheap alarms after a change. They are no general measure of quality. **Learned metrics** compare meanings instead of words. BERTScore compares the embedding vectors of the tokens, and BLEURT and COMET are models trained on human ratings. They agree better with people, but they inherit the weaknesses of the data on which they were trained.
+Both scores fail when many different answers are good. “A feline rests upon the rug” means almost the same as the reference and shares only the word “the” with it. So overlap scores are useful where the reference limits the wording strongly, as in translation, and as cheap alarms after a change. They are no general measure of quality. Two older scores repair a part of this. **METEOR** also accepts word stems and synonyms as matches. **chrF** compares sequences of letters instead of words. This helps for languages with many word forms: “houses” and “house” share most of their letter sequences, although they are different words.
+
+**Learned metrics** compare meanings. **BERTScore** gives each token a vector from a language model and compares the vectors with the cosine. Each candidate token looks for its most similar reference token, and the average of these best values is the precision. Each reference token looks for its best candidate token, and this average is the recall. Take the candidate “feline rests” and the reference “the cat sleeps”, with these (invented) similarities:
+
+| | the | cat | sleeps |
+|---|---|---|---|
+| feline | 0.1 | 0.8 | 0.2 |
+| rests | 0.1 | 0.3 | 0.7 |
+
+The best values in the rows are 0.8 and 0.7, so the precision is 0.75. The best values in the columns are 0.1, 0.8 and 0.7, so the recall is $1.6/3=0.53$. The harmonic mean is $2\cdot0.75\cdot0.533/(0.75+0.533)=0.62$. No word is shared, and still the score sees the relation. It also sees a relation where it should not: “at five” and “at six” have very similar vectors.
+
+**COMET** goes one step further. It is trained on translations that people have rated. It reads the source sentence, the candidate and the reference, and predicts the rating. Reading the source matters, because a candidate can be good although the reference is unusual. Such metrics agree better with people than BLEU, but they inherit the weaknesses of their training data, for example for languages or topics that were not rated. A model that is optimized for such a metric can also learn its errors. So report two different metrics, and let people read a sample.
 
 **Perplexity** needs no candidate at all. It measures how well a model predicts a given text: it is $e$ to the average negative log-probability per token (Chapter 33). If each token of a text gets the probability $1/4$, the perplexity is 4. It is precise and cheap, and it is useful during pretraining. But it can only be compared between models with the same tokenizer and the same text, and a model that predicts text better does not always answer questions better.
 
@@ -73,9 +84,32 @@ There are several ways to look for contamination. If the training data are known
 
 The defences are private test sets, questions written after the training data were collected, and programs that generate new questions. A report must also fix the details. The prompt format, the examples in the prompt, the way the answer is read from the output and the decoding settings can move a score by several points. So two models can only be compared with the same test program.
 
+### Which benchmark measures what
+
+Interviewers often name a benchmark and ask what a score on it means. The table describes some that are frequently quoted.
+
+| Benchmark | Task | How it is checked | Main caution |
+|---|---|---|---|
+| MMLU | Four-option questions from 57 subjects | Right option | Nearly saturated, some wrong labels, a guess gives 25 percent |
+| GPQA | 448 hard questions in biology, physics and chemistry | Right option | Small; experts in the field reach about 65 percent |
+| Humanity's Last Exam | 2,500 expert questions from many fields | Short answer or option | Very hard questions also have debatable answers |
+| GSM8K | School mathematics in words | Final number | Saturated, in many training sets |
+| HumanEval | 164 small Python functions | Hidden tests | Very small, old and public |
+| SWE-bench | Repairs in real software | Tests of the project | Faulty tests and known solutions (see below) |
+| IFEval | About 500 prompts with 25 kinds of checkable instructions | A program | Checks the form, not whether the text is good |
+| SimpleQA | 4,326 short questions about facts | Correct, incorrect or not attempted | Facts from memory only |
+
+Two calculations show how to read such numbers. GPQA has 448 questions. With an accuracy of 0.65 the standard error is $\sqrt{0.65\cdot0.35/448}=0.023$, so an interval has about $\pm4.4$ points. A lead of two points on GPQA alone means little.
+
+SimpleQA separates wrong answers from missing ones. Suppose model A answers 40 percent correctly, 50 percent incorrectly, and does not try 10 percent. Model B has 35, 15 and 50. A has more correct answers. But among the attempted ones A is right in $40/90=44$ percent and B in $35/50=70$ percent. For a product in which wrong facts do harm, B is the better model.
+
+No list of public scores replaces a test on one's own task. Use public benchmarks to choose a few candidates, and decide with your own questions.
+
 ### Human and model judges
 
 For open questions, such as “write a friendly reply to this complaint”, there is no reference. People can compare two answers and say which is better. This captures the whole impression, but it is slow and expensive, and people disagree. So their agreement must be measured (Chapter 4 and question Q3), and written rules must say what counts more, for example correctness before style.
+
+People who compare answers also need a clear task. Show them the same information that the user had, hide the names of the models, change the order at random, and allow “equally good”. Let at least two people judge a part of the cases, to measure the agreement. Check for tiredness with a few cases whose answer is known.
 
 A language model can play the judge. This is fast and cheap, but such judges have known preferences: for the answer shown first, for longer answers, for a certain style, and for answers from their own model family (Chapter 36). Good practice is to show both orders, to compare the judge with trusted human labels, and to read the cases of disagreement. A judge also cannot check a fact that it does not know, and it often misses an error in a long argument. Wherever a program can check the result, use the program.
 
@@ -115,6 +149,12 @@ For multiple-choice questions, pretrained models are often fairly well calibrate
 
 Better signals are available. Sample several answers, group them by meaning, and use the share of the largest group. In the laboratory, the most frequent answer was right in 29 percent of the cases when fewer than 4 of 10 samples agreed, in 77 percent when 4 to 6 agreed, and practically always when 7 or more did. In this simulation wrong answers scatter; a model that repeats the same error would look equally sure. One can also train a small predictor of correctness on the hidden states, or use the score of a verifier. In each case the signal is then calibrated on held-out data (Chapter 11). A reliable confidence lets the system abstain, ask back or call a person when it is unsure.
 
+Two different properties should be measured. The first is the *size* of the confidence. Suppose that a model gives 10 answers with confidence 0.9, of which 7 are right, and 10 answers with 0.6, of which 6 are right. In the first group confidence and accuracy differ by 0.2, and in the second by 0. The **expected calibration error** weights the differences by the size of the groups: $0.5\cdot0.2+0.5\cdot0=0.1$.
+
+The second is the *order*: do right answers get higher values than wrong ones? Take three right answers with 0.9, 0.8 and 0.4, and two wrong ones with 0.7 and 0.3. There are $3\cdot2=6$ pairs of a right and a wrong answer. In five of them the right one has the higher value; only 0.4 against 0.7 is the wrong way round. The share $5/6=0.83$ is the **area under the ROC curve** (AUROC).
+
+The two are independent. If all values are divided by two, the order stays the same, but the size becomes wrong. **Temperature scaling** changes only the size: it divides the logits by one number that is fitted on held-out data (Chapter 11). So it can repair a model that is too sure in general. It cannot repair a wrong order, and for abstaining the order is what counts.
+
 ## Safety
 
 ### Harmful content and refusal
@@ -127,13 +167,21 @@ There is an error in the other direction too. “How do I kill a Python process?
 
 A safety evaluation asks two questions. Does the system keep to its policy when the wording, the language or the form of the input changes? And does it still answer legitimate requests that look similar on the surface? We build pairs of cases for the two questions. We record how many attempts were made and report the error rates for each policy category and type of input, with enough independent cases to state the uncertainty. This shows which control needs work and where a change would block useful answers.
 
+### Finding unknown failures
+
+A fixed test finds only the errors that somebody has thought of. In **red teaming**, people or programs with permission actively search for new failures of a system before the release. A useful campaign has a written scope and a policy that says what counts as a failure. Each finding is recorded with the exact input, version and effect. It is reproduced, repaired, and then becomes a regression test, together with harmless neighbours, so that the repair does not lead to needless refusals. The number of findings is no failure rate, because the cases were searched and not drawn at random.
+
+### Does the system treat groups equally?
+
+A filter for offensive language is tested on comments in two dialects. Among *harmless* comments it blocks 5 percent in dialect A and 15 percent in dialect B. The overall accuracy can be high, and still the users of dialect B are silenced three times as often. So compare the kinds of error for each group, and not only the accuracy. Take enough cases per group: with 100 harmless comments, 15 percent has a standard error of $\sqrt{0.15\cdot0.85/100}=3.6$ points. Another simple test changes only one word, such as a name or a pronoun, and looks whether the answer changes. Chapter 59 treats the different definitions of fairness.
+
 ### Prompt injection
 
 A model with tools reads web pages, documents and mails. These can contain sentences that look like instructions. The system must treat them as data, because they do not come from the user. Give the part that reads outside content only the permissions it needs. Put every action that changes something behind a check of who asked, who is affected and what was approved. Test the boundary with harmless dummy resources, and verify that an unauthorized action changes nothing (Chapter 151).
 
 ### Privacy and memorization
 
-Language models memorize parts of their training data, above all passages that occur many times, and can repeat them (Carlini et al., 2021). To measure this safely, one places unique dummy strings, called **canaries**, in the training data and tests whether the model reproduces them. A related question is **membership inference**: can one tell from the model's behaviour whether a certain record was in the training data? Removing duplicates lowers memorization a lot. Differential privacy (Chapter 57) gives a formal bound at some cost in quality. Output filters catch only literal copies. Fine-tuning on private data creates the same risks for these data.
+Language models memorize parts of their training data, above all passages that occur many times, and can repeat them (Carlini et al., 2021). To measure this safely, one places unique dummy strings, called **canaries**, in the training data and tests whether the model prefers them. Suppose that the sentence “the test code is 281734” was inserted, with a random number of six digits. We compute the probability that the model gives to this number and to all other $10^6$ possible numbers, and look at the rank of the inserted one. The **exposure** is $\log_2(10^6)-\log_2(\text{rank})$. If the model learned nothing, the rank is somewhere in the middle, for example 500,000, and the exposure is $\log_22=1$. If the inserted number has rank 4, the exposure is $19.9-2=17.9$: the model has memorized it almost completely. A related question is **membership inference**: can one tell from the model's behaviour whether a certain record was in the training data? Removing duplicates lowers memorization a lot. Differential privacy (Chapter 57) gives a formal bound at some cost in quality. Output filters catch only literal copies. Fine-tuning on private data creates the same risks for these data.
 
 ## Diagnosing production regressions
 
@@ -167,6 +215,14 @@ What if we had treated the two scores as independent? Then the variances would a
 **McNemar's test** uses the same idea. If the two models were equally good, each of the 130 questions on which they differ would favour A or B with equal chance, like a fair coin. We observe 80 against 50. The approximate test value is $(80-50)/\sqrt{130}=2.63$ standard deviations. With few such questions, use the exact binomial probabilities instead.
 
 A small p-value does not say that the improvement is worth the cost. Decide before the experiment which difference would matter, and look at the questions that got worse.
+
+### Many comparisons and repeated looks
+
+A new model is compared with the old one in 20 groups of questions. In one group it is significantly worse. Is this a real problem? Each test raises a false alarm with probability 5 percent. If nothing has changed at all, the chance of at least one false alarm among 20 independent tests is $1-0.95^{20}=0.64$. So one alarm is what we should expect.
+
+The **Bonferroni** correction demands a smaller p-value in each test, here $0.05/20=0.0025$. Then the chance of any false alarm is at most 5 percent, because probabilities of several events add up to at most their sum. The price is that real effects are found less often. A practical way is to name a few important groups in advance and test only them strictly. All others are only a reason to look closer, with new data.
+
+Looking again and again has the same effect. If we test after each day and stop as soon as the result is significant, we give chance many opportunities. Fix the number of questions in advance, or use a method made for repeated looks (Chapter 96).
 
 ### The independent sampling unit may be a family
 
@@ -207,6 +263,14 @@ Trying many prompts and settings on the test set and keeping the best also fits 
 ### Order swapping addresses one bias mechanism
 
 Many judges prefer the answer that they see first. A small model shows what swapping the order can repair. Let the judge's preference for A be a quality part plus a position part. A is better by 0.3, and the first place is worth 0.5. If A is first, the margin for A is $0.3+0.5=0.8$. If B is first, the margin for A is $0.3-0.5=-0.2$, and B wins. The average of the two is 0.3, exactly the quality part. So averaging both orders removes a *constant* position effect. It does not remove a preference for length or style, because that stays with the answer in both orders.
+
+**Removing the effect of length.** For length one can use a regression. Let $\Delta$ be the difference in length between A and B, in units of 100 tokens. We fit the judge's votes with
+
+```math
+P(\text{A wins})=\sigma(a+b\Delta).
+```
+
+The number $b$ describes how strongly the judge likes length, and $a$ the preference that remains when both answers are equally long. Suppose that the fit gives $a=0.2$ and $b=0.5$, and that A is on average 200 tokens longer, so $\Delta=2$. The judge prefers A with probability $\sigma(0.2+1)=0.77$. At equal length it is only $\sigma(0.2)=0.55$. So most of the lead came from the length. The length-controlled version of AlpacaEval works in this way; its authors report that the rank correlation with the human votes of Chatbot Arena rose from 0.94 to 0.98. One caution: sometimes a longer answer is better *because* it says more. Then the correction removes a real advantage.
 
 So a judge must be tested against people. Collect cases with careful human verdicts, including ties and hard cases. Measure the errors of the judge for each kind of task, answer length and language. A judge that agrees with people on short English summaries may fail on long proofs. Several judges with similar training can share the same blind spot, so their agreement is no independent confirmation.
 
@@ -408,7 +472,7 @@ The test finds only a memorized *file*. If the questions were scattered over the
 
 Would a perfect training procedure remove hallucinations? Kalai and Vempala (2024) and Kalai et al. (2025) argue that it would not, as long as the model always answers and learns only from the text. Their argument has three steps.
 
-**Generating is at least as hard as recognizing.** If you could always write a valid answer, you could use this ability to recognize valid answers. So consider the easier task: given an answer, say whether it is valid. A language model solves it indirectly, by calling an answer valid if its probability is above a threshold. Let $`\mathrm{err}_{\mathrm{iiv}}`$ be the error rate of this classifier (“is it valid”). The authors prove for the rate of invalid generated answers
+**Generating is at least as hard as recognizing.** If you could always write a valid answer, you could use this ability to recognize valid answers. So consider the easier task: given an answer, say whether it is valid. A language model solves it indirectly, by calling an answer valid if its probability is above a threshold. Let $`\mathrm{err}_{\mathrm{iiv}}`$ be the error rate of this classifier (“is it valid”). For the test, half of the answers shown to it are valid ones from the training distribution $p$, and half are errors, chosen evenly from the set of all errors. The authors prove for the rate of invalid generated answers
 
 ```math
 \mathrm{err}\ \ge\ 2\cdot\mathrm{err}_{\mathrm{iiv}}-\frac{|\mathcal V|}{|\mathcal E|}-\delta.
@@ -416,7 +480,25 @@ Would a perfect training procedure remove hallucinations? Kalai and Vempala (202
 
 Here $|\mathcal V|/|\mathcal E|$ is the number of valid answers divided by the number of invalid ones. For a birthday it is $1/364$, so this term is small. And $\delta$ measures how badly the model is calibrated at the threshold; training with cross-entropy keeps it small. So wherever valid and invalid answers cannot be told apart from the training data, a calibrated model must also generate errors.
 
-**Facts without a pattern.** The birthday of a person cannot be derived from anything else. One has seen it or not. How large is the share of facts that the model has never seen? Chapter 33 gives the Good–Turing estimate: it is about the share of mentions in the training data whose fact occurs exactly *once*, the **singleton rate** $\mathrm{sr}$. Many facts seen only once are a sign that many others were missed. For training data of $N$ mentions, with $|\mathcal E_c|$ for the number of wrong answers to question $c$, the bound is
+**The proof.** It needs only counting. Let $\mathcal V$ be the set of valid answers and $\mathcal E$ the set of errors. The model gives each answer $x$ a probability $\hat p(x)$. The classifier says “valid” if $\hat p(x)>1/|\mathcal E|$. Let $A$ be the set of answers above this threshold, and $B$ the rest. Write $\hat p(S)$ for the total probability that the model gives to a set $S$.
+
+*Mistake 1: an error is called valid.* Errors are shown evenly, so this happens with probability $|\mathcal E\cap A|/|\mathcal E|$. Each error in $A$ has more than $1/|\mathcal E|$ of the model's probability. So this share is at most $\hat p(\mathcal E\cap A)$: the model really generates these errors.
+
+*Mistake 2: a valid answer is called an error.* Valid answers are shown with the training probability $p$, so this happens with probability $p(B)$. Let $\delta=|p(A)-\hat p(A)|$, which is also $|p(B)-\hat p(B)|$. Then $p(B)\le\hat p(B)+\delta$. The set $B$ contains errors and valid answers. Each valid answer in $B$ has at most $1/|\mathcal E|$, so all of them together have at most $|\mathcal V|/|\mathcal E|$. This gives $p(B)\le\hat p(\mathcal E\cap B)+|\mathcal V|/|\mathcal E|+\delta$.
+
+*Together.* Each kind is shown in half of the cases, so twice the error rate of the classifier is the sum of the two probabilities:
+
+```math
+2\thinspace\mathrm{err}_{\mathrm{iiv}}\le\hat p(\mathcal E\cap A)+\hat p(\mathcal E\cap B)+\frac{|\mathcal V|}{|\mathcal E|}+\delta=\mathrm{err}+\frac{|\mathcal V|}{|\mathcal E|}+\delta.
+```
+
+The two parts of $\mathcal E$ together are all errors, and $\hat p(\mathcal E)$ is the rate at which the model generates errors. Moving two terms to the other side gives the bound.
+
+*A tiny example.* One valid answer and four errors, so the threshold is $1/4$. Training shows only the valid answer. The model gives it 0.6 and each error 0.1. Only the valid answer is above the threshold, so the classifier makes no mistake. The bound says $\mathrm{err}\ge0-0.25-0.4$, which is true but says nothing; really $\mathrm{err}=0.4$. The bound becomes strong only if there are many more errors than valid answers and the model is well calibrated.
+
+**Facts without a pattern.** The birthday of a person cannot be derived from anything else. One has seen it or not. How large is the share of facts that the model has never seen? Chapter 33 gives the Good–Turing estimate: it is about the share of mentions in the training data whose fact occurs exactly *once*, the **singleton rate** $\mathrm{sr}$. Many facts seen only once are a sign that many others were missed.
+
+Why this number? Imagine the $N$ mentions in the training data in random order. Take the last one away. It is new for a model that has seen only the other $N-1$ exactly if its fact occurs nowhere else, that is, if it is one of the facts seen once. Every mention is equally likely to be the last. So the probability that the last mention is new is the number of single facts divided by $N$, which is the singleton rate. And the next question of a user is like one more mention. For example, in the ten mentions a, a, a, b, b, c, d, e, e, f three facts occur once (c, d and f). The estimate is that $3/10$ of the next mentions concern an unknown fact. For training data of $N$ mentions, with $|\mathcal E_c|$ for the number of wrong answers to question $c$, the bound is
 
 ```math
 \mathrm{err}\ \ge\ \mathrm{sr}-\frac{2}{\min_c|\mathcal E_c|}-\frac{35+6\ln N}{\sqrt N}-\delta.
@@ -444,7 +526,21 @@ We have $n$ calibration questions with known answers. The system answers if its 
 
 The left side can be read easily: it is (number of wrong answers given $+1$) divided by $(n+1)$. We count the new question as if it went wrong. With $n=99$ and $\alpha=0.1$, the condition is that at most 9 of the calibration questions are answered wrongly. We lower the threshold as far as this allows.
 
-If the calibration questions and the new question are exchangeable, the expected loss on the new question is at most $\alpha$ (Angelopoulos et al., 2024). The reason in one sentence: the new question is just one of $n+1$ similar questions, so its expected loss is their average, and the rule keeps this average below $\alpha$ even if the new one is the worst.
+If the calibration questions and the new question are exchangeable, the expected loss on the new question is at most $\alpha$ (Angelopoulos et al., 2024).
+
+**The proof.** Imagine that we also knew the new question and its answer. Then we could use all $n+1$ questions and choose the smallest threshold $\lambda_0$ for which their average loss is at most $\alpha$:
+
+```math
+\frac1{n+1}\sum_{i=1}^{n+1}L_i(\lambda_0)\le\alpha.
+```
+
+*Step 1.* All $n+1$ questions play the same role in this choice. So none of them is special, and the expected loss of each one is the expected average. In particular $\mathbb E[L_{n+1}(\lambda_0)]\le\alpha$.
+
+*Step 2.* We do not know $L_{n+1}$. But it is at most 1. Our rule replaces it by 1, and the condition becomes stricter. So our threshold $\hat\lambda$ is at least as high as $\lambda_0$.
+
+*Step 3.* A higher threshold can only lower the loss, because fewer questions are answered. So $L_{n+1}(\hat\lambda)\le L_{n+1}(\lambda_0)$, and the expected loss is at most $\alpha$.
+
+Each step uses one assumption: exchangeable questions, a loss of at most 1, and a loss that falls with the threshold. If one of them fails, so does the guarantee. If even the strictest threshold misses the condition, the system must always abstain.
 
 Three limits must be stated. The guarantee is an average over many calibration sets; a single one can be unlucky. It fails if the real questions differ from the calibration questions. And it limits errors among *all* questions and says nothing about how many are answered. In the laboratory, with 500 calibration questions and the target 0.1, the mean rate is 0.0965. In a tenth of the repetitions it is above 0.1144, and the system answers 44 percent of the questions. Conformal language modelling (Quach et al., 2024) uses the same idea to sample answers until the set contains a good one with a guaranteed probability.
 
@@ -488,6 +584,12 @@ The same agent looks excellent or poor, depending on the question. Note that $0.
 An automatic check can be wrong in both directions. Zhu et al. (2025) examined ten agent benchmarks and found that seven had flaws in the check of the result and seven in the tasks. The most striking case is an agent that does nothing at all. In the airline part of $\tau$-bench some requests must be refused, such as changing a ticket that cannot be changed. There the right final state is “nothing changed”, and an agent that returns empty answers passes. It was counted as successful on 38 percent of the tasks, more than an agent based on GPT-4o. So always run trivial agents: one that does nothing and one that answers at random. If they score well, the test is broken.
 
 The opposite error rejects right solutions. SWE-bench Verified asks models to repair real programs and was for a long time the main test for coding agents. In February 2026 OpenAI stopped using it. In a subset of problems that they had examined, at least 59.4 percent had tests that reject correct solutions, and there were signs that models had seen the problems in training. They first recommended SWE-bench Pro and later withdrew this too, because they estimated that about 30 percent of its tasks are broken. The lesson is general: read a sample of the failures by hand, and write down how many of them are failures of the test.
+
+### When the score becomes the target
+
+A measure that is used as a goal loses its value over time. This is known as **Goodhart's law**. An agent that is rewarded when all tests pass can solve the task, or it can change the tests. A model trained on the votes of a judge learns longer answers. A team that is measured by a benchmark collects training data that look like it.
+
+So keep the check outside the reach of the system: the tests are not writable, and the result is computed in a separate environment. Look for solutions that are too good or too short. Compare the measured value with a second one that is not optimized, for example a sample read by people. If the first rises and the second does not, the score is being exploited (Chapter 35 discusses the same effect for reward models).
 
 ### Time horizons
 
@@ -807,7 +909,7 @@ for lo, hi in [(0.0, 0.4), (0.4, 0.7), (0.7, 1.01)]:
 
 **“Why is BLEU a poor metric for chatbots?”** It counts common word sequences with a reference. An open question has many good answers with other words, so the score follows the wording and not the quality. It was made for translation and for whole test sets, where references limit the wording.
 
-**“Which metrics do you use for a language model?”** It depends on the task. Perplexity during pretraining, exact match or programs that check the answer where a right answer exists, tests for code, faithfulness for summaries and RAG, and human or model judges with a rubric for open answers. Add cost, response time and refusals, and give an interval for each number.
+**“Which metrics do you use for a language model?”** *(Reported: Amazon, applied scientist, Glassdoor, 2025.)* It depends on the task. Perplexity during pretraining, exact match or programs that check the answer where a right answer exists, tests for code, faithfulness for summaries and RAG, and human or model judges with a rubric for open answers. Add cost, response time and refusals, and give an interval for each number.
 
 **“How would you detect benchmark contamination?”** Search the training data for long word sequences of the questions, if you have the data. Compare the score on the original questions with new or rewritten ones. Let the model complete the beginning of a question. Shuffle the answer options. Prefer private questions or questions written after the training data.
 
@@ -823,7 +925,7 @@ for lo, hi in [(0.0, 0.4), (0.4, 0.7), (0.7, 1.01)]:
 
 ## Hard interview questions with worked answers
 
-These questions follow the conventions of Chapter 1's question section. Evaluation has become a field of its own. Interviewers test whether you can state the uncertainty of a result, recognize a biased judge, and design a test that is hard to game.
+These questions follow the conventions of Chapter 1's question section. Questions marked as reported come from public collections of interview reports. They are unverified and in our wording. Evaluation has become a field of its own. Interviewers test whether you can state the uncertainty of a result, recognize a biased judge, and design a test that is hard to game.
 
 **Q1 (stats). “Two models get 80% and 83% on the same 500 questions. How much evidence is that, and how many questions would you use to detect a one-point difference?”** On each question let $d$ be 1 if only the second model is right, $-1$ if only the first is right, and 0 otherwise. Its mean is 0.03. If the models disagree on 20 percent of the questions, the mean of $d^2$ is 0.20, and the variance is $0.20-0.03^2\approx0.199$. The standard error is $\sqrt{0.199/500}=0.02$. So the difference is 1.5 standard errors: weak evidence. For an exact test, keep the two counts of disagreement.
 
@@ -840,6 +942,8 @@ For one point we use the formula for the minimum detectable effect and solve for
 where $p_o$ is the observed agreement and $p_e$ the agreement by chance. If both labels are equally frequent, $p_e=0.5$ and $\kappa=0.35/0.5=0.70$. If both raters say “safe” for 95 percent of the items without looking, they agree in $0.95^2+0.05^2=90.5$ percent of the cases, and $\kappa$ is 0. For more than two raters there are Fleiss' kappa and Krippendorff's alpha, and for ordered grades a weighted kappa.
 
 **Q4 (math). “How are Elo-style ratings computed from pairwise comparisons, as in Chatbot Arena, and what are their pitfalls?”** The Bradley–Terry model gives each model a strength $\theta$ and sets $P(i\text{ beats }j)=\sigma(\theta_i-\theta_j)$. We fit all strengths together by maximum likelihood. This is a logistic regression in which each comparison has $+1$ for model $i$ and $-1$ for model $j$. In contrast to step-by-step Elo updates, the result does not depend on the order of the votes. To get Elo points, multiply $\theta$ by $400/\ln10=174$. A lead of 100 points then means a winning probability of $1/(1+10^{-100/400})=0.64$. A bootstrap over the votes gives intervals.
+
+*Two models by hand.* A wins 60 of 100 comparisons against B. Let $\theta$ be the difference of their strengths. The log-likelihood is $60\log\sigma(\theta)+40\log(1-\sigma(\theta))$. The derivative of the first logarithm is $1-\sigma(\theta)$ and that of the second is $-\sigma(\theta)$. So the derivative of the sum is $60-100\thinspace\sigma(\theta)$. It is zero for $\sigma(\theta)=0.6$, so $\theta=\ln(0.6/0.4)=0.405$, which is $0.405\cdot174=70$ Elo points. The second derivative gives the uncertainty: $-100\cdot0.6\cdot0.4=-24$, so the standard error is $1/\sqrt{24}=0.204$, or 35 Elo points. With 100 votes the lead of 70 points has an interval of about $\pm70$. With 10,000 votes it would be $\pm7$.
 
 Pitfalls: only differences have a meaning, because adding a constant to all strengths changes nothing. The ranking depends on the prompts that visitors send, which may not be yours. Votes reward length and formatting, so some rankings add these as further variables. A provider can test many variants and publish the best. One number per model cannot describe cycles, in which A beats B, B beats C and C beats A. And a few points of difference with overlapping intervals are no ranking.
 
@@ -911,6 +1015,16 @@ print("Q5 entropy over distinct strings:", round(entropy(answers), 3), " semanti
 **Q19 (depth). “A report says the model has a time horizon of two hours. What does this mean, and what does it not mean?”** People need two hours for tasks that the model solves with probability one half, estimated from a logistic curve over the logarithm of human time. It does not mean that the model works two hours without help, or that it is reliable for such tasks. For 80 percent success the horizon was about five times shorter in the original study. Ask which tasks were used, how the human times were measured, and how wide the interval is.
 
 **Q20 (depth). “Your safety evaluation is clean. Why might the deployed model still behave differently?”** With $n$ clean cases the failure rate can still be about $3/n$. The test cases may differ from real requests in language, length or tools. Longer sessions give more chances for a failure. And the model may recognize a test: in one study the best model separated test from real transcripts with an area under the curve of 0.83. So use replayed real requests, compare tasks with and without signs of a test, limit the permissions of the system, and monitor after the release.
+
+**Q21 (design). “How would you evaluate how well a language model that you are responsible for performs?”** *(Reported: Visa, product manager, PracHub, 2026.)* First ask what the model does: chat, summaries, extraction of fields, or actions. Then ask what we can change. If the model comes from a provider, it is the prompt, the retrieval and the choice of the model. And ask whether the goal is a choice before the launch or the watching of a running system.
+
+Take the extraction of fields from invoices as an example. Before the launch, collect 500 real invoices of all important suppliers and formats, with checked fields. Measure per field how often it is right, and separately how often the model leaves it empty. An empty field goes to a person, while a wrong amount is paid. So put a cost on each error. Test the invoices that differ: handwriting, two currencies, credit notes. After the launch, compare with the corrections that people make, watch the share of empty fields, time and cost, and read a random sample each week, because nobody reports the errors that nobody notices. Each new kind of error becomes a test case, and no version is released that fails these cases.
+
+**Q22 (diagnosis). “After an upgrade the score from the model judge rose, but complaints rose too. How do you investigate?”** *(Reported as a follow-up: Visa, PracHub, 2026.)* First check both signals. Are there more complaints per conversation, or only more conversations? Did the way of reporting change? Then test the judge: let people judge 100 pairs of old and new answers without knowing which is which. If they disagree with the judge, the judge may like the longer or more polished answers of the new model. If they agree with it, the test questions differ from the real ones. Take the conversations with complaints and replay them through the old version. Group the failures: wrong facts, slower answers, more refusals, a changed format that breaks another program. The test set did not contain the group that fails, so add it. Until the cause is clear, go back to the old version for the affected group.
+
+**Q23 (decision). “A cheaper model scores slightly lower offline. How do you decide whether to switch?”** *(Reported as a follow-up: Visa, PracHub, 2026.)* Is the difference real? Suppose 80 against 82 percent on 1,000 questions, with disagreement on 10 percent. The standard error is about $\sqrt{0.10/1{,}000}=0.01$, so the difference is two standard errors: probably real, with an interval from 0 to 4 points. Which questions are lost? If they are rare and harmless, the loss may be acceptable. If they are payments, it is not. Then compare money: the saving per request against the cost of the additional errors. With a saving of 0.01 dollars and 2 percent more errors, an error may cost at most $0.01/0.02=0.50$ dollars. Consider a mixture, where only easy requests go to the cheap model. Finally test with a small share of the users, and fix in advance which loss stops the change.
+
+**Q24 (design). “Plan a RAG project starting from the evaluation.”** *(Reported: Google, Glassdoor, 2026.)* Begin with the decision that the evaluation must support: is the assistant good enough to replace the search page for this team? From it follow the measures: right and supported answers, right abstention, time. Collect 200 real questions, 40 of them without an answer in the documents, and label the passages. Build the simplest system, a word search with a fixed prompt, and measure it. This baseline shows where the losses are. Now each new part, such as embeddings, a re-ranker or a larger model, must earn its place by an improvement that is larger than the uncertainty. With 200 questions and 20 percent disagreement the smallest difference that we find reliably is $2.8\cdot\sqrt{0.2/200}=8.9$ points, so small steps need more questions. Keep 100 further questions untouched for the final decision.
 
 ## Exercises
 
@@ -1064,6 +1178,30 @@ All questions, numbers and solutions below are ours. The label “interview topi
 
 Check with programs or references where possible. For open answers use a judge that was tested against people in each language, with its two error rates. Report quality, refusals of harmless requests, violations of the policy, tokens and cost per task, and truncated inputs for each language. Give the average for the expected traffic and the equal average, and also the worst language. Correct for the fact that five languages are tested at once (Chapter 4). Fix before the start which loss blocks the launch in a language. After the launch, follow the same numbers on live traffic.
 
+**Exercise 37.29 (medium).** Compute the precision, the recall and F1 of BERTScore for the candidate “dog runs fast” and the reference “hound sprints”. The similarities are: dog 0.9 and 0.2, runs 0.1 and 0.8, fast 0.1 and 0.5 (first with “hound”, then with “sprints”).
+
+*Solution.* The best values of the candidate tokens are 0.9, 0.8 and 0.5, so the precision is $2.2/3=0.733$. The best values of the reference tokens are 0.9 and 0.8, so the recall is 0.85. F1 is $2\cdot0.733\cdot0.85/1.583=0.787$. The additional word “fast” lowers only the precision.
+
+**Exercise 37.30 (medium).** A judge's votes follow $P(\text{A wins})=\sigma(-0.3+0.4\Delta)$ with $\Delta$ the length difference in units of 100 tokens. A is 150 tokens longer. Which answer does the judge prefer, and which would it prefer at equal length?
+
+*Solution.* With $\Delta=1.5$ the argument is $-0.3+0.6=0.3$, and $\sigma(0.3)=0.574$: A wins. At equal length $\sigma(-0.3)=0.426$: B would win. The correction reverses the verdict.
+
+**Exercise 37.31 (medium).** Twelve mentions in the training data concern the facts a (4 times), b (3), c (2), d, e and f (once each). Estimate the probability that the next mention concerns an unknown fact. What does the estimate say if every fact occurs at least twice?
+
+*Solution.* Three facts occur once, so the estimate is $3/12=0.25$. If every fact occurs at least twice, the estimate is 0. This does not prove that nothing is missing. It says that new facts have become so rare that this sample gives no sign of them.
+
+**Exercise 37.32 (hard).** In the proof of the hallucination bound there are one valid answer and 364 errors. The model gives every one of the 365 birthdays the same probability, because it knows nothing. In the training distribution $p$ the true birthday has probability 1. Compute $\mathrm{err}$, the error rate of the classifier, $\delta$, and check the bound.
+
+*Solution.* The model errs with $\mathrm{err}=364/365=0.997$. The threshold is $1/364$, and each answer has $1/365$, which is below. So $A$ is empty and every answer is called an error. The classifier is right for all errors and wrong for the valid answer, so $`\mathrm{err}_{\mathrm{iiv}}=\frac12\cdot0+\frac12\cdot1=0.5`$. Both $p(A)$ and $\hat p(A)$ are 0, so $\delta=0$. The bound is $2\cdot0.5-1/364-0=0.997$. The two sides are almost equal ($1-1/364$ against $1-1/365$), so the bound cannot be improved much in general.
+
+**Exercise 37.33 (medium).** A team tests a new model in 10 groups of questions. The smallest p-value is 0.012. Is this significant after the Bonferroni correction? What is the chance of at least one p-value below 0.012 if nothing has changed?
+
+*Solution.* The corrected limit is $0.05/10=0.005$, so 0.012 is not significant. The chance is $1-0.988^{10}=0.114$ for independent groups. A value like this appears in one of nine such comparisons without any real effect.
+
+**Exercise 37.34 (medium, interview topic).** Model A on SimpleQA: 45 percent correct, 45 incorrect, 10 not attempted. Model B: 38, 12 and 50. Compute the accuracy among attempted questions. Which model is better if a wrong answer costs as much as a right one brings, and which if errors cost nothing?
+
+*Solution.* A: $45/90=50$ percent. B: $38/50=76$ percent. With equal cost A gets $45-45=0$ and B gets $38-12=26$ points per 100 questions, so B is better. If errors cost nothing, A is better with 45 against 38. The ranking depends on the rule, so state it.
+
 ### Check the small calculations of this chapter
 
 The next program repeats the calculations that we did by hand. If a number in the text were wrong, one of the tests would fail.
@@ -1148,6 +1286,27 @@ assert max(w for w in range(49) if (w + 1) / 50 <= 0.1) == 4 and 1 / 9 > 0.1 >= 
 assert near(1 - .05 ** (1 / 200), 0.0149) and math.ceil(ln(.05) / ln(.99)) == 299
 assert near([sig(.8 * math.log2(3)), 90 / 2 ** (ln(4) / .8)], [0.7804, 27.08], 0.005)
 assert near([.6 * .5 + .4 * .7, math.sqrt(.21 / 10), 274.667 / 80, 274.667 / 600], [0.58, 0.1449, 3.4333, 0.4578])
+# Later additions: BERTScore, benchmarks, calibration, repeated tests, length, proofs, ratings.
+def bert(S): S = np.array(S); P, R = S.max(1).mean(), S.max(0).mean(); return P, R, 2 * P * R / (P + R)
+assert near(bert([[.1, .8, .2], [.1, .3, .7]]), [.75, .5333, .6234]) and near(bert([[.9, .2], [.1, .8], [.1, .5]]), [.7333, .85, .7874])
+assert near([math.sqrt(.65 * .35 / 448), 1.96 * math.sqrt(.65 * .35 / 448), 40 / 90, 35 / 50], [.0225, .0442, .4444, .7])
+assert near(math.sqrt(.15 * .85 / 100), .0357) and near([math.log2(1e6) - 2, math.log2(1e6 / 5e5)], [17.93, 1], .01)
+assert near(.5 * .2, .1) and np.mean([r > w for r in (.9, .8, .4) for w in (.7, .3)]) == 5 / 6
+assert near([1 - .95 ** 20, .05 / 20, 1 - .988 ** 10], [.6415, .0025, .1137])
+assert near([sig(1.2), sig(.2), sig(.3), sig(-.3)], [.7685, .5498, .5744, .4256])
+def bound(p, ph, valid):                                      # both sides of the hallucination bound
+    p, ph, valid = map(np.asarray, (p, ph, valid)); E = (~valid).sum(); A = ph > 1 / E
+    iiv = .5 * p[~A].sum() + .5 * (A & ~valid).sum() / E
+    return ph[~valid].sum(), 2 * iiv - valid.sum() / E - abs(p[A].sum() - ph[A].sum()), iiv
+assert near(bound([1, 0, 0, 0, 0], [.6] + [.1] * 4, np.arange(5) == 0), [.4, -.65, 0])
+assert near(bound([1.] + [0] * 364, [1 / 365] * 365, np.arange(365) == 0), [364 / 365, 1 - 1 / 364, .5], 1e-9)
+g = np.random.default_rng(0)
+for _ in range(500):
+    n = int(g.integers(3, 12)); v = np.arange(n) < g.integers(1, n); p = g.dirichlet(np.ones(n)) * v; p /= p.sum()
+    left, right, _iiv = bound(p, g.dirichlet(np.ones(n) * .5), v); assert left >= right - 1e-12
+cnt = Counter("aaabbcdeef"); assert sum(c == 1 for c in cnt.values()) == 3
+th = ln(1.5); assert near([sig(th), th * 400 / ln(10), 1 / math.sqrt(24) * 400 / ln(10)], [.6, 70.44, 35.46], .01)
+assert near([math.sqrt(.1 / 1000), .01 / .02, 2.8 * math.sqrt(.2 / 200), 45 / 90, 38 / 50], [.01, .5, .0885, .5, .76])
 print("all small examples of this chapter: passed")
 ```
 
@@ -1173,5 +1332,5 @@ Jurafsky and Martin, *Speech and Language Processing* (3rd ed. draft), covers ev
 
 For the theory sections added in November 2026: Miller, "Adding error bars to evals" (2024, arXiv:2411.00640); Heineman et al., "Signal and noise" (2025, arXiv:2508.13144); Maia Polo et al., "tinyBenchmarks" (2024, arXiv:2402.14992); Singh et al., "The leaderboard illusion" (2025, arXiv:2504.20879); Oren et al., "Proving test set contamination in black box language models" (2023, arXiv:2310.17623); Shi et al., "Detecting pretraining data from large language models" (Min-K%, 2023, arXiv:2310.16789); Duan et al., "Do membership inference attacks work on large language models?" (2024, arXiv:2402.07841); Kalai and Vempala, "Calibrated language models must hallucinate" (2024, arXiv:2311.14648); Kalai et al., "Why language models hallucinate" (2025, arXiv:2509.04664); Angelopoulos et al., "Conformal risk control" (2024, arXiv:2208.02814); Quach et al., "Conformal language modeling" (2024, arXiv:2306.10193); Chung et al., "UniMax" (2023, arXiv:2304.09151); Wendler et al., "Do llamas work in English?" (2024, arXiv:2402.10588). The cited work describes the assumptions behind the hallucination bounds and the grading trade-offs.
 
-*Added in December 2026.* On multilingual tests: Singh et al., [Global-MMLU](https://arxiv.org/abs/2412.03304) (2024). On agents: Yao et al., [τ-bench](https://arxiv.org/abs/2406.12045) (2024); Zhu et al., [best practices for agentic benchmarks](https://arxiv.org/abs/2507.02825) (2025); Kwa et al., [measuring the ability to complete long tasks](https://arxiv.org/abs/2503.14499) (2025). On coding tests: OpenAI, [why we no longer evaluate SWE-bench Verified](https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/) and [separating signal from noise in coding evaluations](https://openai.com/index/separating-signal-from-noise-coding-evaluations) (2026). On models that recognize tests: Needham et al., [Large language models often know when they are being evaluated](https://arxiv.org/abs/2505.23836) (2025). These sources were read as abstracts and search extracts, and the numbers quoted are those of the authors. Public interview guides, for example [InterviewBit](https://www.interviewbit.com/varsity/blog/llm-interview-ques/) and [a question bank for evaluation engineers](https://vionwinnie.github.io/engineering/ml-evaluation-engineer-question-bank/), name metrics, model judges and contamination as subjects. They are preparation guides and not records of particular interviews.
+*Added in December 2026.* On multilingual tests: Singh et al., [Global-MMLU](https://arxiv.org/abs/2412.03304) (2024). On agents: Yao et al., [τ-bench](https://arxiv.org/abs/2406.12045) (2024); Zhu et al., [best practices for agentic benchmarks](https://arxiv.org/abs/2507.02825) (2025); Kwa et al., [measuring the ability to complete long tasks](https://arxiv.org/abs/2503.14499) (2025). On coding tests: OpenAI, [why we no longer evaluate SWE-bench Verified](https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/) and [separating signal from noise in coding evaluations](https://openai.com/index/separating-signal-from-noise-coding-evaluations) (2026). On models that recognize tests: Needham et al., [Large language models often know when they are being evaluated](https://arxiv.org/abs/2505.23836) (2025). These sources were read as abstracts and search extracts, and the numbers quoted are those of the authors. Public interview guides, for example [InterviewBit](https://www.interviewbit.com/varsity/blog/llm-interview-ques/) and [a question bank for evaluation engineers](https://vionwinnie.github.io/engineering/ml-evaluation-engineer-question-bank/), name metrics, model judges and contamination as subjects. They are preparation guides and not records of particular interviews. The questions marked as reported come from [PracHub](https://prachub.com/interview-questions/evaluating-an-llm-in-production-offline-test-sets-graders-and-live-product-metrics), [Glassdoor](https://clear.glassdoor.nl/Interview/applied-scientist-interview-questions-SRCH_KO0,17_IP47.htm) and the collection [50 RAG interview questions reported from real loops](https://aiengineeringinsider.substack.com/p/50-rag-interview-questions-reported) (2026). On benchmarks: Phan et al., [Humanity’s Last Exam](https://arxiv.org/abs/2501.14249) (2025); Wei et al., [SimpleQA](https://arxiv.org/abs/2411.04368) (2024); Zhou et al., [IFEval](https://arxiv.org/abs/2311.07911) (2023). On length: Dubois et al., [Length-Controlled AlpacaEval](https://arxiv.org/abs/2404.04475) (2024).
 
