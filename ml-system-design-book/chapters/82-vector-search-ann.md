@@ -535,7 +535,7 @@ How much memory do the links need? The bottom layer has $2M$ links of 4 bytes pe
 
 ### Are the layers necessary?
 
-In the same program we also searched only in the bottom layer, from the same starting point. The result was the same: 93.4 percent with 218 distances instead of 221. Munyampirwa et al. (2025) report this for 13 larger collections with many dimensions. Their explanation is the hubness from the beginning of the chapter. Some points are neighbours of very many others and are linked to distant regions. So the bottom layer has its own motorways. Without the upper layers, an index needs less memory. In few dimensions, where hubs are rare, the layers help.
+In the same program we also searched only in the bottom layer, from the same starting point. The result was the same: 93.4 percent with 218 distances instead of 221. Munyampirwa et al. (2025) report this for 13 larger collections with many dimensions. Their explanation is the hubness from the beginning of the chapter. Some points are neighbours of very many others and are linked to distant regions. So the bottom layer has its own motorways. Without the upper layers, an index needs less memory. In few dimensions, where hubs are rare, the layers help. The authors draw the border at about 32.
 
 ### Why greedy search on a graph finds neighbours, and when it cannot
 
@@ -610,7 +610,7 @@ There is no guarantee for all data. Indyk and Xu (2023) constructed collections 
 
 ### Graphs on disk
 
-A solid-state disk is about 25 times cheaper per byte than memory, but one read takes about 100 microseconds, a thousand times longer than from memory. An HNSW that lies on a disk would need hundreds of reads one after the other.
+A solid-state disk is about 25 times cheaper per byte than memory (we will see prices in the section on hardware), but one read takes about 100 microseconds, a thousand times longer than from memory. An HNSW that lies on a disk would need hundreds of reads one after the other.
 
 **DiskANN** (2019) reduces them with three ideas. Short codes of all vectors stay in memory and tell the way, so that no read is needed just to decide where to go. On the disk, each block contains the full vector of a point *and* its links, so one read brings both. And the search reads the blocks of the best four open points at the same time, because a disk can do many reads in parallel. For 40 expanded points, these are 10 rounds of 100 microseconds, or 1 millisecond. The full vectors that were read on the way are used for the exact order at the end. A billion vectors fit on one machine in this way.
 
@@ -642,7 +642,7 @@ Then come the hard cases: the same measurement for each language, for queries wi
 
 Somebody types “red wooden chair” and searches among *pictures*. The model gives texts and pictures vectors in the same space (Chapter 36). But the text vectors usually lie in a region of their own, away from the pictures. For a graph this is unpleasant. Its links were chosen so that one walks well from picture to picture. The true neighbours of a text can be pictures that are far apart from each other, so no short walk connects them. The same index can then find, for example, 99 percent for picture queries and only 80 for text queries.
 
-So test with the kind of queries that will really come. Open more cells or use a larger $ef$ for text queries. Newer graphs are built with a sample of real queries: two pictures that are both near the same query get a link, even if they are far apart from each other.
+So test with the kind of queries that will really come. Open more cells or use a larger $ef$ for text queries. Newer graphs, such as OOD-DiskANN (2022) and RoarGraph (2024), are built with a sample of real queries: two pictures that are both near the same query get a link, even if they are far apart from each other. The authors of the first report that text queries on an index of pictures can need ten times longer or more than picture queries for the same recall.
 
 ### Building a very large index
 
@@ -664,7 +664,7 @@ If the data do not fit into memory, they are divided with $k$-means into overlap
 
 **Separate parts.** If each query names a customer, each customer gets an index of their own. The filter then costs nothing, and data of different customers never mix.
 
-A good system chooses for each query. It estimates $s$ from statistics. If the allowed set is small, for example below 50,000 vectors, it compares with all of them. If $s$ is large, it searches first and filters afterwards. The choice is made by a **planner**, as in any database. Studies from 2026 of databases with vector functions found that the automatic choice is often wrong: the system uses the approximate index although a complete comparison would be just as fast, and exact.
+A good system chooses for each query. It estimates $s$ from statistics. If the allowed set is small, for example below 50,000 vectors, it compares with all of them. If $s$ is large, it searches first and filters afterwards. The choice is made by a **planner**, as in any database. The choice is difficult. A study from 2026 found that the planner of pgvector, the vector extension of the database PostgreSQL, often takes the approximate index although a complete comparison would be just as fast, and exact.
 
 ### When filter and query are related
 
@@ -898,71 +898,405 @@ Run such a test with every release. Use cases in which each forbidden entry woul
 
 ### Writing safely
 
-A new vector is first written to a log on several disks. Only then does the service answer “stored”. If the machine fails, the delta is built again from the log. Does the user see their own new document at once? If this is required, the search must wait until the delta has read the log up to this entry, or it searches the newest part of the log directly. Otherwise say honestly that new entries appear within some seconds.
+A seller adds a chair, and our service answers “stored”. One second later the machine loses its power. The delta was in memory, so the chair is gone, although we have promised the opposite. How can we keep the promise without rebuilding a large index at every write?
+
+We write the *change* to a disk before anything else. The file in which the changes stand one after the other is called a **write-ahead log**. Appending a line at its end is quick, whereas the index itself would have to be changed in many places. The order of the steps is what matters. First the line is written to the logs of several machines. Then the service answers “stored”. Then the delta is updated. If a machine fails after the first step, the line is still there, and the delta can be calculated again by reading the log from the beginning.
+
+Three details are often asked. What if the power fails in the *middle* of a line? Then half a line stands at the end of the file, and reading it as a change would be a mistake. So each line begins with a number that is calculated from its content, a check number. When reading, we calculate it again. If it does not fit, the line was not finished, and nobody has been told “stored” for it, so it may be ignored.
+
+What if the answer “stored” gets lost on the way? Then the seller’s program sends the same change again. This must not create a second chair. If the change says “chair 17 *has* this vector” and not “add a chair”, applying it twice gives the same state as applying it once. Such an operation is called **idempotent**.
+
+And does the log grow forever? No. From time to time, for example when a new base is built, the complete state is saved together with the place in the log up to which it is valid. After a failure, we load this state and apply only the lines behind this place. This also bounds the time of the recovery. With 100 new vectors per second and one saved state per day, up to $100\cdot86400=8.64$ million lines must be read. If one machine applies 50,000 per second, this takes almost three minutes, and with a state saved every hour about seven seconds.
+
+The next program contains such a log. The test is stricter than what one usually does: it lets the machine die after *every* possible number of bytes and checks that exactly the completely written changes come back.
+
+```python
+import json, zlib
+# A log that survives a crash in the middle of a write. Each line: check number, a space, the change itself.
+def line(change): body = json.dumps(change); return f"{zlib.crc32(body.encode()):08x} {body}\n".encode()
+def replay(data, rows=(), done=0):
+    """Apply all complete lines after position `done`. Stop at the first damaged one."""
+    rows = dict(rows)
+    for raw in data[done:].splitlines(keepends=True):
+        body = raw[9:-1]
+        if not raw.endswith(b"\n") or raw[:8] != f"{zlib.crc32(body):08x}".encode(): break
+        c = json.loads(body); done += len(raw)
+        if c["op"] == "put": rows[c["key"]] = c["vector"]
+        else: rows.pop(c["key"], None)
+    return rows, done
+changes = [{"op": "put", "key": "A", "vector": [1, 0]}, {"op": "put", "key": "B", "vector": [0, 1]}, {"op": "put", "key": "A", "vector": [3, 4]}, {"op": "delete", "key": "B"}]
+log, ends, states = b"", [0], [{}]
+for c in changes: log += line(c); ends.append(len(log)); states.append(replay(log)[0])
+for died in range(len(log) + 1):                                             # the machine dies after ANY number of bytes
+    safe = sum(e <= died for e in ends[1:]); assert replay(log[:died])[0] == states[safe]       # exactly the changes that were completely written
+saved, place = replay(log[:ends[2]]); assert replay(log, saved, place)[0] == states[-1] == {"A": [3, 4]}   # a saved state plus the rest of the log
+again, _ = replay(log + line(changes[2])); assert again == states[-1]       # the same change delivered twice does no harm
+broken = bytearray(log); broken[ends[1] + 20] ^= 1; assert replay(bytes(broken))[0] == states[1]               # one wrong bit in the second line: stop before it
+print(f"{len(log) + 1} possible moments of a crash tested; state at the end {states[-1]}")
+```
+
+All 198 moments of a crash give the right state, a single wrong bit in the second line is noticed, and the same change delivered twice does no harm. Look at the last tests in the program: they are the three details from above.
+
+**Does a user see their own change at once?** Suppose that the write goes to one machine and the next search to another one, which has read the log only up to line 500, while our chair stands in line 507. The search does not find it, and the user believes that the upload has failed. There are two honest solutions. The answer to the write contains the number 507, the next search sends it along, and the machine waits until it has read the log so far. Or we say on the page that new entries appear within some seconds. The same question exists for every copy of a database, and it is called “read your own writes”.
 
 ## One query through the whole service
 
-A user of a shop photographs a chair. We follow the request through a service with one billion vectors, IVF with one-bit codes in memory, and full vectors on disk. The times are typical orders of magnitude.
+So far we have looked at the parts separately. Now a user of a shop photographs a chair, and we follow this one request through a service with one billion vectors of 768 numbers. It uses IVF with one-bit codes in memory and keeps the full vectors on disks. The vectors are divided at random over four shards, so each shard has 250 million of them, in 25,000 cells of 10,000. All times and speeds in this section are assumptions of a typical size.
 
-The picture is made small and goes to the model, which returns a vector with 768 numbers, its version and the length 1. This takes 8 milliseconds and is the longest step of all. The service checks that the version fits the index. It reads the filter: in stock, deliverable to Italy, visible for everybody. The statistics say that 30 percent of the items fulfil it. So it will search with the filter inside the cells.
+**From the picture to the vector.** The picture is made small and goes to the model, which returns 768 numbers. They are scaled to length 1, and the vector carries the version of the model. This takes about 8 milliseconds and is one of the longest steps. The service compares the version with that of the index, because a wrong version would give nonsense without any error message.
 
-The request goes to four shards at the same time. On each, the vector is rotated and compared with 25,000 centres, and 15 cells are chosen. Their 150,000 codes are read. For each, one bit in a list says whether the item is allowed, and 45,000 remain. Their estimated similarities are calculated, and with the error bound only 90 could still belong to the best 20. The 90 full vectors are read from the disk and compared exactly. The shard returns 20 items with their scores. All this takes 3 milliseconds. The delta with the 200,000 newest items is compared completely at the same time.
+**The plan.** The request contains the conditions “in stock” and “deliverable to Italy”. The statistics say that 30 percent of the items fulfil them. This is far too many for comparing with all of them, and enough for a search inside the cells. So the planner chooses the filter during the search.
 
-The coordinator merges the lists. One chair was deleted a minute ago and is removed by the list of tombstones. One item appears twice, in the old version from the base and in the new one from the delta. The new one stays. Three sellers offer the same chair with the same picture, so their vectors are almost equal. Only one of them is shown, with the note “3 offers”. For the best 100, price and stock are checked again in the main database, because they change every second.
+**On one shard.** The vector is turned by the same rotation as the stored ones. It is compared with the 25,000 centres. If the centres are also stored as one-bit codes of 96 bytes, these are 2.4 MB. The nearest 15 cells contain $15\cdot10{,}000=150{,}000$ vectors, whose codes with their additional numbers have $150{,}000\cdot112=16.8$ MB. One processor core that reads 10 GB per second needs $19.2/10{,}000$ seconds, or 1.9 milliseconds, for both. While reading, it looks up one bit per vector that says whether the item is allowed, and 45,000 remain.
 
-Then a ranking model sorts the 100 by more properties, and the user sees 20 chairs after about 40 milliseconds. A record is written: the version of model and index, the number of opened cells, and the results. One of a thousand such records goes to the audit, which compares it with an exact search at night.
+**How many results does the shard need?** The ranking model at the end wants 100 candidates. From the section on shards we know the calculation. The number of the best 100 on one of four shards has the mean 25 and the standard deviation $\sqrt{100\cdot\frac14\cdot\frac34}=4.3$. With 40 per shard, some shard has more than 40 of them only in about 0.13 percent of the requests. So each returns 40.
+
+**The exact check.** Thanks to the known error of the codes, we need to look only at the vectors that could still belong to these 40. Suppose that these are 240. Their full vectors, 1,536 bytes each, are read from the disk. The disk serves 32 reads at the same time and needs 0.1 milliseconds for such a round, so 240 vectors take 8 rounds or 0.8 milliseconds. Together with the 1.9 from above, the shard answers after almost 3 milliseconds.
+
+**The new items.** The delta contains 200,000 items, which is 50,000 per shard. Their codes have 5.6 MB and are compared completely in about half a millisecond, at the same time as the cells.
+
+**Putting the lists together.** One machine, the coordinator, receives $4\cdot40=160$ results from the bases and those from the deltas. Now the rules of the last section are applied. One chair was deleted a minute ago, and the list of deletions removes it. One chair appears twice, with its old vector from the base and with its new one from the delta, and only the new one stays. Three sellers offer the same chair with the same picture, so their vectors are almost equal. Showing all three would waste two places, so only one is shown, with the note “3 offers”. Price and stock of the remaining best 100 are read from the main database, because they change every second and the index is always a little late.
+
+**The last order.** A ranking model sorts the 100 by more properties than the picture: price, reviews, time of delivery. The user sees 20 chairs. At the end, a record is written with the versions of model and index, the number of opened cells, and the results. One of a thousand such records goes to the audit, which compares it at night with an exact search.
+
+How long does all this take? Adding the typical times is easy. But for the slow requests, one must be careful, and here a small simulation helps. It draws a time for each step 200,000 times. In addition, 1 percent of the answers of a shard are disturbed by 5 to 40 milliseconds, for example because the machine is cleaning up its memory.
+
+```python
+import numpy as np
+r11 = np.random.default_rng(8212); n11 = 200_000
+# Times in milliseconds. (median, spread of the logarithm). 1 percent of the shard answers meet a disturbance of 5 to 40 ms.
+draw = lambda median, spread, size=n11: median * np.exp(spread * r11.normal(size=size))
+def shard(size): return draw(3, 0.25, size) + (r11.random(size) < 0.01) * r11.uniform(5, 40, size)
+fixed = {"network and preparation": draw(6, 0.2), "model for the picture": draw(8, 0.15), "price and stock": draw(6, 0.3), "ranking model": draw(12, 0.15), "answer to the phone": draw(5, 0.2)}
+first, second = shard((n11, 4)), shard((n11, 4)); limit = np.quantile(first, 0.95)
+twice = np.minimum(first, np.where(first > limit, limit + second, np.inf))      # after the 95th percentile, ask a copy too and take the earlier answer
+p = lambda x: f"median {np.median(x):5.1f}, 99th percentile {np.quantile(x, .99):5.1f}"
+for name, x in fixed.items(): print(f"{name:26s} {p(x)}")
+print(f"{'one shard':26s} {p(first[:, 0])}"); print(f"{'slowest of four shards':26s} {p(first.max(1))}"); print(f"{'the same, second request':26s} {p(twice.max(1))}; second requests {np.mean(first > limit):.0%}")
+rest = sum(fixed.values()); print(f"{'whole request':26s} {p(rest + first.max(1))}"); print(f"{'the same, second request':26s} {p(rest + twice.max(1))}")
+print(f"sum of the six single 99th percentiles, without the second request: {sum(np.quantile(x, .99) for x in fixed.values()) + np.quantile(first.max(1), .99):.1f}")
+```
+
+| Part | Typical (median) | 99th percentile |
+|---|---|---|
+| Network and preparation | 6.0 ms | 9.6 ms |
+| Model for the picture | 8.0 ms | 11.3 ms |
+| One shard | 3.0 ms | 9.1 ms |
+| Slowest of four shards | 3.9 ms | 34.6 ms |
+| Price and stock | 6.0 ms | 12.0 ms |
+| Ranking model | 12.0 ms | 17.0 ms |
+| Answer to the phone | 5.0 ms | 8.0 ms |
+| Whole request | 41.7 ms | 72.2 ms |
+| Whole request, late shards asked twice | 41.6 ms | 50.8 ms |
+
+Three things are worth seeing. First, the shards look harmless in the first column and are the main cause of the slow requests in the second. The disturbance concerns only 1 percent of the answers of a shard, but a request waits for four shards, so $1-0.99^4=3.9$ percent of the requests meet it. Second, a copy that is asked when a shard is late helps much: the shards receive only 5 percent more requests, and the 99th percentile falls from 72 to 51 milliseconds. Third, the 99th percentiles must not be added. Their sum would be 92.5 milliseconds, but the true value is 72, because it hardly ever happens that all parts are slow in the same request.
 
 ## Encoders, versions, and reindexing
 
-A vector has a meaning only together with the model that made it. The vectors of version 1 and version 2 of a model cannot be compared, even if they have the same length. The search still returns something, and it is nonsense.
+### Why two models cannot share an index
 
-So a new model means: calculate all vectors again, build a second index beside the first, keep both up to date, compare the quality, and then switch the model for the queries and the index *at the same moment*. The old pair stays ready for a way back. Each query carries the version of its model, and the index refuses a wrong one.
+A vector has a meaning only together with the model that made it. Take the smallest example. Model 1 gives the word “chair” the vector $(1,0)$ and “lamp” the vector $(0,1)$. Model 2 has learned exactly the same relations, but its axes point elsewhere: “chair” is $(0,1)$ and “lamp” is $(-1,0)$. Both are equally good. Inside each model, chair and lamp have the inner product 0, and each word is nearest to itself. Now somebody searches for “chair” with model 2 in an index that was filled by model 1. The query is $(0,1)$, and the nearest stored vector is the *lamp*.
 
-What does it cost? For 1 billion texts of 200 tokens, and a machine that processes 100,000 tokens per second, this is $2\cdot10^{11}/10^5=2$ million seconds, or 23 days on one machine. With 50 machines it takes 11 hours. Because this is expensive, one often improves only the model for the queries and leaves the stored vectors as they are. Another way trains the new model so that its vectors also fit the old ones (**backward-compatible** training).
+Why should the axes be different? Because nothing in the training fixes them. The loss contains only inner products between vectors, and these do not change if all vectors are rotated together. So each training ends with its own rotation, chosen by the random start. This holds even if the same data and the same program are used twice, and also if the two models have the same number of dimensions. The search returns ten results as always, and they are nonsense.
 
-Some models are trained so that the first 256 of 1,024 numbers are already a usable vector (**Matryoshka** embeddings, Chapter 34). Then the short part can choose candidates and the full vector can sort them.
+### The change to a new model
+
+So a new model means that all stored vectors must be calculated again. With one billion items, this takes days, and during these days items are added, changed and deleted. The order of the steps makes sure that nothing is lost.
+
+First, a sample decides whether the new model is worth it. Some thousand queries with known good answers are tested on some million items with both models, each with *exact* search, so that the index does not disturb the comparison.
+
+Second, from now on every new or changed item is calculated with *both* models and written to both places. This must begin before the next step. Otherwise an item that changes during the days of the calculation would be missing in the new index or stand there with its old content.
+
+Third, all old items are calculated with the new model in the background. This is called a **backfill**. It meets items that were changed in the meantime. So each write carries the version of the item, and a write with an older version never replaces a newer one.
+
+Fourth, the new index is built, and its recall is compared with an exact search. It receives copies of real queries, whose results nobody sees. In this way we learn its speed under real traffic and warm up its caches.
+
+Fifth, 1 percent of the users get the new pair, then 10, then all. *Pair* means that the model for the queries and the index are always switched together, in the same setting and not in two. Each query carries the version of its model, and the index refuses a wrong one.
+
+Sixth, the old pair stays ready for some weeks. As long as both are written, going back takes a minute.
+
+What does it cost? Let one billion texts have 200 tokens each, and let one machine process 100,000 tokens per second. These are $2\cdot10^{11}/10^5=2$ million seconds, or 23 days. With 50 machines, it takes 11 hours. During the change, there are two indexes, so we also need twice the storage.
+
+### Can one avoid calculating everything again?
+
+**Turning the queries.** If two models differed only by a rotation, we could turn each query of the new model back into the space of the old one and keep the old index. In reality they differ by more, but a rotation may still be a good beginning. How do we find it? Take some items for which we have both vectors, and put them into the rows of two matrices, $A$ for the new model and $B$ for the old one. We look for the rotation $W$ for which the turned rows $AW$ are as near as possible to $B$.
+
+Multiply the squared difference out. The sum of the squared entries of a matrix $M$ is the trace of $M^\top M$, where the trace is the sum of the numbers on the diagonal:
+
+```math
+\Vert AW-B\Vert^2=\Vert AW\Vert^2+\Vert B\Vert^2-2\thinspace\mathrm{tr}(W^\top A^\top B).
+```
+
+A rotation does not change lengths, so $\Vert AW\Vert=\Vert A\Vert$. The first two terms are therefore fixed, and we must make the last trace as large as possible. Write the matrix $A^\top B$ with its singular value decomposition as $USV^\top$ (Chapter 2). $U$ and $V$ are rotations (possibly with a reflection), and $S$ is diagonal with numbers $s_i\ge0$. The order of the factors in a trace may be shifted in a circle, so
+
+```math
+\mathrm{tr}(W^\top USV^\top)=\mathrm{tr}(V^\top W^\top U\thinspace S)=\sum_i R_{ii}\thinspace s_i ,\qquad R=V^\top W^\top U.
+```
+
+$R$ is a product of rotations and so a rotation itself. Its columns have length 1, so no number in it is larger than 1. The sum is therefore at most $\sum_is_i$, and it reaches this value if $R$ is the identity. This means $V^\top W^\top U=I$, or $W=UV^\top$. This is the solution of the **orthogonal Procrustes problem**, named after a robber in a Greek myth who made his guests fit his bed.
+
+In our small example, the rows of $A$ are $(0,1)$ and $(-1,0)$, and those of $B$ are $(1,0)$ and $(0,1)$. The query $(0,1)$ must become $(1,0)$, and $(-1,0)$ must become $(0,1)$. The matrix with the rows $(0,-1)$ and $(1,0)$ does this, and the formula gives exactly this matrix.
+
+The next program compares the possibilities. Two models see the same 20,000 things. Each has its own axes and its own small errors, and the new one is more precise. A query is a slightly changed description of one of the things, and we count how often this thing is among the ten best.
+
+```python
+import numpy as np
+r12 = np.random.default_rng(8213); n12, d12 = 20_000, 64
+# The same 20,000 things seen by two models. Each model has its own axes; the new one also describes things a little more precisely.
+things = r12.normal(size=(n12, 24)); wanted = r12.choice(n12, 500, replace=False); asked = things[wanted] + 0.35 * r12.normal(size=(500, 24))
+def model(noise): W = r12.normal(size=(24, d12)); return lambda Z: (lambda x: x / np.linalg.norm(x, axis=1, keepdims=True))(np.tanh(0.4 * Z @ W / 24 ** .5 * 2) + noise * r12.normal(size=(len(Z), d12)))
+old_m, new_m = model(0.25), model(0.10); O, N12 = old_m(things), new_m(things); qo, qn = old_m(asked), new_m(asked)
+found = lambda Q, X: np.mean([(X @ q > X[w] @ q).sum() < 10 for q, w in zip(Q, wanted)])         # is the wanted thing among the best ten?
+print(f"query old, index old {found(qo, O):.3f}; query new, index new {found(qn, N12):.3f}; query new, index old {found(qn, O):.3f}")
+def turn(A, B): U, _, Vt = np.linalg.svd(A.T @ B); return U @ Vt                                # the rotation that brings A nearest to B
+for pairs in (50, 200, 2000):
+    s = r12.choice(n12, pairs, replace=False); T = turn(N12[s], O[s]); print(f"new query turned with {pairs:4d} pairs, index old: {found(qn @ T, O):.3f}")
+half = r12.random(n12) < 0.5; mixed = np.where(half[:, None], N12, O); print(f"half of the index already new, query new: {found(qn, mixed):.3f}")
+```
+
+| Query calculated by | Index filled by | Right thing among the best 10 |
+|---|---|---|
+| Old model | Old model | 99.6 % |
+| New model | New model | 100 % |
+| New model | Old model | 0.0 % |
+| New model | Half old, half new | 52.2 % |
+| New model, turned with 50 pairs | Old model | 95.0 % |
+| New model, turned with 200 pairs | Old model | 99.4 % |
+
+The third row is the mistake that is made most often in practice, and nothing in the system reports an error. The fourth row is what happens if a backfill writes into the *running* index: during the change, every search mixes two languages. The last rows show that a rotation, learned from only 200 pairs, repairs almost everything here. Two real models differ by more than a rotation and some noise, so expect less. Drift-Adapter (2025) reports 95 to 99 percent of the recall of a complete recalculation for such a layer between the queries and the old index, if the two models are related. For two very different models, a rotation kept only 59 percent of the recall in the same paper, and a small network in its place 72. Notice what is lost in any case: the stored vectors do not become better. The repair wins time, and the backfill can then run slowly in the background.
+
+**Training a compatible model.** One can also demand compatibility during the training. An additional loss asks that the vectors of the new model also work with a fixed part of the *old* model, so that new queries fit old items directly. Shen et al. (2020) do this for faces, with the fixed classifier of the old model, and call it **backward-compatible training**. The new model is then a little less free, and the gain can be smaller.
+
+**Changing only one side.** A model for texts often has two parts, one for the queries and one for the documents. If only the part for the queries is trained further while the stored vectors stay as they are, no index has to be built. This is a cheap way for small improvements.
+
+### Vectors that can be cut
+
+Some models are trained so that the first numbers of the vector already form a usable vector. For this, the loss is calculated several times, with the first 64, 128, 256 and so on numbers, and all of these losses are added. The model is thus forced to put the most important information first. Such **Matryoshka** embeddings are named after the Russian dolls that contain smaller ones (Chapter 34).
+
+This allows a search in two steps. One billion vectors with 1,024 numbers of 2 bytes need 2.05 TB. Their first 256 numbers need only 0.51 TB and can stay in memory. They choose some hundred candidates, and the complete vectors of these are read from a disk and sort them.
+
+Two mistakes are common. After cutting, the vector no longer has length 1. The vector $(0.6,0,0.8)$ cut after two numbers is $(0.6,0)$ with length 0.6, so it must be scaled again, otherwise vectors whose beginning happens to be long win. And a vector of an *ordinary* model must not be cut, because its information is spread over all numbers.
+
+### Loading documents: batches, stable names, repeated deliveries
+
+Before a vector can be searched, it must be calculated and stored, and here most of the practical errors happen. The task is also asked as a small programming exercise: write the functions that turn documents into stored vectors and search them with a filter. *(Reported in outline: Nike, PracHub, 2026.)* Five questions decide whether the solution is usable.
+
+*What is the name of a piece?* A long document is cut into pieces, and each gets a vector. If each run invents new names, a repeated run stores everything twice. So the name is calculated from the document and the place, for example “manual/3”.
+
+*What happens if the document becomes shorter?* Then the last pieces of the old version must be deleted. Without this, the search still finds sentences that no longer exist.
+
+*What if messages arrive in the wrong order?* If version 3 is stored and version 2 arrives later, it must be ignored. So the version is stored and compared.
+
+*What does a small change cost?* Calculating vectors is the expensive part. We store a check number of each text, and only pieces whose text has changed are calculated again. The calculation is done in batches, because a model processes 32 texts almost as quickly as one.
+
+*What if the model does not answer?* Then we wait and try again, each time twice as long, plus a random part so that not all programs return at the same moment. And nothing may be changed in the index before *all* vectors of the document are there.
+
+The model in the program is only a stand-in that counts words, and it fails in 30 percent of the calls on purpose.
+
+```python
+import zlib
+import numpy as np
+class Timeout(Exception): pass
+def encode(texts, fail=lambda: False, dim=256):                              # stands for the model: words are thrown into 256 boxes
+    if fail(): raise Timeout
+    out = np.zeros((len(texts), dim))
+    for row, text in zip(out, texts):
+        for word in text.lower().split(): row[zlib.crc32(word.encode()) % dim] += 1
+    return out / np.linalg.norm(out, axis=1, keepdims=True)
+class Documents:
+    def __init__(self, fail): self.rows, self.version, self.fail, self.calls, self.encoded = {}, {}, fail, 0, 0
+    def encode_batches(self, texts, batch=4, tries=6):
+        parts = []
+        for a in range(0, len(texts), batch):
+            for t in range(tries):
+                self.calls += 1
+                try: parts.append(encode(texts[a:a + batch], self.fail)); self.encoded += len(texts[a:a + batch]); break
+                except Timeout:                                              # a real program waits 0.1, 0.2, 0.4, ... seconds plus a random part
+                    if t == tries - 1: raise
+        return np.concatenate(parts) if parts else np.zeros((0, 256))
+    def store(self, doc, version, pieces, **data):
+        if version <= self.version.get(doc, -1): return "old or repeated, ignored"
+        new = {f"{doc}/{i}": (zlib.crc32(p.encode()), p) for i, p in enumerate(pieces)}
+        fresh = [k for k in new if k not in self.rows or self.rows[k]["check"] != new[k][0]]    # only changed pieces cost a calculation
+        vectors = self.encode_batches([new[k][1] for k in fresh])            # may fail: until here nothing was changed
+        for k, v in zip(fresh, vectors): self.rows[k] = {"check": new[k][0], "text": new[k][1], "vector": v}
+        for k in [k for k in self.rows if k.split("/")[0] == doc and k not in new]: del self.rows[k]      # the document became shorter
+        for k in new: self.rows[k].update(data)
+        self.version[doc] = version; return f"{len(fresh)} of {len(new)} pieces calculated"
+    def search(self, text, k, **wanted):
+        fits = [key for key, r in self.rows.items() if all(r.get(a) == b for a, b in wanted.items())]
+        if not fits or k < 1: return []
+        s = np.stack([self.rows[key]["vector"] for key in fits]) @ encode([text])[0]
+        return [(fits[i], round(float(s[i]), 2)) for i in np.lexsort((fits, -s))[:k]]                # equal scores: ordered by name
+r9 = np.random.default_rng(8209); D9 = Documents(lambda: r9.random() < 0.3)
+manual = ["the chair has four legs", "clean the seat with water", "the oak table needs oil", "returns within thirty days", "send the parcel back free"]
+print(D9.store("manual", 1, manual, country="IT")); print(D9.store("manual", 1, manual, country="IT"))
+print(D9.store("manual", 3, manual[:3] + ["returns within sixty days"], country="IT")); print(D9.store("manual", 2, ["an old text"], country="IT"))
+D9.store("invoice", 1, ["returns are free in france"], country="FR")
+print(D9.search("returns within how many days", 2, country="IT"), "|", D9.search("returns", 5, country="FR"), "|", D9.search("returns", 5, country="DE"))
+assert len(D9.rows) == 5 and D9.encoded == 7; print("calls of the model, failed ones included:", D9.calls)
+```
+
+The second delivery of the same version does nothing. Version 3 changes one sentence and drops another, so only one of four pieces is calculated, and the fifth disappears. Version 2 arrives too late and is ignored. The search for “returns within how many days” finds the sentence with the thirty days in its new form with sixty. The query for France finds only the French invoice, and that for Germany returns an empty list and not an error.
+
+Two things are missing for a real system. The rows of one document should be exchanged in one step, so that no search sees half of the old and half of the new version. And `version` and `rows` must lie in the log from the last section.
 
 ### The index as a teacher
 
-A model for vectors learns from pairs: a query, a good item, and some bad ones. If the bad ones are chosen at random, they are too easy. For “light running shoes”, a refrigerator teaches nothing. So one takes the items that the *current* index returns near the top and that are not known as good, **hard negatives**. There is a danger: some of them are good and nobody has marked them. Then the model is punished for being right. So leave out the first few places, or let a stronger model check them. After the training, the index must be built again, and the new index gives new hard examples.
+So far the model has served the index. It also works in the other direction. A model for vectors learns from groups: a query, a good item, and some bad ones. The usual loss turns the similarities into probabilities with a softmax and asks for a high probability of the good one (Chapter 34). Each bad item is then pushed away with a strength equal to *its* probability.
+
+Take a query with the similarity 0.8 to the good item. A random bad one, a refrigerator for the query “light running shoes”, has the similarity 0.1. Another bad one, a pair of hiking boots, has 0.7. The similarities are divided by a temperature of 0.1. The three values are $e^8=2981$, $e^1=2.7$ and $e^7=1097$, with the sum 4,080. So the refrigerator has the probability 0.0007 and the boots 0.27. The refrigerator teaches almost nothing, because the model already knows it. The boots are pushed away 400 times more strongly.
+
+Where do we find such **hard negatives**? In the index. We search with the current model and take items that stand near the top and are not known as good. ANCE (Xiong et al., 2021) does this during the training: while the model learns, a second process calculates the vectors of all documents again and builds a new index, from which the next negatives come. The index must be renewed, because negatives that were hard for an old model may be easy for the present one.
+
+There is a danger. Some of the best results are *right*, and nobody has marked them. A dataset usually knows one good answer per query, while there may be five. If we call these negatives, the model is punished for being right, and strongly so, because the push is largest at the top. There are two remedies. One takes the negatives not from the first places but, for example, from place 30 to 200. Or a slower and more precise model reads query and text together and removes those that it considers good. RocketQA (2021) calls this denoising.
 
 ### Vectors are not anonymous
 
-It is tempting to treat vectors as harmless numbers. But a model can be trained to rebuild much of a text from its vector. So a vector of a confidential document needs the same protection as the document: the same rights, encryption, and deletion. This matters when vectors are sent to an outside service.
+It is tempting to treat vectors as harmless numbers. “We do not store the text, only its embedding.” But the vector of a text was made so that it says what the text means. Morris et al. (2023) trained a model that guesses a text from its vector, calculates the vector of the guess, compares, and corrects the guess, several times. It recovered 92 percent of texts with 32 tokens *exactly*, and it found full names in clinical notes.
+
+Even without such a model, somebody who has a vector and may use the encoder can test guesses. They calculate the vectors of “The salary of Anna is 50,000”, “... 60,000” and so on, and see which one is nearest.
+
+So the vector of a confidential document needs the same protection as the document. It gets the same rights, it is encrypted on the disk, it is deleted together with the document, also in old saved states, and it does not go to an outside service without the same contract as the text. A random rotation of all vectors is no protection, because in our experiment 200 known pairs were enough to find a rotation.
 
 ## Hardware
 
-In vector search, most of the time is spent reading memory and not calculating. Take a query that must read 6.4 MB of codes. With 300 GB per second, this takes 21 microseconds of the whole machine, or at most 47,000 queries per second. So a code of half the size doubles the speed. Only when the codes are very short does the calculation itself become the limit.
+### Reading or calculating?
 
-**Processors** (CPUs) have much memory and serve single queries quickly. Graphs, with their jumps, suit them. **GPUs** read ten times faster but have less memory. They are best when many queries come together: comparing with everything, IVF-PQ, or building graphs. CAGRA (2023) is a graph made for GPUs. A common mixture builds the graph on a GPU and serves it on CPUs.
+In vector search, most of the time is often spent reading memory and not calculating. To see which of the two is the limit in a given case, calculate both and take the larger time.
+
+A query must read 6.4 MB of codes. A machine that reads 300 GB per second needs $6.4\cdot10^6/(3\cdot10^{11})=21$ microseconds for this if all its cores work together. So it can answer at most 47,000 queries per second, whatever the processor calculates. A code of half the size doubles this limit.
+
+Now the opposite case. A GPU compares queries with 30 million vectors of 768 numbers with 2 bytes each. These are 46 GB, which it reads in 23 milliseconds at 2,000 GB per second. If 100 queries arrive together, they can share this reading, because each vector is loaded once and multiplied with all 100. Does this give $100/0.023=4{,}300$ queries per second? No. Each query needs one multiplication and one addition per number, or $3\cdot10^7\cdot768\cdot2=4.6\cdot10^{10}$ operations. With $5\cdot10^{13}$ useful operations per second (an assumption for a current accelerator), this is 0.92 milliseconds *per query*. For 100 queries, it is 92 milliseconds, four times longer than the reading. Up to about 25 queries, the reading is the limit, and larger groups help. Beyond this, the calculation is the limit, and no group size gives more than about 1,090 queries per second. Forgetting the second half of this calculation is a frequent mistake in interviews.
+
+### Processors and graphics processors
+
+Two facts decide which machine fits. A normal processor (CPU) has much memory, up to some terabytes, and is good at jumping from place to place. A GPU reads about ten times faster but has less memory, and it is only fast if thousands of its small units do the same thing at the same time.
+
+So graphs, where each step depends on the last one, fit a CPU when single queries arrive. Comparing with everything and reading long lists of codes fit a GPU when many queries arrive together. Building a graph is also such a case, because the neighbours of many points can be searched at the same time. CAGRA (Ootomo et al., 2023) is a graph that was designed for GPUs. All points have the same number of links and there are no layers, so that all units work in the same rhythm. The authors report that it is built 2.2 to 27 times faster than HNSW. Because of this, a common mixture builds the graph on a GPU and serves it on CPUs.
+
+A GPU with little memory can also be one part of the chain. FusionANNS (2024) keeps short codes on one small GPU for choosing candidates, and the full vectors on disks for the last check.
 
 ### Search on object storage
 
-The cheapest storage is **object storage**, such as S3. Per gigabyte it costs about a hundredth of memory. But one read takes about 100 milliseconds, although many can run at the same time. A graph search with 40 steps one after the other would take 4 seconds. An IVF needs only a few rounds: load the centres, then load all chosen cells at once.
+The cheapest place for data is **object storage**, such as S3. A provider of vector search, turbopuffer, publishes the following orders of magnitude for its own planning (2026).
 
-The company turbopuffer has described such a system in detail (2026). It is a good exercise to follow its numbers, because each one shows which part is the bottleneck. Vectors have 1,024 numbers of 2 bytes, which are 2 KB. A cell holds 100 vectors. 100 cells have a common centre, 100 of these again, and so on. So the centres form a tree, and one finds the right cells by going down from the root. A one-bit code of a vector has 128 bytes.
+| Place | Reads per second | Time of one read | Price per GB and month |
+|---|---|---|---|
+| Memory | 300 GB | 0.0001 ms | 2 dollars |
+| Local disk (NVMe) | 10 GB | 0.1 ms | 0.08 dollars |
+| Object storage | below 5 GB | about 100 ms | 0.02 dollars |
 
-A query opens 500 cells on each level, which are 50,000 vectors. Their codes have $50000\cdot128=6.4$ MB. If the codes lie in memory with 300 GB per second, 47,000 queries per second are possible. The upper levels are so small that they even fit into the cache of the processor. After the codes, less than 1 percent of the vectors are still in question, thanks to the known error of the codes. These 500 full vectors have 1 MB and are read from a local disk with 10 GB per second, so 10,000 queries per second are possible. Without the codes, 100 MB would have to be read from the disk per query, and only 100 queries per second would be possible. In practice they measured about 1,000 to some thousand queries per second, because now the *calculation* is the limit.
+One billion vectors of 2 KB cost about 4,100 dollars per month in memory, 164 on a disk and 41 in object storage. The difference of a factor of 100 explains the interest. The problem is the second column of numbers: one read takes a million times longer than in memory. But many reads can run at the same time.
 
-If the data are only in object storage, the first query needs three to four rounds, or about 400 milliseconds. After that, the used parts are on the local disk. This fits a product with a million small customers of whom only a few are active.
+So the question is not how *much* a search reads but how many times it must *wait*. The search in a graph learns only from one read where to go next, so its steps come one after the other. With 40 steps, it takes 4 seconds. An IVF needs few rounds: load the centres, choose the cells, load all these cells at once.
+
+The same company has described its system for 100 billion vectors in detail. It is a good exercise to follow the numbers, because each step shows another bottleneck. The vectors have 1,024 numbers of 2 bytes, or 2 KB. A cell holds 100 vectors. 100 cells have a common centre, 100 of these centres again have one, and so on. The centres thus form a tree, and one finds the right cells by going down from the root.
+
+A query opens 500 cells on each level, which contain 50,000 vectors, or 102 MB. Three levels of centres lie in memory and the vectors themselves on the disk. The memory allows $300/(3\cdot0.102)=977$ queries per second, but the disk only $10/0.102=98$. So the disk is the bottleneck.
+
+Now each vector gets a one-bit code of 128 bytes, 16 times shorter. The codes of one level have 6.4 MB. The upper levels become so small that they fit into the cache of the processor, and only the codes of the vectors must come from the memory, which allows 47,000 queries per second. Because the error of the codes is known, less than 1 percent of the full vectors must be checked. These 500 vectors have 1 MB, and the disk now allows 9,800 queries per second, 100 times more than before.
+
+```python
+# Which part limits the number of queries per second? One tree of centres, 500 cells of 100 vectors opened on each level.
+def limits(bytes_per_vector, levels_in_memory=1, checked_share=1.0, dim=1024, memory=300e9, disk=10e9):
+    vectors = 500 * 100; read = vectors * bytes_per_vector                     # bytes per level
+    return {"MB per level": read / 1e6, "memory allows": memory / (levels_in_memory * read), "disk allows": disk / (checked_share * vectors * dim * 2)}
+for name, x in (("full vectors: three levels in memory, data on the disk", limits(2048, 3)), ("one-bit codes in memory, 1 percent of the full vectors from the disk", limits(128, 1, 0.01))):
+    print(name, {k: round(v, 1) for k, v in x.items()})
+for name, rounds in (("graph, 40 steps one after the other", 40), ("graph, 4 points per round", 10), ("tree of cells", 4)):
+    print(f"{name:36s} memory {rounds * 1e-4:7.4f} ms, disk {rounds * 0.1:4.1f} ms, object storage {rounds * 100:5.0f} ms")
+```
+
+What did the authors measure? About 1,000 queries per second and not 10,000. Now that so little has to be read, the *calculation* with the codes has become the limit. This is a good end for such a discussion in an interview: after each improvement, another part is the slowest, and one looks for it again.
+
+And if the data lie only in object storage, because nobody has used them for a week? Then the first query needs three to four rounds: read the description of the collection, go down the tree, fetch the cells. The company names about 400 milliseconds for the good case and a median of 874 for a collection of 10 million documents. The parts that were read stay on the local disk, and later queries take a median of 14 milliseconds. This fits a product with a million small customers of whom only a few are active at a time. For a shop in which every query must be quick, it does not.
+
+A new vector is written to a log in the object storage first, exactly as in our section on writing. Until it has been sorted into its cell, the end of the log is searched completely.
 
 ## Evaluation and operations
 
 ### Measuring what is found
 
-**Recall at $k$** is the share of the true $k$ nearest neighbours that the index returns. If six of ten are found, it is 0.6. The truth comes from comparing a sample of real queries with everything.
+**Recall at $k$** is the share of the true $k$ nearest neighbours that the index returns. If six of ten are found, it is 0.6. The truth comes from comparing a sample of queries with everything.
 
-This says how good the *index* is. It does not say whether the neighbours are useful for the user. The two are often confused, and much time is lost by tuning an index when the vectors are the problem. If the results look bad, first look at the *exact* neighbours. If these are bad too, the model is the problem, and no parameter of the index helps.
+**The truth has a price, but a bearable one.** For 500 queries and one billion vectors of 1,536 bytes, one reads the 1.5 TB *once* and compares each block with all 500 queries. A disk with 10 GB per second needs 154 seconds for this. So the test can run every night. Take *real* queries, chosen at random from the log of the last days, and not stored vectors that play the role of queries. A stored vector finds itself, lies in the middle of its own neighbours, and is easier than a real question.
 
-Do not look only at the average. An index with an average of 0.95 may find everything for 90 percent of the queries and only half for the others. These others may all come from one country or language. Report the share of queries below 0.8, and report groups separately. Sometimes the missing ones are nearly as close as the found ones. For products this may be harmless, so also compare the distances.
+**Index or model?** Recall says how good the *index* is. It does not say whether the neighbours are useful for the user. Suppose that the model puts 80 percent of the useful items among the exact ten nearest, and the index finds 95 percent of these ten. Then about $0.8\cdot0.95=76$ percent of the useful items arrive (if the index loses useful and useless ones alike). A perfect index would give 80. A better model could give much more. The two are often confused, and much time is lost by tuning an index when the vectors are the problem. So if the results look bad, first look at the *exact* neighbours. If these are bad too, no parameter of the index helps.
 
-A fair comparison shows a curve: for each setting, recall against queries per second at the same number of threads. A single point can be chosen to please.
+**The average hides groups.** An index with an average of 0.95 may find everything for 90 percent of the queries and only half for the others, since $0.9\cdot1+0.1\cdot0.5=0.95$. These others may all come from one country or one language. The next program builds this situation. A shop has a large market with 27,000 items, and the centres of the cells were learned from them. Then a small market with 3,000 items is added. Its vectors look different, and nobody has calculated new centres. Of 1,000 test queries, 50 come from the small market.
+
+```python
+import numpy as np
+r13 = np.random.default_rng(8215); d13 = 32
+# Two markets. The centres of the cells were learned from the large one only.
+mid13 = 3 * r13.normal(size=(60, d13)); big = lambda n: mid13[r13.integers(0, 60, n)] + r13.normal(size=(n, d13))
+shape = 2.2 * r13.normal(size=(10, d13)); small13 = lambda n: r13.normal(size=(n, 10)) @ shape + r13.normal(size=(n, d13)) * .3
+X13 = np.r_[big(27_000), small13(3_000)]; c13 = X13[r13.choice(27_000, 120, replace=False)]
+for _ in range(8):
+    a = ((X13[:27_000] ** 2).sum(1)[:, None] - 2 * X13[:27_000] @ c13.T + (c13 ** 2).sum(1)).argmin(1); c13 = np.stack([X13[:27_000][a == j].mean(0) if (a == j).any() else c13[j] for j in range(120)])
+home = ((X13 ** 2).sum(1)[:, None] - 2 * X13 @ c13.T + (c13 ** 2).sum(1)).argmin(1); cells13 = [np.flatnonzero(home == j) for j in range(120)]
+Q13 = np.r_[big(950), small13(50)]; group = np.r_[np.zeros(950, int), np.ones(50, int)]
+def one(q, probes=4, k=10):                                                  # share of the true ten found, and how much farther the found ones are
+    D = ((X13 - q) ** 2).sum(1); true = np.argsort(D)[:k]; pool = np.concatenate([cells13[j] for j in np.argsort(((c13 - q) ** 2).sum(1))[:probes]]); got = pool[np.argsort(D[pool])[:k]]
+    return len(set(true) & set(got)) / k, np.sqrt(D[got]).mean() / np.sqrt(D[true]).mean()
+R13, F13 = np.array([one(q) for q in Q13]).T; m = R13.mean()
+print(f"recall {m:.3f}; standard error from the 1,000 queries {R13.std(ddof=1) / 1000 ** .5:.4f}, from 10,000 'independent' neighbours {(m * (1 - m) / 1e4) ** .5:.4f}")
+for g, name in enumerate(("large market", "small market")):
+    r = R13[group == g]; print(f"{name}: {len(r)} queries, recall {r.mean():.3f} +- {1.96 * r.std(ddof=1) / len(r) ** .5:.3f}, below 0.8: {np.mean(r < .8):.1%}, found ones farther by {F13[group == g].mean() - 1:.1%}")
+more = np.array([one(q, 24)[0] for q in Q13]); d = more - R13; print(f"24 instead of 4 cells, small market: {more[group == 1].mean():.3f}; gain over all queries {d.mean():.4f} +- {1.96 * d.std(ddof=1) / 1000 ** .5:.4f}")
+```
+
+| Queries | Recall | Queries below 0.8 | Found ones farther than the true ones |
+|---|---|---|---|
+| All 1,000 | 0.977 | | |
+| Large market | 0.996 ± 0.002 | 0.3 % | 0.0 % |
+| Small market | 0.610 ± 0.070 | 78.0 % | 6.1 % |
+
+The average of 0.977 looks excellent, and the small market is almost unusable. So report the recall for each important group, and the share of queries below a limit.
+
+**How sure is a measured recall?** 1,000 queries with ten neighbours each are 10,000 yes-or-no values. The formula for independent values would give a standard error of $\sqrt{0.977\cdot0.023/10{,}000}=0.0015$. But the ten neighbours of one query are found or missed *together*, for example when their common cell is not opened. So the 10,000 values contain less information than it seems. The right way calculates one recall per query and uses the spread of these 1,000 numbers: the standard deviation divided by $\sqrt{1000}$. This gives 0.0033, more than twice as much. For the small market with only 50 queries, the 95 percent interval goes from 0.54 to 0.68. If a group matters, take as many queries from it as from the large one, and weight the total average afterwards.
+
+**Comparing two settings** needs fewer queries if both answer the *same* ones, because the difference for each query varies less than the values themselves. In the program, 24 instead of 4 cells lift the small market to 0.938. Over all queries, the gain is 0.020 ± 0.006, so it is certainly not chance.
+
+**Not every miss is equally bad.** Suppose that the true tenth neighbour has the distance 1.000, and the index returns one with 1.001 instead. Recall counts this as an error, and no user will ever notice. So also report how much farther away the found items are than the true ones. In the small market these are 6.1 percent, so here the misses are real. One can also count a returned item as right if its distance is at most, say, 1 percent larger than that of the true tenth. Decide this before the experiment and say which definition was used.
+
+**A fair comparison** of two indexes shows curves: for each setting of $ef$ or $n_{\text{probe}}$, the recall against the queries per second, on the same machine, with the same number of threads and the same filter. A single point can be chosen to please. Also state the memory and the time to build, because an index can buy speed with either.
 
 ### In operation
 
-Every hour, take some queries, compare them with everything in the background, and calculate the recall. It falls slowly when the data change, and nobody notices without this test. Watch in addition the age and size of the delta, the share of tombstones, the sizes of the cells, the unreachable points, the time of each shard, and the distribution of the best scores. If the best score falls suddenly from 0.8 to 0.3, the models of query and index probably do not match.
+An index does not fail with an error message. It becomes worse, and everything looks normal. So it must be measured all the time.
 
-A new index first answers copies of real queries in the background. Then it gets 1 percent of the users, and then all.
+**The hourly audit.** Take some hundred queries of the last hour, compare them with everything in the background, and calculate the recall. How small a fall can one see? Let the recall of single queries have a standard deviation of 0.15. With 500 queries, the standard error is $0.15/\sqrt{500}=0.0067$. A fall from 0.95 to 0.93 is three standard errors and is seen within the hour. For a fall of 0.01 at the same certainty, we need $(3\cdot0.15/0.01)^2=2{,}025$ queries, so we collect four hours. The alarm can use both windows: a large fall is reported at once and a small one after some hours.
+
+**What else to watch.** The recall says *that* something is wrong, and the following values say *what*. The age and size of the delta show whether the nightly build is running. The share of deletions that are only marked says how much work is wasted. The sizes of the cells show a change of the data, as in our experiment with the new products. The times of each single shard show the slow one. And the distribution of the best score is a cheap detector for mixed versions: if it falls suddenly from 0.8 to 0.3, the models of query and index probably do not match.
+
+**Unreachable points in a graph.** With a graph, one can count directly how many points a search can still find. Begin at the entry and follow all links. Whatever is never met cannot be found, however large $ef$ is. The next program does this for our graph after the deletion of 40 percent.
+
+```python
+# How many points can the search still reach? Follow all links from the start, for the graphs of the deletion experiment.
+def reachable(links, start):
+    seen, todo = {start}, [start]
+    while todo:
+        for j in links[todo.pop()]:
+            if j not in seen: seen.add(j); todo.append(j)
+    return seen
+for name, links, points in (("before", bottom, range(4000)), ("cut out", cut, alive), ("cut out and mended", mend, alive)):
+    lost = set(points) - reachable(links, alive[0]); into = np.bincount([j for i in points for j in links[i]], minlength=4000)
+    print(f"{name:18s} {len(points)} points, not reachable {len(lost)}, with at most two links leading to them {np.mean(into[list(points)] <= 2):.1%}, links per point {np.mean([len(links[i]) for i in points]):.1f}")
+```
+
+| Graph | Not reachable | Reached by at most two links | Links per point |
+|---|---|---|---|
+| Before the deletion | 1 of 4,000 | 0.7 % | 10.5 |
+| Deleted points cut out | 6 of 2,400 | 7.1 % | 6.3 |
+| Cut out and mended | 1 of 2,400 | 2.5 % | 7.8 |
+
+Few points are lost completely after one round. But ten times as many as before hang on at most two links, and these are the next to be lost. The mending reduces this. So watch both numbers, because the second is a warning before the damage.
+
+**A new index is introduced in steps**, like a new model. First it answers copies of real queries, and we compare its results and times with the old one. Then it gets 1 percent of the users, then more. The old one stays ready. Deletions and rights are applied to both all the time, so that going back never brings back a deleted item.
+
+When something is wrong, the following table helps to begin at the right place.
 
 | Observation | First suspicion | Test |
 |---|---|---|
@@ -974,59 +1308,227 @@ A new index first answers copies of real queries in the background. Then it gets
 | Average fast, 99th percentile slow | One slow shard, or some very large cells | Times per shard; sizes of cells |
 | A deleted item appears | Old copy or cache | The test with A, B, C and D |
 
+A short example of its use. The recall of one shard is 0.80 and that of the seven others 0.95. The query, the model and the settings are the same for all eight, so none of these is the cause. Something belongs to this shard alone: perhaps it still has the old centres, or it missed a part of the log. Comparing the versions of the base and the place in the log on all shards takes a minute and answers the question. Always ask first for *whom* it is bad and *since when*, and only then why.
+
 ## Research state, 2023–2026
 
-**Codes with known error.** RaBitQ (2024) and its versions with several bits have replaced PQ in several systems, because the error can be calculated instead of guessed.
+**Codes with known error.** For ten years, product quantization was the standard, and its error had to be measured. RaBitQ (Gao and Long, 2024) gives a bound for the error of each estimate, with one bit per number, and the authors report that it is more accurate and faster than PQ on real data, including some sets on which PQ fails badly. A second paper of the group (2024) extends this to several bits per number, for those who want fewer exact checks and have more memory. The system of turbopuffer uses such codes, and Elastic names the paper as an important source of its own one-bit method, which leaves out the random rotation.
 
-**Limits of graphs.** The bad cases of Indyk and Xu (2023) and the finding that the layers of HNSW are often unnecessary (2025) have changed the picture. We still do not have a good theory for real data.
+**What graphs can and cannot do.** Indyk and Xu (2023) constructed collections in which DiskANN in its quick version, HNSW and a similar graph must look at a number of points proportional to the size of the collection. For the slow version of DiskANN, they proved a fast search if the intrinsic dimension is bounded. Munyampirwa et al. (2025) found no benefit of the layers of HNSW in many dimensions. So the usual pictures of why these graphs work, the layers as motorways and a walk that always comes nearer, are at best a part of the explanation. A theory that predicts the recall on *real* data is still missing.
 
-**Filters.** ACORN and its successors walk through allowed points only. Several graphs of 2026 are built for *ranges*, such as “price between 50 and 100” or “from the last week”, and choose their links so that the points of each range stay connected. Studies in real databases (2026) show that the best method depends on the share allowed, on the relation between filter and query, and on the cost of reading rows. A system that chooses reliably does not exist yet.
+**Filters.** ACORN (2024) builds a graph with additional links, so that the allowed points still form a good graph for *any* condition. For conditions of the form “price between 50 and 100” or “from the last week”, there are special graphs. A new vector is linked with others that are near in space *and* in the number. For RNSG (2026), the authors prove for the ideal version of their graph that for each range the remaining part is again a graph of the same good kind, so that a single graph serves all ranges. FROG (2026) and other work brings such searches to GPUs, because reading codes and checking conditions both profit from many parallel units.
 
-**Changes.** SPFresh divides cells during operation, and newer versions of DiskANN repair the graph at each deletion. CleanANN (2026) repairs links during the searches themselves, while other queries and changes run at the same time.
+How well does this work inside a real database? Two studies of 2026 give a sober answer. One finds that the planner of pgvector often chooses the approximate index although reading everything would be exact and equally fast, and that lists of cells are better than graphs if few vectors are allowed. The other one shows in a system compatible with PostgreSQL that graphs with filters need so many checks of the condition, each with an access to a page, that this can cancel their advantage over cells. So the number of distance calculations, which most papers report, is not the time. A planner that chooses reliably is still an open problem.
 
-**Cheap storage.** Object storage with a tree of centres allows collections with 100 billion vectors.
+**Changes.** SPFresh (2023) divides a cell that has become too large and moves only vectors near the new borders. In its test with a billion vectors and 1 percent of changes per day, it needed at its peak 1 percent of the memory and less than 10 percent of the cores of the best system before it. For graphs, FreshDiskANN (2021) collects deletions and repairs the graph in batches. IP-DiskANN (2025) repairs it at each single deletion. CleANN (2025) lets the *searches* do a part of the repair: when a search meets deleted points, it connects their neighbours in passing.
 
-**Several vectors per document** give better results and need more space. Chapter 34 explains how they are reduced to one.
+**Cheap storage.** Object storage with a tree of centres allows collections with 100 billion vectors, as we have calculated. The price is the first slow query.
 
-**Is vector search needed at all?** Agents that search with several keyword queries, one after the other, do without vectors in some tasks, above all in program code. For questions in other words or languages, vectors remain better. Often both are combined.
+**Several vectors per document.** A model that keeps one vector per *word* finds better, because no detail must be squeezed out, but it needs much more space and a more expensive comparison. MUVERA (Dhulipala et al., 2024) calculates one long vector from all vectors of a text, whose inner product approximates the comparison of the many. Then an ordinary index is enough for choosing candidates (Chapter 34 derives this).
+
+**Is vector search needed at all?** An agent can also search with ordinary text commands, look at the results, and try other words. Two studies of 2026 come to different results. In one, with questions about long conversations, searching for exact words was generally more accurate than vectors, and the program around the model mattered as much as the method. In the other, with questions about program repositories, a vector index answered 65 percent correctly and a helper that searched with text commands 46 percent, at more than twice the price per right answer. So there is no general answer. Exact words win for names, numbers and quotations. Vectors win when question and answer use different words. Many systems offer the agent both.
 
 ## Capacity planning
 
-Interviewers like to end with numbers. The task: one billion vectors with 768 numbers, 2,000 queries per second, 99 percent of the answers within 20 milliseconds, and at least 90 percent of the ten nearest found. We compare two designs.
+Interviewers like to end with numbers. The task: one billion vectors with 768 numbers, 2,000 queries per second, 99 percent of the answers within 20 milliseconds, and at least 90 percent of the ten nearest found. We compare two designs, first by hand and then with a function that lets us change the assumptions.
 
-**Everything in memory.** The vectors with 2 bytes per number need 1.54 TB. HNSW with $M=32$ adds 256 bytes per vector, or 0.26 TB. Together 1.8 TB. With 8 bits per number it is 1.02 TB. Machines with 512 GB, of which 400 are used, would be five and three. With two copies, we need ten or six.
+**Everything in memory.** The vectors with 2 bytes per number need $10^9\cdot1536$ bytes, or 1.54 TB. HNSW with $M=32$ has up to 64 links of 4 bytes in the bottom layer, which are 256 bytes per vector or 0.26 TB. Together these are 1.79 TB. We take machines with 512 GB, of which we use 400, because the system and the growth need the rest. That makes $1.79/0.4=4.5$, so 5 machines. If one fails, a fifth of the items would be missing, so we need a second copy of each, together 10 machines. With 8 bits per number, the vectors shrink to 0.77 TB, the sum is 1.02 TB, and we need 3 machines, or 6 with copies.
 
-**Codes in memory.** One bit per number is 96 bytes. With 8 bytes for the identifier and 8 for two correction values, a vector needs 112 bytes, and all together 112 GB. This fits on one machine. The full vectors lie on its disks, 1.54 TB.
+**Codes in memory.** One bit per number is 96 bytes. We add 8 bytes for the identifier and 8 for two correction values, so a vector needs 112 bytes and all together need 112 GB. This fits on *one* machine. The full vectors lie on its disks, 1.54 TB.
 
-What does a query cost? We take 100,000 cells of 10,000 vectors and open 50. This is an assumption that must be tested. The codes of 500,000 vectors have 56 MB. At 200 GB per second, this takes 0.28 milliseconds of the whole machine, so at most 3,600 queries per second. For the 2,000 that we need, one machine would be at 56 percent. This is too much for steady times, and a failure would stop everything. With three machines, each has a third of the load, about 19 percent, and if one fails, 28.
+What does a query cost there? We take 100,000 cells of 10,000 vectors and open 50 of them. This is an assumption about the data that must be tested. The codes of 500,000 vectors have 56 MB. At 200 GB per second, reading them takes 0.28 milliseconds of the whole machine, so at most 3,571 queries per second are possible.
 
-Then up to 300 full vectors are read from the disk for each query. These are 600,000 reads per second for all, or 200,000 per machine. A good disk can do 500,000 to a million. It works, with two disks per machine for safety.
+Have we forgotten something? Before the cells are opened, the query is compared with the *centres*. 100,000 centres of 1,536 bytes are 154 MB, almost three times as much as the codes! The machine would answer only 954 queries per second. In the formula for the number of cells, both parts should be equal, but there we counted comparisons and not bytes. Two remedies are easy. The centres are stored as one-bit codes too, which are 9.6 MB, or they are searched with a small graph of their own. We take the codes and get 65.6 MB per query and 3,050 queries per second.
 
-**Choice.** Three machines with codes and disks instead of six or ten with much more memory. If the time had to be below 2 milliseconds, we would take HNSW in memory.
+**How busy may a machine be?** Not 100 percent. If requests arrive at random, waiting lines grow without limit when the load comes near the maximum. A usual target is 60 percent, and it must also hold when one machine has failed. For 2,000 queries per second, we need so many machines that all except one can carry the load: $2000/(0.6\cdot3050)=1.09$, so two, plus one that may fail. That makes three. Each is 22 percent busy, and if one fails, the others are at 33.
+
+**The disks.** Suppose that 300 full vectors are checked per query. These are 600,000 reads per second for all, or 300,000 for each of two remaining machines. A good disk does 500,000 or more. So one disk is enough, at 60 percent, and a second one is there for safety.
+
+```python
+from math import ceil
+def plan(vectors, dim, qps, *, code_bytes, cells, opened, checked, centre_bytes, memory=400e9, bandwidth=200e9, disk_reads=5e5, busy=0.6):
+    """Machines with one-bit codes in memory and full vectors on their own disks. One machine may fail."""
+    need = vectors * code_bytes; shards = ceil(need / memory)                       # parts, if one machine cannot hold all codes
+    per_query = (opened * vectors / cells * code_bytes + cells * centre_bytes) / shards       # bytes that each machine reads
+    by_memory = bandwidth / per_query; by_disk = disk_reads / (checked / shards)
+    one = min(by_memory, by_disk); copies = 1 + ceil(qps / (busy * one))            # the +1 is the machine that may fail
+    return {"GB of codes": need / 1e9, "MB per query": per_query / 1e6, "ms alone": per_query / bandwidth * 1e3, "queries/s from memory": by_memory, "from disk": by_disk,
+            "machines": copies * shards, "busy": qps / (copies * by_memory), "busy after a failure": qps / ((copies - 1) * by_memory)}
+task = dict(vectors=1e9, dim=768, qps=2000, code_bytes=112, cells=1e5, opened=50, checked=300)
+cases = {"centres with 2 bytes per number": dict(centre_bytes=1536), "centres with one bit per number": dict(centre_bytes=96), "200 cells opened": dict(centre_bytes=96, opened=200),
+         "5 billion vectors, cells in proportion": dict(centre_bytes=96, vectors=5e9, cells=5e5), "10,000 queries per second": dict(centre_bytes=96, qps=10_000)}
+for name, change in cases.items(): print(f"{name:40s}", {k: float(f"{v:.3g}") for k, v in plan(**(task | change)).items()})
+def graph(vectors, dim, bytes_per_number, M=32, copies=2, memory=400e9): need = vectors * (dim * bytes_per_number + 2 * M * 4); return need / 1e12, ceil(need / memory) * copies
+for b in (2, 1): print(f"HNSW with {b} byte(s) per number: {graph(1e9, 768, b)[0]:.2f} TB, {graph(1e9, 768, b)[1]} machines")
+```
+
+| Case | MB per query | Limit of the memory | Limit of the disk | Machines |
+|---|---|---|---|---|
+| Centres with 2 bytes per number | 210 | 954 per s | 1,670 per s | 5 |
+| Centres as one-bit codes | 65.6 | 3,050 | 1,670 | 3 |
+| The same, 200 cells opened | 234 | 856 | 1,670 | 5 |
+| The same, 5 billion vectors | 52 per machine | 3,850 | 3,330 | 4 |
+| The same, 10,000 queries per second | 65.6 | 3,050 | 1,670 | 11 |
+
+Read the table as answers to “what if”. If the data are harder than assumed and 200 cells must be opened, five machines are needed instead of three. With five times as many vectors, we need two parts, because the codes no longer fit on one machine, and two copies of each. With five times the traffic, the *disk* is the limit. Then one does not buy eleven machines but puts more disks into fewer machines, or uses longer codes so that fewer vectors must be checked. The function finds the bottleneck, and the engineer decides what to do with it.
+
+**What does it cost?** With the prices for storage from the table above, 3.58 TB of memory for the first design (two copies) cost about 7,200 dollars per month. The second needs $3\cdot112$ GB of memory and $3\cdot1.54$ TB of disk, or $672+369=1{,}041$ dollars. This leaves out the processors, but it shows the relation.
+
+**Choice.** Three machines with codes and disks instead of six or ten with much more memory. A single query is not slower in a way that matters: if one core reads 10 GB per second, it needs about 7 milliseconds for the 65.6 MB, and with four cores about 2, far below the limit of 20. If the time had to be below 2 milliseconds, we would take HNSW in memory, because it calculates only some thousand distances.
+
+**What remains to be tested.** Three assumptions carry the design: that 50 cells are enough for a recall of 0.9, that 300 exact checks are enough, and that the machine really reads 200 GB per second. All three can be measured in a day with ten million of the real vectors. Say this in the interview. A calculation without a test plan is only half an answer.
 
 ## Worked design: near-duplicate images and videos
 
 **Task.** “Find copies of images and videos among billions of items, even if they were cut, compressed or marked.” *(Reported: OpenAI, PracHub, 2025. The numbers below are ours.)*
 
-**Clarify.** What happens with a hit? If the upload is blocked, a false alarm is serious. If somebody looks at it, it is less so. We assume 5 billion images, 10 million uploads per day (116 per second, 500 at the peak), and an answer within 200 milliseconds.
+**Clarify.** What happens after a hit? If the upload is blocked automatically, a false alarm is serious. If the hit only joins two equal entries in a search result, it is less so. How quickly must the answer come, and which changes count as “the same”? We assume 5 billion images and 10 million uploads per day. These are $10^7/86{,}400=116$ per second on average, and we plan for 500 at the peak. The upload waits for the answer, at most 200 milliseconds. A suspected copy is held back, and the user can object.
 
-**Three levels of similarity.** Identical files are found by a normal hash. Slightly changed ones are found by a **perceptual hash**: make the image very small and grey, and store for each cell whether it is brighter than its neighbour. Two such 64-bit numbers differ in few bits after compression. Cut or turned images need a learned vector, from a model trained to give the same image after changes almost the same vector.
+**Three levels of similarity.** The cheap methods come first and decide the simple cases.
 
-**Index.** A vector has 256 numbers. The one-bit code with corrections and identifier has 48 bytes, so 5 billion need 240 GB. We take four shards of 60 GB, each three times. The full vectors, 512 bytes each, are 2.6 TB on disks. New images go into a delta and are found within seconds, because copies often come in waves.
+*Identical files* are found by an ordinary hash of the bytes. It costs almost nothing and is never wrong in practice. But if a single point of the picture changes, the hash is completely different.
 
-**The threshold is the heart of the task.** Suppose that the vectors of two *different* images are above the threshold with a probability of only one in a billion. This sounds excellent. But each upload is compared with 5 billion images. So there are 5 false hits per upload on average. A threshold that is good in a test with a million pairs is useless here.
+*Slightly changed pictures* are found by a **perceptual hash**. Make the picture grey and very small, for example 8 rows with 9 cells. For each cell, store one bit: is it brighter than its right neighbour? These are $8\cdot8=64$ bits. If the picture is compressed or made brighter, few of these comparisons change their result. Two pictures are candidates if their 64 bits differ in only a few places.
 
-So vectors only choose candidates. The best 50 are checked more precisely: do single points of the two images match, such as corners, in the same geometric arrangement? Suppose that this check passes a false candidate with probability $10^{-5}$. With 50 candidates and 10 million uploads, there are 5,000 false alarms per day. If 2 percent of the uploads are copies and we find 98 percent of them, there are 196,000 true hits. So 97.5 percent of the alarms are right. With $10^{-4}$, it would be only 80 percent.
+*Cut, framed or mirrored pictures* need a learned vector. The model is trained with pairs: a picture and a changed copy of it should get near vectors, and different pictures far ones. SSCD (Pizzi et al., 2022) is a published example of such a model for copies. An ordinary model for the *content* of pictures is not the right one here. It gives two different photos of the same tower near vectors, and these are not copies.
 
-**Videos.** Take one image per second and look for each. A real copy gives hits in the same video with a constant shift in time: second 10 matches 130, second 11 matches 131. Count hits with the same shift. This is very reliable, because chance does not produce such a line. It also finds a short piece in a long video.
+### The design in small
 
-**People who try to escape** mirror the image, add a frame or change the speed. Such changes belong into the training and into the test. Popular templates are the opposite danger: thousands of different jokes on the same picture are not copies. Such centres with very many hits get a stricter check.
+We can try this chain on artificial pictures. Each has $32\times32$ points and consists of 14 random soft spots. Copies are changed in five ways: compressed coarsely with some noise, made brighter, shifted by up to 3 points (as after a cut), covered by a frame, or mirrored.
 
-**Cost.** For the codes, 12 machines with 128 GB are enough. The vectors must be calculated for 500 images per second at the peak. If one accelerator does 1,000 per second, two are enough, with one as a reserve. The second check with 50 candidates needs $500\cdot50=25{,}000$ comparisons per second at the peak. If one takes 2 milliseconds of a processor core, these are 50 cores. So the whole search is small. The expensive part is the people who look at the appeals.
+Our model for the vectors is only a matrix, but it is learned in the same spirit. We ask for directions in which *different* pictures differ much while a picture and its copies differ little. Let $S$ be the average of $xx^\top$ over the pictures $x$ (with mean 0), and $C$ the average of $(x-x')(x-x')^\top$ over pairs of a picture and its copy. For a direction $w$, the pictures vary by $w^\top Sw$ and the copies by $w^\top Cw$. We want the ratio of the two to be large. The best directions are the solutions of $Sw=\lambda Cw$ with the largest $\lambda$, because multiplying from the left with $w^\top$ shows that $\lambda$ is exactly this ratio. (Fisher’s linear discriminant, which separates classes, leads to the same calculation.) So that no direction wins only because the copies happen not to vary there at all, a small number is added to the diagonal of $C$. The 48 best directions give a vector with 48 numbers.
 
-**Measuring.** Create changed copies of known images and measure how many are found for each kind of change. For false alarms, people check a sample. The two numbers are reported for images, videos and each type of change.
+The limits for “near enough” are set in the same way for both methods, so that the comparison is fair: among pairs of different pictures, at most one of 100,000 may count as a match.
 
-**Appeal.** A blocked person can object, and a person decides. These cases show where the threshold is wrong.
+There is one more idea in the program. A shifted copy still has a similar vector, but often not similar enough. So we can also search with *changed uploads*: the upload itself, its mirror image, and four slightly moved versions. A copy that was shifted by the user is moved back by one of them. This needs six searches instead of one.
+
+```python
+import numpy as np
+from scipy.linalg import eigh
+r8 = np.random.default_rng(8210); G8 = 32
+# Pictures: sums of a few grey spots. Copies are changed in five ways. The vector is learned from pairs (picture, changed copy).
+def pictures(n):
+    c, w, h = r8.uniform(0, G8, (n, 14, 2)), r8.uniform(2, 6, (n, 14)), r8.normal(size=(n, 14)); g = np.arange(G8)
+    ex = np.exp(-(g[None, None] - c[..., :1]) ** 2 / (2 * w[..., None] ** 2)); ey = np.exp(-(g[None, None] - c[..., 1:]) ** 2 / (2 * w[..., None] ** 2))
+    return np.einsum("nk,nkx,nky->nxy", h, ex, ey)
+def shifted(P, s): return np.stack([np.roll(p, (a, b), (0, 1)) for p, (a, b) in zip(P, r8.integers(-s, s + 1, (len(P), 2)))])
+def framed(P): Q = P.copy(); Q[:, :4] = Q[:, -4:] = 1; Q[:, :, :4] = Q[:, :, -4:] = 1; return Q
+changes = {"compressed": lambda P: np.round(P * 2) / 2 + 0.1 * r8.normal(size=P.shape), "brighter": lambda P: 1.4 * P + 0.5,
+           "shifted by up to 3": lambda P: shifted(P, 3), "frame added": framed, "mirrored": lambda P: P[:, :, ::-1]}
+def bits(P):                                                               # perceptual hash: 8 x 9 grey cells, is each brighter than its right neighbour?
+    rows = P.reshape(len(P), 8, 4, G8).mean(2); cols = np.stack([rows[:, :, a:a + 4].mean(2) for a in np.linspace(0, G8 - 4, 9).astype(int)], 2)
+    return (cols[:, :, :-1] > cols[:, :, 1:]).reshape(len(P), -1)
+flat = lambda P: (P - P.mean((1, 2), keepdims=True)).reshape(len(P), -1) / P.std((1, 2))[:, None]
+train = pictures(3000); copies = [flat(f(train)) for f in changes.values()]; own8 = flat(train)
+inside = sum((c - own8).T @ (c - own8) for c in copies) / (5 * len(train)); across = own8.T @ own8 / len(train)
+B8 = eigh(across, inside + 0.05 * np.eye(G8 * G8))[1][:, -48:]             # directions in which pictures differ much and copies little
+vector = lambda P: (lambda z: z / np.linalg.norm(z, axis=1, keepdims=True))(flat(P) @ B8)
+def best(P, V, several):                                                    # similarity to all old pictures; if wanted, also mirrored and moved uploads
+    tries = [P] + ([P[:, :, ::-1]] + [np.roll(P, m, (1, 2)) for m in ((2, 2), (2, -2), (-2, 2), (-2, -2))] if several else [])
+    return np.max([vector(t) @ V.T for t in tries], 0)
+old, strangers = pictures(20_000), pictures(500); V8, H8 = vector(old), bits(old); one, six = (np.quantile(best(strangers, V8, m), 1 - 1e-5) for m in (False, True))
+apart = np.bincount((bits(strangers)[:, None] != H8[None, :4000]).sum(2).ravel(), minlength=65) / (500 * 4000); few = int(np.flatnonzero(np.cumsum(apart) <= 1e-5).max())
+print(f"limits for at most one false match in 100,000 pairs: up to {few} different bits, cosine above {one:.3f}, with six tries above {six:.3f}")
+me = np.arange(500); right = lambda s: s[me, me]
+for name, f in changes.items():
+    new = f(old[:500]); s, t = best(new, V8, False), best(new, V8, True); place = (t >= right(t)[:, None]).sum(1)
+    print(f"{name:19s} hash {np.mean((bits(new) != H8[:500]).sum(1) <= few):.3f}, vector {np.mean(right(s) > one):.3f}, six tries {np.mean(right(t) > six):.3f}, right picture among the best 10 of 20,000: {np.mean(place <= 10):.3f}")
+```
+
+| Change | Perceptual hash | Vector, one search | Vector, six searches |
+|---|---|---|---|
+| Compressed | 32.6 % | 97.4 % | 95.2 % |
+| Brighter | 100 % | 100 % | 100 % |
+| Shifted by up to 3 | 8.4 % | 25.0 % | 78.8 % |
+| Frame added | 0.6 % | 98.8 % | 97.6 % |
+| Mirrored | 0.0 % | 29.0 % | 100 % |
+
+The hash is perfect for brightness, because a comparison of neighbours does not change if everything becomes brighter. It is helpless when things move. (Our compression is coarse. For a milder one, the first value would probably be better.) The vector finds more, and the six searches repair the shift and the mirror image. Look also at the small loss in the first and fourth row: six tries also give *different* pictures six chances to look similar, so the limit had to rise from 0.870 to 0.890.
+
+The last number in the output is the most important one for the design. With six searches, the right picture is *always* among the ten best of 20,000, even for the shifted copies of which only 79 percent pass the limit. So the vector is good at *choosing candidates* and less good at *deciding*. We use it for the first and look for a better judge for the second. (With 5 billion pictures there are 250,000 times as many competitors as in this small test. How many candidates are needed must therefore be measured in a collection of the real size. We will take 50.)
+
+### The threshold and the second check
+
+Why can we not simply choose a stricter limit? Suppose that two different pictures pass it with a probability of only one in a billion. This sounds excellent. But each upload is compared with 5 billion pictures. So there are on average $5\cdot10^9\cdot10^{-9}=5$ false hits *per upload*.
+
+And how would we even know such a small probability? Suppose that we have tested a million pairs of different pictures without a single false hit. If the true probability is $f$, this happens with probability $(1-f)^n\approx e^{-nf}$ for $n=10^6$. It is still 5 percent for $nf=3$. So with 95 percent confidence, we can only say that $f$ is below $3/n=3\cdot10^{-6}$. This is called the **rule of three**. With 5 billion comparisons, it still allows 15,000 false hits per upload. A limit that is “perfect” in the test is no evidence at all here.
+
+So the vectors choose the best 50 candidates, and these are checked more precisely. The idea of the second check is geometric. Cut small patches from the upload, and look for each patch where it fits best in the candidate. In a true copy, all patches have moved by the *same* step. In a different picture, some patches may fit somewhere by chance, but their steps point in all directions. So we count how many patches agree on one step. For real pictures, one uses marked points such as corners instead of a grid of patches, and one also allows turning and scaling, but the principle is the same (Chapter 50).
+
+```python
+# Second check: 49 small patches of the upload. Where in the candidate does each fit best? Count how many moved by the same step.
+tiles = np.lib.stride_tricks.sliding_window_view
+def pieces(p): w = tiles(p, (8, 8)).reshape(-1, 64); w = w - w.mean(1, keepdims=True); return w / (np.linalg.norm(w, axis=1, keepdims=True) + 1e-9)
+grid = np.array([(x, y) for x in range(G8 - 7) for y in range(G8 - 7)]); start = np.flatnonzero((grid % 4 == 0).all(1))
+move = grid[None] - grid[start][:, None]; allowed = (np.abs(move) <= 5).all(2)          # a patch may have moved by at most 5 points
+def votes(a, b, least=0.85):
+    fit = np.where(allowed, pieces(a)[start] @ pieces(b).T, -1); j = fit.argmax(1); good = fit.max(1) > least
+    return np.unique(move[np.arange(len(start)), j][good], axis=0, return_counts=True)[1].max(initial=0)
+check = lambda a, b: max(votes(a, b), votes(a[:, ::-1], b))                           # also as a mirror image
+alarm = best(strangers, V8, True); false = np.array([check(strangers[i], old[j]) for i in range(500) for j in np.argsort(-alarm[i])[:5]])
+print(f"different pictures, the 5 most similar for each of 500: at most {false.max()} equal steps; 8 or more in {np.mean(false >= 8):.4f}, 12 or more in {np.mean(false >= 12):.4f}")
+for name, f in changes.items():
+    v9 = np.array([check(a, b) for a, b in zip(f(old[:500]), old)]); print(f"{name:19s} median {np.median(v9):4.1f} equal steps; 8 or more in {np.mean(v9 >= 8):.3f}, 12 or more in {np.mean(v9 >= 12):.3f}")
+```
+
+| Pair | Typical number of equal steps (median) | 8 or more | 12 or more |
+|---|---|---|---|
+| Different pictures, the most similar ones | | 1.6 % | 0 of 2,500 |
+| Compressed | 19 | 96.0 % | 84.4 % |
+| Brighter | 49 | 100 % | 100 % |
+| Shifted by up to 3 | 36 | 100 % | 100 % |
+| Frame added | 25 | 100 % | 100 % |
+| Mirrored | 49 | 100 % | 100 % |
+
+The shifted copies, the weakest case of the vectors, are now the easy ones, because a common shift is exactly what the check looks for. The compressed ones are harder, because the noise disturbs each small patch. The number of patches that must agree is chosen by the damage of the two errors. And even here, remember the rule of three: no false alarm among 2,500 pairs only shows that the rate is below $3/2{,}500=0.12$ percent.
+
+**How many alarms are right?** Now the calculation for the whole system. Suppose that the second check passes a false candidate with probability $10^{-5}$ (an assumption, which needs a test with at least some hundred thousand candidates). With 50 candidates and 10 million uploads, there are $10^7\cdot50\cdot10^{-5}=5{,}000$ false alarms per day. If 2 percent of the uploads are copies and we find 98 percent of them, there are $10^7\cdot0.02\cdot0.98=196{,}000$ right ones. So $196/(196+5)=97.5$ percent of the alarms are right. If the check passes $10^{-4}$ of the false candidates, there are 50,000 false alarms, and only 80 percent of the alarms are right.
+
+### The index and the machines
+
+A vector of the real model has, say, 256 numbers. The one-bit code with corrections and identifier has 48 bytes, so 5 billion need 240 GB. We divide them at random over four shards of 60 GB, and each shard has three copies. The full vectors, 512 bytes each, need 2.56 TB on disks. The perceptual hashes with 8 bytes each are only 40 GB more.
+
+What must a shard read? It holds 1.25 billion codes in 125,000 cells of 10,000. If we open 100 cells, these are 1 million codes or 48 MB. At the peak there are 500 uploads per second, and each is searched six times. That makes $500\cdot6\cdot48=144{,}000$ MB, or 144 GB per second for one shard. Divided over three copies, it is 48 GB per second for each, and 72 if one fails. A machine that reads 200 GB per second is then 36 percent busy. So the six searches are affordable, and it would be a mistake to propose them without this calculation.
+
+New pictures go into a delta and are found within seconds. This is more important here than in a shop, because copies come in waves: a video that becomes popular is uploaded again thousands of times within an hour. The collection also grows. With 10 million uploads per day, 3.65 billion are added per year, so in the second year the index is almost twice as large. Either old pictures that nobody opens are moved to cheaper storage, or the number of shards grows. Plan this from the beginning.
+
+**The other costs.** At the peak, 500 pictures per second must be turned into vectors, six versions each, together 3,000. If one accelerator does 1,000 per second and should be at most 60 percent busy, we need five, and a sixth as a reserve. The second check needs $500\cdot50=25{,}000$ comparisons per second at the peak. If one takes 2 milliseconds of a processor core, these are 50 cores. So the whole system is rather small. The expensive part is the people who look at the objections.
+
+### Videos
+
+Take one picture per second of the upload, and look for each in the index of all pictures from all videos. This gives many hits, most of them false. Which video is the source?
+
+A real copy has a property that chance does not have. If second 12 of the upload shows second 40 of the original, then second 13 shows second 41, and so on. The difference is always 28. So count the hits not only by video but by *pair of video and shift*.
+
+```python
+from collections import Counter
+# Videos: one vector per second. An upload contains 25 seconds of video 17, slightly changed, and otherwise its own pictures.
+r14 = np.random.default_rng(8218); unit = lambda x: x / np.linalg.norm(x, axis=-1, keepdims=True)
+def film(seconds): return unit(np.cumsum(r14.normal(size=(seconds, 48)), 0) * 0.6 + 3 * r14.normal(size=48) + r14.normal(size=(seconds, 48)))   # neighbouring seconds are similar
+library = [film(120) for _ in range(300)]; frames = np.concatenate(library); owner = np.repeat(np.arange(300), 120); second = np.tile(np.arange(120), 300)
+upload = film(60); upload[12:37] = unit(library[17][40:65] + 0.09 * r14.normal(size=(25, 48)))
+S = upload @ frames.T; near14 = np.argsort(-S, 1)[:, :5]                       # the five most similar seconds of the library for each second of the upload
+pairs14 = [(t, owner[j], second[j]) for t in range(60) for j in near14[t]]
+print("hits per video:      ", Counter(int(v) for _, v, _ in pairs14).most_common(4))
+lines = Counter((int(v), int(s - t)) for t, v, s in pairs14); print("hits with one shift:  ", lines.most_common(3))
+print("best line of any other video:", max(c for (v, _), c in lines.items() if v != 17), "hits")
+```
+
+The upload contains seconds 40 to 64 of video 17, placed at its second 12. Counting by video already points to number 17, with 125 hits. But video 108 also gets 28 hits, because in this example neighbouring seconds are similar, and one similar scene gives many hits. Counting by shift is much clearer: 23 of the 25 seconds agree on the shift of 28, and no other video has more than 4 hits on one line. The runs with shifts 27 and 29 are the same copy, seen through its similar neighbouring seconds.
+
+This also finds a short piece inside a long video, and it tells *which* piece. If somebody plays the video 10 percent faster, the shift is no longer constant but grows by one second in ten. Then one looks for lines with other slopes as well: for each of some speeds, the seconds are scaled first and counted afterwards. If the pictures are changed but not the sound, the same method works with short pieces of the sound.
+
+**Popular scenes** need care. A black picture, a logo or a famous template for jokes appears in thousands of videos that are not copies of each other. Such vectors have very many near neighbours. Do not count them, or give them a small weight, in the same way as a search engine gives little weight to the word “the”.
+
+### Opponents, measurement, objections
+
+**People who try to escape** mirror the picture, add a frame, change the speed, or put the video into the corner of another one. Each such trick that is found goes into the training of the model and into the test. The answer to the uploader should not say *how* the copy was recognized, because this would help to find the next trick.
+
+**Measuring.** Take some thousand known pictures and videos, change them in every known way and in several strengths, and report the share found for each kind separately, as in our tables. An average over all kinds would hide that mirrored pictures are never found. For the false alarms, people judge a random sample of the alarms. For copies that were *missed*, look at a sample of pairs just below the limit, and at reports of the owners.
+
+**Objections.** A blocked person can object, and a person decides. These cases are the best source for finding out where the threshold is wrong. But they are not a random sample, because many people do not object, so the rate of false alarms must not be calculated from them alone.
+
+**Beginning small.** The first version would contain the file hash, the perceptual hash and the index with a review by people for all other hits. When the second check has shown on some hundred thousand reviewed candidates that it is reliable, it may block automatically. This order is worth saying in an interview, because it shows which part carries the risk.
 
 ## Implementation laboratory
 
@@ -1110,7 +1612,7 @@ for m in [4, 8, 16]:
 | 8 | 25 % | 81 % |
 | 4 | 8 % | 49 % |
 
-If the codes are too short, the true neighbours are not among the 100, and no exact check brings them back. So the length of the code and the number of checked candidates must be chosen together.
+With 8 bytes, the codes alone find only a quarter of the neighbours, and the exact check of 100 candidates lifts this to 81 percent. With 4 bytes, it ends at 49. If the codes are too short, the true neighbours are not among the 100, and no exact check brings them back. So the length of the code and the number of checked candidates must be chosen together.
 
 ### A simple graph
 
@@ -1146,6 +1648,15 @@ for ef in [10, 20, 50, 100]:
     print(f"graph ef={ef:3d}: recall@10 {rec:.3f}, distance evaluations {np.mean([e for _, e in res]):6.0f} of {sample}")
 ```
 
+| $`ef`$ | Neighbours found | Distances calculated, of 12,000 |
+|---|---|---|
+| 10 | 49.5 % | 213 |
+| 20 | 71.2 % | 317 |
+| 50 | 96.6 % | 527 |
+| 100 | 99.3 % | 737 |
+
+The HNSW above found 93 percent with 221 distances. The two values cannot be compared directly, because the data and their number are different. But one weakness of this simple graph is clear from its construction: the 16 near links are not chosen in different directions, so many of them can lead to nearly the same place.
+
 ### A filter after the search
 
 The fourth program shows why small customers complain. Each of 1,000 customers owns 0.1 percent of the vectors, and we want the ten nearest among the customer's own. Among the best 1,000 of all vectors there is on average only one of theirs. If we compare directly with the about 40 vectors of the customer, all ten are found with a fraction of the work.
@@ -1166,79 +1677,147 @@ print("pre-filter: mean results returned", np.mean([min(k, np.sum(tenant == t)) 
 
 ## Interview questions with model answers
 
-**“When is exact search the right choice?”** Up to about a million vectors, for the last few hundred candidates, for sets that a filter has already made small, and always for measuring an index.
+**“When is exact search the right choice?”** Whenever reading everything is quick enough. One million vectors of 1.5 KB are 1.5 GB, which a processor reads in about 15 milliseconds. So up to about this size I would not build an index at all. The result is exact, changes are visible at once, and every filter works. Exact search is also right for the last few hundred candidates, for sets that a filter has already made small, and always for measuring an index.
 
-**“How do you choose between HNSW and IVF-PQ?”** HNSW if everything fits into memory and single queries must be very fast. IVF with short codes if memory is the limit, or if vectors change often. I measure both at the same recall on real queries.
+**“How do you choose between HNSW and IVF-PQ?”** I ask for the number of vectors, the memory, the rate of changes and the allowed time. HNSW is my choice if everything fits into memory and single queries must be very fast. It needs the full vectors and the links in memory. IVF with short codes is my choice if memory is the limit, if the vectors change often, or if they lie on disks, because it reads a few long pieces instead of many small ones. Then I measure both at the same recall on real queries, because the data can always surprise.
 
-**“How do you add new items to an ANN index every minute?”** They go into a small second index that is searched too. Deleted items are marked at once. In the background, both are worked into the large index.
+**“How do you add new items to an ANN index every minute?”** They go into a small second index, the delta, which is searched completely with every query. The change is first written to a log, so that nothing is lost. Deleted items are only marked, and the marks are applied to every result at once. In the background, all of this is worked into the large index. If the same item is in both, the version decides, and only the new one is shown.
 
-**“Why do filters break ANN search?”** If we search first, most candidates may be forbidden, and too few remain. If a graph search steps only on allowed points, the allowed points form islands and the search gets stuck. For strong filters, I compare with all allowed vectors.
+**“Why do filters break ANN search?”** Because the index was built without knowing the filter. If I search first and filter afterwards, most candidates may be forbidden, and too few remain: with 1 percent allowed, 100 candidates leave one on average. If a graph search steps only on allowed points, each point has too few allowed links, the allowed points form islands, and the search gets stuck. So for strong filters I compare with all allowed vectors, for weak ones I filter afterwards, and between them I filter inside the cells or look two steps ahead in the graph. I test with real pairs of query and filter, because they are often related.
 
-**“What happens when you upgrade the embedding model?”** Old and new vectors cannot be compared. I calculate all again, build a second index, and switch the query model and the index together.
+**“What happens when you upgrade the embedding model?”** Old and new vectors cannot be compared, because each training chooses its own axes. The search would return nonsense without any error. So I write new items with both models from now on, calculate all old ones again in the background, build a second index, and test it with copies of real queries. Then I switch the query model and the index together, and I keep the old pair for going back.
 
-**“How do you know the index is still working?”** I regularly compare a sample of real queries with exact search, for each important group. In addition I watch tombstones, cell sizes, unreachable points and the best scores.
+**“How do you know the index is still working?”** Every hour I compare a sample of real queries with an exact search, separately for each important group, because an average of 0.98 can hide a small market with 0.6. In addition I watch the age of the delta, the share of deleted entries, the sizes of the cells, the points of a graph that can no longer be reached, the time of each shard, and the distribution of the best scores.
 
-**“What is the difference between** $ef_{\text{build}}$ **and** $ef_{\text{search}}$**?”** The first is the care with which links are chosen when the graph is built. Changing it means building again. The second is the width of each search and can be changed for each query.
+**“What is the difference between** $ef_{\text{build}}$ **and** $ef_{\text{search}}$**?”** Both are the number of points that a search in the graph keeps. The first is used while the graph is built and decides how carefully the links are chosen. A larger value costs time once, and changing it means building again. The second is used for each query. A larger value finds more and takes longer, and it can be changed at any moment. So $ef_{\text{search}}$ is my quick help, but it cannot repair a badly built graph.
 
-**“Offline recall is good, but users complain about bad results. What do you check?”** Recall compares with the exact neighbours of the *same vectors*. If these are bad, the model is wrong for this task, or the measure, or the versions do not match. I look at some exact results by eye. Then I check whether the test queries resemble the real ones, and whether filters remove the good results.
+**“Offline recall is good, but users complain about bad results. What do you check?”** Recall compares with the exact neighbours of the *same vectors*, so it says nothing about whether these neighbours are useful. I look at some exact results by eye. If they are bad, the cause is the model, the measure of similarity, or a mixture of versions. If they are good, I check whether the test queries resemble the real ones, whether one group of users is affected, and whether filters or deleted items remove the good results after the search.
 
-**“Is a library such as Faiss a vector database?”** No. It is an index in memory. A database adds storage, changes, deletion, filters, rights, copies and recovery after a failure.
+**“Is a library such as Faiss a vector database?”** No. It is an index in the memory of one program. A database adds what we built around the index in this chapter: storage that survives a crash, changes and deletions, filters, rights, several machines with copies, and recovery after a failure. For a fixed collection of some million vectors in one program, the library is enough, and a database would only be more to operate.
 
 ## Hard interview questions with worked answers
 
-**Q1 (capacity). “Design ANN serving for 5 billion 256-dimensional item embeddings, 20,000 QPS, p99 10 ms, recall@100 above 0.9.”** Full vectors with 2 bytes per number need 2.56 TB. With codes of 32 bytes plus 8 for the identifier, it is 200 GB. I divide this into 8 random shards of 25 GB. Each query goes to all 8, so each shard sees 20,000 queries per second. If a query reads 0.1 percent of a shard, these are 25 MB, and 20,000 of them are 500 GB per second. This is more than one machine reads, so each shard needs about 4 copies, together 32 machines. This number depends on the share that must be read, so I would measure it first. For the best 100, each shard returns about 30. I sort 500 candidates by vectors with 8 bits per number. For the time of 10 milliseconds, a second request goes to a copy after 5.
+**Q1 (capacity). “Design ANN serving for 5 billion 256-dimensional item embeddings, 20,000 QPS, p99 10 ms, recall@100 above 0.9.”** Full vectors with 2 bytes per number need $5\cdot10^9\cdot512$ bytes, or 2.56 TB. With codes of 32 bytes plus 8 for the identifier, it is 200 GB. I divide this into 8 random shards of 25 GB. Each query goes to all 8, so each shard sees 20,000 queries per second.
 
-**Q2 (recall drift). “Recall of the IVF index, measured by audits, fell from 0.95 to 0.85 over two months without any code change. Why?”** The data have changed and the centres have not. New items lie far from all centres and are spread over a few cells, whose borders cut through dense regions. I compare the sizes of the cells and the recall of old and new items. I also check the share of tombstones and whether the *queries* have changed. As a quick help, I open more cells. The repair is new centres from recent data, or dividing the large cells. Later, the measured recall and not the calendar triggers this.
+How many machines per shard? If a query reads 0.1 percent of a shard, these are 25 MB, and 20,000 of them are 500 GB per second. One machine reads perhaps 200, and I do not want to load it above 60 percent, so I need $500/120$, which is 5 machines, and one more for a failure. Together these are 48 machines. This number depends directly on the 0.1 percent, so I would measure this share first, with ten million real vectors. If it is 0.02 percent, two machines per shard are enough. The codes occupy only a tenth of the memory of such machines, so here the *speed* of the memory and not its size decides, and I would also calculate a design with GPUs.
 
-**Q3 (filters). “An enterprise search product stores all tenants' documents in one HNSW index and post-filters by tenant. Small tenants complain of missing results. Fix it.”** A tenant with 0.01 percent of the documents has 0.01 allowed ones among the best 100. No useful larger number of candidates helps. Since each query names one tenant, I separate the data by tenant. For a small tenant with some ten thousand documents, I compare with all. Large ones get their own graph. This also prevents documents from crossing between tenants. The rights of single users inside the tenant are checked for each result.
+For the best 100, each shard returns 30: the mean is 12.5 with a standard deviation of 3.3, so 30 are enough almost always. I check some hundred candidates with vectors of 8 bits per number, which are in memory, because the disk would need several of my 10 milliseconds. If a shard has not answered after 5 milliseconds, a second request goes to another copy.
 
-**Q4 (encoder migration). “You must move a billion-item index to a new encoder without downtime.”** First I test on a sample whether the new model is better for the users. Then new items are written with both models. In the background, all old items are calculated again, which takes about 2 million machine seconds in our example. I build the new index, compare it with exact search, and send it copies of real queries. Then a small part of the users gets the new pair of query model and index, region after region. The old pair stays for two weeks. Caches of query vectors must contain the version in their key.
+**Q2 (recall drift). “Recall of the IVF index, measured by audits, fell from 0.95 to 0.85 over two months without any code change. Why?”** Nobody changed the program, so the data, the queries or the state of the index have changed. My first suspicion is that the data have moved and the centres have not. New items lie far from all centres and are spread over a few cells, whose borders cut through dense regions. To test this, I compare the sizes of the cells with those of two months ago, and the recall for queries whose neighbours are old with that for queries whose neighbours are new. If only the second is bad, I have found the cause.
 
-**Q5 (graph recall). “Our HNSW index has 0.99 recall on a benchmark but 0.6 on queries from a new market whose embeddings form their own cluster. Why, and what do you do?”** The new vectors are linked mainly with each other. From the entry point, few ways lead there. The benchmark contains only old queries and cannot see this. I count the links into the new group and search once with a starting point inside it. If the recall is then good, the cause is confirmed. As a quick help, each market gets its own entry point or its own small index. Then I build again with more care and with distant candidates, so that some long links survive.
+If both are bad, I look at the share of deleted entries and at the queries: perhaps a new application sends longer texts. As a quick help, I open more cells, which costs time but can be done now. The real repair is new centres from recent data, or dividing the large cells. For the future, a fall of the measured recall triggers this, and not the calendar.
 
-**Q6 (re-ranking budget). “We compress vectors from 1,024 bytes to 32 with PQ, and recall at 10 falls from 0.98 to 0.71. How many candidates must we re-rank to recover it?”** I measure it: for real queries, at which place in the order of the codes do the true ten neighbours stand? If 98 percent of them are among the first 80, then 80 is the answer. Theory says why this works: far vectors have large errors but do not compete. What counts is the error near the tenth place. In our laboratory, 50 candidates were enough. If thousands were necessary, I would use longer codes, because each full vector costs a read.
+**Q3 (filters). “An enterprise search product stores all tenants' documents in one HNSW index and post-filters by tenant. Small tenants complain of missing results. Fix it.”** A tenant with 0.01 percent of the documents has 0.01 allowed ones among the best 100. For ten results, one would need 100,000 candidates on average, so no useful larger number helps. Since each query names exactly one tenant, I separate the data by tenant. For a small tenant with some ten thousand documents, I compare with all of them, which takes less than a millisecond. Large ones get their own graph.
 
-**Q7 (images). “Find near-duplicate images and videos among billions.”** *(Reported: OpenAI, PracHub, 2025.)* The worked design of this chapter answers it. The main points: a hash for identical files, a perceptual hash and a vector for changed ones, codes in memory and full vectors on disk, and a second, geometric check. The reason for this check is a calculation: with 5 billion images, even one error in a billion comparisons gives five false hits per upload. For videos, hits must lie on a line in time.
+This also has a second advantage: documents can no longer cross between tenants because of a mistake in a filter. The rights of single users inside the tenant remain a filter, and they are checked for each result against the current state. I would move the smallest tenants first, because they suffer most and are moved most quickly, and test for each that the same queries now return the same results as an exact search.
 
-**Q8 (map). “Show the best places in the visible part of a map while the user moves it. 95 percent of the answers within 150 ms.”** *(Reported: Snapchat, PracHub, 2025.)* First I ask whether a vector index is needed at all. The visible part is a strong filter. In a city, it contains perhaps some thousand places. So a spatial index comes first: the earth is divided into cells, each cell again into four, and each place is stored under its cells. I load the places of the visible cells and score them all exactly, by quality, distance, opening hours and the similarity with the user’s vector. For a view of a whole country, there would be millions. Then each large cell has a list of its best 100 places, calculated in advance, and I mix these lists. Results of cells are cached. A closed place must vanish within 30 seconds, so this information is not in the cache but is applied at the end. Vector search helps only for free text such as “quiet café for working”, together with the spatial filter.
+**Q4 (encoder migration). “You must move a billion-item index to a new encoder without downtime.”** First I test on a sample, with exact search, whether the new model is better for the users. Then every new or changed item is written with both models. This comes *before* the next step, so that no change is lost. In the background, all old items are calculated again. This takes about 2 million machine seconds in our example, or half a day on 50 machines. A write with an older version never replaces a newer one.
 
-**Q9 (budget). “800 million vectors, 200 GB of memory. Which index, and how do you win recall back?”** *(Listed as an interview topic.)* There are 250 bytes per vector. With 768 numbers, even one byte per number does not fit, and HNSW links alone take 128 to 256 bytes. So I use codes. One bit per number is 96 bytes. With identifier and corrections it is 112, or 90 GB together. The rest is for centres, the delta and a reserve. The full vectors lie on a disk, 1.2 TB. I win recall back by opening more cells and by checking all candidates exactly that could still belong to the result. The price is reads from the disk.
+I build the new index, compare it with exact search, and send it copies of real queries. Then 1 percent of the users get the new *pair* of query model and index, then more. The old pair stays for two weeks. Two things are easily forgotten. Caches of query vectors must contain the version of the model in their key. And everything that uses the scores afterwards, such as a limit “at least 0.7” or a ranking model with the score as an input, must be adjusted, because the scores of the new model have another distribution.
 
-**Q10 (better recall). “You have recall 0.90 and need 0.97. The embedding model stays. What do you change, and what does it cost?”** *(Listed as an interview topic.)* First I find out *where* neighbours are lost. I search once with exact distances and once with a very wide search. If the wide search finds them, I increase $ef$ or the number of cells. In our HNSW, going from 93 to 98.5 percent costs 58 percent more distances. If even a wide search does not find them, the codes lose them, so I check more candidates exactly or use longer codes. If both do not help, the graph is badly connected, and I build it again with more links, which costs memory. And I look at groups: perhaps one group has 0.5 and all others 0.98.
+**Q5 (graph recall). “Our HNSW index has 0.99 recall on a benchmark but 0.6 on queries from a new market whose embeddings form their own cluster. Why, and what do you do?”** The new vectors are linked mainly with each other. From the entry point, few ways lead there, so the search ends in the old regions. The benchmark contains only old queries and cannot see this. I test the explanation in two ways: I count the links that lead into the new group from outside, and I search once with a starting point inside it. If the recall is then good, the cause is confirmed. If it is still bad, the links inside the group are the problem, or the model describes this market badly.
 
-**Q11 (vector database). “Design a vector database for many customers. Vectors are added, changed and deleted all the time, and each query has filters.”** *(Listed as an interview topic.)* I start with the promises and not with the index: a deleted or forbidden vector never appears, a stored one is not lost, and a new one is found within some seconds. A write goes to a log on several disks and then into a small delta that is searched completely. In the background, the delta is worked into the base. Deletions and rights are checked at the end against the current state, so an old base can never show too much. For the filters, a planner estimates the allowed share: few allowed vectors are compared directly, otherwise the filter works inside the cells. Small customers get a collection of their own, which is only loaded when they are active, and large ones are divided into shards. Then I calculate memory and reads per second for the numbers of the interviewer. At the end I describe the tests: the example with a deleted, a changed and a forbidden item, and an hourly comparison with exact search for each large customer.
+As a quick help, each market gets its own entry point or its own small index. Then I build again with a larger $ef_{\text{build}}$ and with distant candidates, so that the rule for the links can keep some bridges. And the benchmark gets queries from each market, with a separate result for each.
 
-**Q12 (stream). “Write a program that returns the** $`k`$ **nearest vectors from a stream. What are time and memory?”** *(Listed as an interview topic.)* I keep a heap with the $k$ best, whose first entry is the worst of them. Each new distance is compared with it. The memory is $k$ entries. The time is the calculation of the $N$ distances, plus $\log k$ for each replacement. Replacements become rare: if the order of the stream is random, the $i$-th vector is among the best $k$ of the first $i$ with probability $k/i$, so there are about $k\ln(N/k)$ replacements after the first $k$. For $k=10$ and a million vectors, these are about 115. So almost all the time goes into the distances, and I calculate them in blocks.
+**Q6 (re-ranking budget). “We compress vectors from 1,024 bytes to 32 with PQ, and recall at 10 falls from 0.98 to 0.71. How many candidates must we re-rank to recover it?”** I measure it instead of guessing. For some hundred real queries, I note at which place in the order of the codes the ten true neighbours stand. If 98 percent of these places are at most 80, then 80 is the answer. This takes one afternoon.
+
+Theory says why the number is usually small: the error of a code grows with the distance between query and vector, so far vectors have large errors, but they do not compete. What counts is the error near the tenth place and how many vectors lie within it. In our laboratory, 16-byte codes found 72 percent alone, and 50 exact checks brought this to 99.7. The average error over all vectors was almost three times larger than the local one and would have suggested far more. If thousands of checks were necessary, I would use longer codes, because each full vector costs a read from the disk.
+
+**Q7 (images). “Find near-duplicate images and videos among billions.”** *(Reported: OpenAI, PracHub, 2025.)* The worked design of this chapter answers it. The order in which I would present it: first what happens after a hit, because this decides how bad a false alarm is. Then three levels, namely a hash for identical files, a perceptual hash for slightly changed ones, and a learned vector for cut and framed ones. Then the central calculation: with 5 billion images, even one error in a billion comparisons gives five false hits per upload, and a test with a million pairs cannot show whether the error is that small. So vectors only choose 50 candidates, and a second, geometric check decides. Codes lie in memory and full vectors on disk. For videos, hits must lie on a line in time. At the end I say how I measure: for each kind of change separately.
+
+**Q8 (map). “Show the best places in the visible part of a map while the user moves it. 95 percent of the answers within 150 ms, and a closed place must disappear within 30 seconds.”** *(Reported: Snapchat, PracHub, 2025.)* First I ask whether a vector index is needed at all. The visible part is a strong filter. In a city, it contains perhaps some thousand places, and scoring all of them takes less than a millisecond. So a spatial index comes first: the earth is divided into cells, each cell again into four, and so on, and each place is stored under its cell. For a rectangle on the screen, I choose the size of cells so that about 10 to 20 cover it. I load the places of these cells, remove those outside the rectangle, and score them all exactly, by quality, distance, category and the similarity with the user’s vector.
+
+For a view of a whole country, there would be millions. Then each large cell has a list of its best 100 places per category, calculated in advance, and I mix these lists. The lists do not depend on the user, so they can be cached near the user, while the personal order of the some hundred candidates is calculated at the end.
+
+Two demands are special for maps. The points must not jump. While the map moves a little, places that were visible get a small bonus, and because the cells are fixed on the earth and not on the screen, a small movement loads only few new cells. And the data have two speeds: reviews may be minutes old, but a closed place must vanish within 30 seconds. So closings are not in the cached lists but in a small separate list that is applied at the end, like our deletions. Vector search helps only for free text such as “quiet café for working”, together with the spatial filter. If few places are visible, I compare with all.
+
+**Q9 (budget). “800 million vectors, 200 GB of memory. Which index, and how do you win recall back?”** *(Listed as an interview topic.)* There are $200/0.8=250$ bytes per vector. With 768 numbers, even one byte per number does not fit, and the links of an HNSW alone take 128 to 256 bytes. So a graph in memory is impossible, and I use codes. One bit per number is 96 bytes. With identifier and corrections it is 112, or 90 GB together. The rest is for centres, the delta and a reserve. The remaining memory could also hold codes with 2 bits per number, 166 GB together, which are more precise, but then little is left for growth.
+
+The full vectors lie on a disk, 1.2 TB. I win recall back in two places. If the right cell was not opened, I open more cells. If the right vector was read but its code was too inexact, I check more candidates, namely all that could still belong to the result according to the known error. To find out which of the two is the problem, I search once in the same cells with exact distances. The price is reads from the disk. For 300 checks and 0.1 milliseconds per round of 32 reads, this is one millisecond per query.
+
+**Q10 (better recall). “You have recall 0.90 and need 0.97. The embedding model stays. What do you change, and what does it cost?”** *(Listed as an interview topic.)* First I find out *where* neighbours are lost, because each place has its own remedy. I search once with a very wide search and once with exact distances instead of codes. If the wide search finds them, I increase $ef$ or the number of cells. In our HNSW, going from 93 to 98.5 percent costs 58 percent more distance calculations. If exact distances find them, the codes lose them, so I check more candidates or use longer codes. This costs reads or memory.
+
+If neither helps, the graph is badly connected, and I build it again with more links. This costs hours and memory: with $M=32$ instead of 16, 128 bytes more per vector. Before all this, I look at groups. Perhaps one group has 0.5 and all others 0.98, and then a repair for this group is cheaper than more work for all. And I ask what the 0.97 is for. If a ranking model follows, I test with some users whether *exact* search improves the final result at all.
+
+**Q11 (vector database). “Design a vector database for many customers. Vectors are added, changed and deleted all the time, and each query has filters.”** *(Listed as an interview topic.)* I start with the promises and not with the index: a deleted or forbidden vector never appears, a stored one is not lost, and a new one is found within some seconds. Each of these leads to a part of the design. Because nothing may be lost, a write goes to a log on several machines before we answer. Because new vectors must be found soon, they go into a small delta that is searched completely. Because deleted ones may never appear, deletions and rights are checked at the end against the current state, so an old base can never show too much.
+
+In the background, the delta is worked into the base, for which I take cells rather than a graph, because they are easier to change and to filter. For the filters, a planner estimates the allowed share: few allowed vectors are compared directly, otherwise the filter works inside the cells. Small customers get a collection of their own, which is only loaded when they are active, and large ones are divided into shards. One customer must not slow down the others, so each gets a limit for queries per second.
+
+Then I calculate memory and reads per second for the numbers of the interviewer. At the end I describe the tests: the example with a deleted, a changed and a forbidden item, a crash at every moment of a write, and an hourly comparison with exact search for each large customer.
+
+**Q12 (stream). “Write a program that returns the** $`k`$ **nearest vectors from a stream. What are time and memory?”** *(Listed as an interview topic.)* I keep a heap with the $k$ best, whose first entry is the worst of them. Each new distance is compared with it. If it is smaller, it replaces the first entry. The memory is $k$ entries, however long the stream is. The time is the calculation of the $N$ distances, plus about $\log k$ steps for each replacement.
+
+Replacements become rare. If the order of the stream is random, the $i$-th vector is among the best $k$ of the first $i$ with probability $k/i$, because each place in the order is equally likely. The sum of $k/i$ from $k+1$ to $N$ is about $k\ln(N/k)$. For $k=10$ and a million vectors, these are about 115 replacements. So almost all the time goes into the distances, and I calculate them in blocks with one matrix operation. Then I name my tests: fewer vectors than $k$, an empty stream, equal distances, and a comparison with a complete sort. The first program of this chapter is the solution.
+
+**Q13 (coding). “In a notebook, find the best documents for a query by cosine similarity. Explain the choice of the measure and how you would evaluate the result.”** *(Reported in outline: Harvey, PracHub, 2026.)* I scale all vectors to length 1 once. Then the cosine is an inner product, all similarities are one matrix product, and the order is the same as for the Euclidean distance. A complete sort of a million values is not needed. A partial sort finds the $k$-th best value in a time proportional to $N$.
+
+There is a trap in equal values. A partial sort chooses arbitrarily among them, so two runs may return different documents. The program therefore takes *all* documents that are at least as good as the $k$-th value and orders these by similarity and then by number. A vector of zeros has no direction, and dividing by its length would give “not a number”, so it gets the similarity 0.
+
+```python
+import numpy as np
+def best_documents(query, docs, k):
+    """Numbers and cosines of the k best rows. Equal values: the smaller number first."""
+    query, docs = np.asarray(query, float), np.atleast_2d(np.asarray(docs, float))
+    if docs.shape[1] != len(query): raise ValueError("query and documents have different lengths")
+    k = min(k, len(docs))
+    if k < 1: return []
+    size = np.linalg.norm(docs, axis=1) * np.linalg.norm(query)
+    s = np.divide(docs @ query, size, out=np.zeros(len(docs)), where=size > 0)   # a vector of zeros gets the similarity 0
+    limit = np.partition(s, len(s) - k)[len(s) - k]                            # the k-th best value, without a complete sort
+    pool = np.flatnonzero(s >= limit)                                          # may be more than k, if values are equal
+    return [(int(i), float(s[i])) for i in pool[np.lexsort((pool, -s[pool]))][:k]]
+r15 = np.random.default_rng(8219); D19 = r15.integers(-2, 3, (5000, 6)); q19 = np.array([1, 0, 2, -1, 0, 1])       # small whole numbers: many equal values
+norms = np.linalg.norm(D19, axis=1); full = np.where(norms > 0, D19 @ q19 / (np.maximum(norms, 1e-12) * np.linalg.norm(q19)), 0)
+for k in (1, 10, 100, 5000): assert [i for i, _ in best_documents(q19, D19, k)] == sorted(range(5000), key=lambda i: (-full[i], i))[:k]
+assert best_documents(q19, D19, 0) == [] and best_documents([0, 0], [[1, 2], [3, 4]], 1) == [(0, 0.0)]
+print("agrees with a complete sort for k = 1, 10, 100 and 5,000; documents with the best value:", int((full == full.max()).sum()))
+```
+
+For the evaluation, I separate two questions. Without an approximate index, there is no recall of an *index* to measure. What matters is whether the documents answer the query. I need some queries with judged documents and calculate, for example, how many of the right ones are among the first ten, and at which place the first right one stands (Chapter 37). For legal texts, a missed document may be expensive, so I would weigh recall more than precision.
+
+**Q14 (consistency). “An existing service stores, changes and deletes documents. Add semantic search with a vector store. Keep it small, but ready for production.”** *(Reported: Credit Genie, PracHub, 2025.)* The interesting part is not the search but that the same document now lives in two places. If the service writes to its database and then to the vector store, a crash between the two leaves them different forever.
+
+So the service writes only to its own database, and in the *same transaction* it adds a line “document 17, version 4, changed” to a table of open tasks. (A transaction is a group of changes that the database stores either all together or not at all.) A background worker reads this table, calculates the vectors, stores them under stable names with the version, and marks the line as done. If the worker dies in the middle, the line is still open and is processed again, which does no harm, because the writes are idempotent. This pattern is called a **transactional outbox**. The search is therefore a few seconds behind. For deletions this is not acceptable, so each result is looked up in the main database before it is returned. This also gives the current rights.
+
+The search returns an object with a list that may be empty but is always present, and each entry has a score and its data. For pages of results, I do not simply search again with a larger $k$, because the order can change between two calls. I take the best 200 once, keep the list for some minutes under a number, and serve pages from it. For errors: a time limit for each call, a few repetitions with growing pauses, and if the vector store does not answer, the ordinary keyword search, with a note that the result is reduced. I would also compare the two places every night and repair differences.
+
+**Q15 (regression). “After last week’s release, the recall of our semantic search fell from 0.93 to 0.81. Find the cause.”** *(Listed as an interview topic.)* I look at each part of the chain with the parts before it held fixed. First I ask which recall fell. If it is the share of the *exact neighbours*, the index is the cause, and I compare its settings, the number of vectors, the age of the centres and each single shard with last week. If it is the share of *useful documents*, I run the same judged queries with exact search. If exact search is also worse, the vectors have changed.
+
+Then I calculate the vectors of 100 fixed texts with the old and the new version of the service. They must be equal. Typical causes are small: another tokenizer, texts that are now cut after 256 tokens instead of 512, a missing scaling to length 1, or a prefix such as “query:” that the model expects and that was lost. If only part of the documents was calculated again, both kinds are now in the index, and the recall falls about by the share of the wrong ones. While I search, users get the old pair of model and index back. After the repair, the test with the 100 fixed texts becomes part of every release.
+
+**Q16 (streaming updates). “Half of our vectors change every week. HNSW or cells?”** I would begin with cells, and I can say why. In a list, a change removes one entry and adds another. In a graph, each point is also a bridge. If half of all points are replaced per week, the links must be repaired all the time, and in our experiment simply cutting out 40 percent of the points lowered the recall from 0.93 to 0.81. A study with constant replacement in HNSW found 3 to 4 percent of unreachable points after 3,000 rounds.
+
+But cells have their own problem: the data move, and the centres stay. So I divide cells that become too large and join those that become too small. If the time per query must be so short that only a graph is fast enough, there are graphs that repair their links at each deletion, and I would test one of them with *our* sequence of changes, and look at the recall after a month of changes and not after the first day.
 
 ## Exercises
 
 **Exercise 82.1.** An IVF index has $N=10^8$ vectors and $C=10^4$ balanced cells. How many vectors are scanned with $n_{\text{probe}}=20$, and what fraction of exact-search work is that, including centroid comparisons?
 
-*Solution.* A cell has 10,000 vectors, so 20 cells have 200,000. With the 10,000 centres, these are 210,000 comparisons, or 0.21 percent of 100 million.
+*Solution.* A cell has $10^8/10^4=10{,}000$ vectors, so 20 cells have 200,000. The query is also compared with all 10,000 centres. Together these are 210,000 comparisons. Exact search needs 100 million, so this is $210{,}000/10^8=0.21$ percent. The formula for the best number of cells gives $\sqrt{10^8\cdot20}\approx45{,}000$. With so many cells, only 89,000 comparisons would be needed, if 20 cells were still enough.
 
 **Exercise 82.2.** A 1,024-dimensional float32 vector is compressed with PQ using $m=128$ sub-vectors and 256 centroids each. What is the compression ratio, and how large is the distance table per query?
 
-*Solution.* The vector has 4,096 bytes and the code 128, so the ratio is 32. The table has $128\cdot256=32{,}768$ entries, or 131 KB with 4 bytes each. The catalogues need $256\cdot4096$ bytes, about 1 MB, once for the whole index. Identifiers and, if needed, the full vectors come on top.
+*Solution.* The vector has $1024\cdot4=4{,}096$ bytes. The code has one byte for each of the 128 pieces, because 256 entries need 8 bits. The ratio is $4096/128=32$. For each query, one distance is calculated for each piece and each entry, so the table has $128\cdot256=32{,}768$ numbers, or 131 KB with 4 bytes each. This fits into a cache of the processor, which is important, because it is read 128 times per stored vector. The catalogues hold 256 entries for each piece. All pieces together have 1,024 numbers of 4 bytes, so these are $256\cdot4096$ bytes, about 1 MB, once for the whole index. Identifiers and, if needed, the full vectors come on top.
 
 **Exercise 82.3.** A filter passes 0.5% of items. How many candidates must a post-filtering search retrieve to return 20 results on average?
 
-*Solution.* $20/0.005=4{,}000$ on average. Then it is too few in about half of the cases. For 99 percent certainty, about 6,300 are needed. It is better to compare with all allowed vectors.
+*Solution.* Of $n$ candidates, $0.005n$ are allowed on average, so $n=20/0.005=4{,}000$. But this is an average, and then the user gets fewer than 20 in about half of the cases. For 99 percent certainty, the binomial distribution demands about 6,300. This also assumes that the filter has nothing to do with the query. It is better to compare with all allowed vectors, as long as they are not too many: 0.5 percent of 10 million are only 50,000.
 
 **Exercise 82.4.** Show that for unit vectors, ranking by Euclidean distance and by inner product are equivalent.
 
-*Solution.* $\Vert q-x\Vert^2=1+1-2q\cdot x$. If $q\cdot x$ grows, the distance becomes smaller. So both orders are the same.
+*Solution.* Write the squared distance as an inner product of the difference with itself and multiply out: $\Vert q-x\Vert^2=(q-x)\cdot(q-x)=q\cdot q-2q\cdot x+x\cdot x$. For unit vectors, $q\cdot q=x\cdot x=1$, so this is $2-2q\cdot x$. If $x$ has a larger inner product with $q$ than $y$, then its squared distance is smaller. Taking the square root does not change an order, because the root grows with its argument. So the best vector of one measure is the best of the other, and the same holds for every place.
 
 **Exercise 82.5.** An HNSW index uses $M=32$ with 4-byte neighbour identifiers. Estimate the link memory per vector at the bottom layer and for $10^8$ vectors.
 
-*Solution.* The bottom layer allows 64 links of 4 bytes, so 256 bytes per vector and 25.6 GB together. The upper layers have only $1/31$ as many points with half as many links, about 0.4 GB.
+*Solution.* The bottom layer allows $2M=64$ links of 4 bytes, so 256 bytes per vector and $10^8\cdot256=25.6$ GB together. A point reaches layer 1 with probability $1/32$, layer 2 with $1/32^2$, and so on, and the sum is $1/31$. Each of these entries has at most 32 links, or 128 bytes. So the upper layers need $10^8/31\cdot128=0.4$ GB, less than 2 percent of the bottom layer. For planning, one counts only the bottom layer.
 
 **Exercise 82.6.** An IVF index has 4 cells holding 70%, 10%, 10% and 10% of the vectors, and queries follow the data. By what factor does the cost of probing one cell exceed that of a balanced index?
 
-*Solution.* $4\cdot(0.49+0.01+0.01+0.01)=2.08$.
+*Solution.* A query falls into cell $i$ with the probability $p_i$, its share of the vectors, and then reads $p_iN$ vectors. The average is $N\sum_ip_i^2=N(0.49+0.01+0.01+0.01)=0.52N$. A balanced index with 4 cells reads $0.25N$. The factor is $0.52/0.25=2.08$. Almost all of it comes from the one large cell, which one should divide.
 
 **Exercise 82.7.** A graph index has degree 32 and a filter passes 2% of items at random. What is the expected number of passing neighbours per node, with and without two-hop expansion, and what does that suggest?
 
-*Solution.* $32\cdot0.02=0.64$. This is less than one, so a search on allowed points only gets stuck. In two steps there are up to $32\cdot32=1024$ points, of which about 20 are allowed. This is enough, but 1,024 rights must be checked for each point. If the allowed 2 percent are only some ten thousand vectors, compare with all of them.
+*Solution.* Without expansion there are $32\cdot0.02=0.64$ allowed neighbours on average. This is less than one, so the walk dies out, and a search on allowed points only gets stuck. In two steps there are up to $32\cdot32=1{,}024$ points, of which $1024\cdot0.02=20$ are allowed. This is enough, but for each step 1,024 conditions must be checked. It pays only if the conditions lie in memory as lists of bits. If the allowed 2 percent are only some ten thousand vectors, it is simpler, exact, and probably faster to compare with all of them.
 
 ### More practice, from easy to hard
 
@@ -1250,91 +1829,131 @@ All questions, numbers and solutions below are ours. The label “interview topi
 
 **Exercise 82.9 (easy).** How much memory do 50 million vectors with 384 numbers need with 4 bytes, 1 byte and 1 bit per number?
 
-*Solution.* 76.8 GB, 19.2 GB and 2.4 GB.
+*Solution.* There are $5\cdot10^7\cdot384=1.92\cdot10^{10}$ numbers. With 4 bytes each, these are 76.8 GB. With 1 byte, it is a quarter, 19.2 GB. With 1 bit, it is one thirty-second, 2.4 GB. Add 8 bytes per vector for the identifier, which are only 0.4 GB, but already a sixth of the one-bit codes.
 
 **Exercise 82.10 (easy).** The true ten neighbours are A to J. An index returns A, B, C, D, E, F, G, K, L and M. What is the recall? Must the user notice the loss?
 
-*Solution.* 7 of 10, so 0.7. If K, L and M are almost as near as H, I and J, nobody notices. Compare the distances too.
+*Solution.* A to G are found, so 7 of 10, or 0.7. Whether the user notices depends on the distances. If K, L and M are almost as near as H, I and J, nobody notices, and only the strict count calls them errors. If they are much farther away, the end of the list looks bad. So report both, the recall and how much farther the found ones are.
 
 **Exercise 82.11 (easy).** You have 300,000 vectors with 512 numbers of 4 bytes. Is an index needed?
 
-*Solution.* These are 0.61 GB. At 50 GB per second, one comparison with everything takes 12 milliseconds. For some queries per second this is fine, and it is exact. An index is only needed for much more traffic.
+*Solution.* They have $300{,}000\cdot512\cdot4=0.61$ GB. At 50 GB per second, one comparison with everything takes 12 milliseconds. For some queries per second this is fine, exact, and always up to date. The machine is fully busy at $1/0.0123=81$ queries per second, if each reads everything for itself. If queries arrive in groups, they can share the reading. Rounding to one byte per number makes it four times quicker. An index becomes useful only for much more traffic.
 
 **Exercise 82.12 (easy).** After a change of the model, all best scores are around 0.05 instead of 0.8. What happened?
 
-*Solution.* Probably the queries are calculated with the new model and the index contains vectors of the old one. The versions must be compared before each search.
+*Solution.* Probably the queries are calculated with the new model and the index still contains vectors of the old one. The axes of two models have nothing to do with each other, so all similarities are near zero, as between random directions. The repair is to take the old query model back at once, and to build an index with the new one. So that it cannot happen again, each query and each index carry the version of the model, and the search refuses different ones.
 
 **Exercise 82.13 (medium).** Two catalogues: $(0,0),(2,2)$ for the first piece and $(1,0),(0,3)$ for the second. Encode $x=(1.8,2.1,0.2,2.5)$. Calculate the approximate and the exact squared distance to $q=(2,1,0,2)$.
 
-*Solution.* The nearest entries are $(2,2)$ and $(0,3)$. The approximate distance is $(0+1)+(0+1)=2$. The exact one is $0.04+1.21+0.04+0.25=1.54$.
+*Solution.* For the first piece $(1.8,2.1)$, the squared distance to $(0,0)$ is $3.24+4.41=7.65$ and to $(2,2)$ it is $0.04+0.01=0.05$, so the second entry is chosen. For $(0.2,2.5)$, it is $0.64+6.25=6.89$ to $(1,0)$ and $0.04+0.25=0.29$ to $(0,3)$, so again the second. The code is “second, second”, which stands for $(2,2,0,3)$. The approximate distance to $q=(2,1,0,2)$ is $(0+1)+(0+1)=2$. The exact one is $0.2^2+1.1^2+0.2^2+0.5^2=0.04+1.21+0.04+0.25=1.54$.
 
 **Exercise 82.14 (medium).** Calculate the best number of cells for 10 million vectors and $n_{\text{probe}}=10$ by the simple formula, and the number of comparisons. Compare with 1,000 and 100,000 cells.
 
-*Solution.* $C=\sqrt{10^8}=10{,}000$, and there are $10000+10000=20{,}000$ comparisons. With 1,000 cells: $1000+100000=101{,}000$. With 100,000 cells: $100000+1000=101{,}000$. The curve is symmetric in this sense. In practice, many small cells also need a larger $n_{\text{probe}}$.
+*Solution.* The best number is $C=\sqrt{N\thinspace n_{\text{probe}}}=\sqrt{10^7\cdot10}=10{,}000$. Each cell then has 1,000 vectors, and there are $10{,}000+10\cdot1{,}000=20{,}000$ comparisons. With 1,000 cells: $1{,}000+10\cdot10{,}000=101{,}000$. With 100,000 cells: $100{,}000+10\cdot100=101{,}000$. A tenth and ten times the best number cost the same, because the two parts of the sum just change their roles. In practice, small cells need a larger $n_{\text{probe}}$ for the same recall, and the centres can be searched with an index of their own, which speaks for more cells.
 
 **Exercise 82.15 (medium).** Use the rule for links. The new point is $(0,0)$ and the candidates are $(1,0)$, $(0,-1.2)$, $(1.5,0.5)$ and $(-2,0)$. Which are kept?
 
-*Solution.* $(1,0)$ is kept. $(0,-1.2)$ is 1.2 away from us and 1.56 from the first, so it is kept. $(1.5,0.5)$ is 1.58 from us and 0.71 from the first, so it is dropped. $(-2,0)$ is 2 from us, 3 from the first and 2.33 from the second, so it is kept. The three links go right, down and left.
+*Solution.* Go through them from near to far: their distances are 1, 1.2, 1.58 and 2. The first, $(1,0)$, is kept. $(0,-1.2)$ is 1.2 away from us and $\sqrt{1+1.44}=1.56$ from the first. We are nearer, so it is kept. $(1.5,0.5)$ is 1.58 from us and only $\sqrt{0.25+0.25}=0.71$ from the first, so it is dropped: one can reach it through $(1,0)$. $(-2,0)$ is 2 from us, 3 from the first and $\sqrt{4+1.44}=2.33$ from the second, so it is kept. The three links go right, down and left. If we had simply taken the three nearest, there would be no link to the left.
 
 **Exercise 82.16 (medium).** In an HNSW with $M=16$, how many of 10 million points are expected in layers 1, 2 and 3 or higher? With which probability has a point the highest layer 0?
 
-*Solution.* $10^7/16=625{,}000$ in layer 1 or higher, 39,063 in layer 2 or higher, and 2,441 in layer 3 or higher. A point stays only in the bottom layer with probability $15/16=94$ percent.
+*Solution.* A point reaches layer $l$ or higher with probability $1/16^l$. So there are $10^7/16=625{,}000$ points in layer 1 or higher, $10^7/256=39{,}063$ in layer 2 or higher, and $10^7/4096=2{,}441$ in layer 3 or higher. Layer 1 contains all points that reach it, also those that go on, so 625,000 is its size. A point stays only in the bottom layer with probability $1-1/16=94$ percent.
 
 **Exercise 82.17 (medium).** The one-bit code of a vector with 1,024 numbers has the cosine 0.80 with the vector. The estimated cosine to a query is 0.62. In which range does the true one lie, with three standard deviations? The tenth best vector is known to have at least 0.70. Must this one be checked?
 
-*Solution.* The standard deviation is at most $0.75\cdot\sqrt{1-0.62^2}/\sqrt{1023}=0.75\cdot0.785/31.98=0.0184$. The range is 0.565 to 0.675. This is below 0.70, so no check is needed.
+*Solution.* The standard deviation is $\frac{\sqrt{1-0.8^2}}{0.8}\cdot\frac{\sqrt{1-0.62^2}}{\sqrt{1023}}=0.75\cdot0.785/31.98=0.0184$, where we have used the estimate 0.62 in place of the unknown true value. Three of them are 0.055, so the range is 0.565 to 0.675. Even the upper end is below 0.70, so this vector cannot reach the best ten (apart from the 0.3 percent of cases in which an error is larger than three standard deviations). It is not read from the disk.
 
 **Exercise 82.18 (medium).** A filter allows 5 percent. How many candidates must be taken so that at least one of them is allowed with 99 percent probability? Which assumption is made?
 
-*Solution.* $0.95^{k}\le0.01$ gives $k\ge\ln0.01/\ln0.95=89.8$, so 90. We assume that the filter is independent of the query. If allowed vectors are rare near the query, many more are needed.
+*Solution.* The probability that none of $k$ candidates is allowed is $0.95^k$. It must be at most 0.01. Taking logarithms gives $k\ln0.95\le\ln0.01$. Dividing by the *negative* number $\ln0.95$ turns the sign around: $k\ge\ln0.01/\ln0.95=(-4.605)/(-0.0513)=89.8$, so 90. We assume that each candidate is allowed independently with 5 percent. If allowed vectors are rare near the query, as red boots among boots, many more are needed.
 
 **Exercise 82.19 (medium).** A query opens 40 cells of 5,000 vectors with codes of 64 bytes. How many queries per second can a machine with 200 GB per second answer at most? What changes with 32-byte codes?
 
-*Solution.* $40\cdot5000\cdot64=12.8$ MB, so 15,600 per second. With 32 bytes it is twice as many, if the calculation keeps up. But the codes are less precise, so more full vectors must be read.
+*Solution.* A query reads $40\cdot5{,}000=200{,}000$ codes of 64 bytes, or 12.8 MB. A machine that reads 200,000 MB per second can do this at most $200{,}000/12.8=15{,}600$ times per second. With 32 bytes it would be 31,250 queries, if the calculation keeps up. But shorter codes are less precise, so more full vectors must be read from the disk, and perhaps the disk becomes the limit. So compare the two at the same recall, and load the machine only to about 60 percent.
 
 **Exercise 82.20 (medium).** An index has 30 percent tombstones. A search with $ef=50$ should return ten. How many living ones are among the 50 on average? What happens with 90 percent tombstones?
 
-*Solution.* 35, which is enough. With 90 percent only 5 remain, so fewer than ten results come back, and the search has wasted most of its work. Long before this, the index should be repaired or built again.
+*Solution.* With 30 percent, $50\cdot0.7=35$ living ones are among the 50 on average. This is enough for ten. With 90 percent only 5 remain, so fewer than ten results come back, and the search has wasted most of its work. One would need $ef=100$ for ten on average and more for certainty. Long before this, for example at 20 percent, the graph should be repaired or built again. If many deletions belong to one group, for example a customer who left, the share *near a query* can already be much higher than the average.
 
 **Exercise 82.21 (medium).** Two vectors have an angle of 45 degrees. With 8 random cuts per table and 10 tables, what is the probability that they share a box at least once?
 
-*Solution.* One bit agrees with probability $1-45/180=0.75$. A whole box: $0.75^8=0.100$. At least once in ten: $1-0.9^{10}=0.65$.
+*Solution.* One random cut separates the two vectors with probability $45/180$, so one bit agrees with probability $1-45/180=0.75$. All 8 bits agree with $0.75^8=0.100$. In all 10 tables, they are separated with $(1-0.100)^{10}=0.35$. So they share at least one box with probability 0.65. For more, take more tables (which costs memory) or fewer bits (which brings more strangers into each box).
 
 **Exercise 82.22 (medium).** Audits on 1,000 queries with ten neighbours each show 9,300 found. Estimate the recall and its uncertainty. Why is the simple formula for 10,000 yes-or-no values too optimistic?
 
-*Solution.* 0.93. The simple standard error is $\sqrt{0.93\cdot0.07/10000}=0.0026$. But the ten neighbours of one query are found or missed together, for example when a cell is not opened. So calculate the recall for each query and use the spread of these 1,000 values. If it is 0.15, the standard error is 0.0047.
+*Solution.* The recall is $9{,}300/10{,}000=0.93$. The formula for independent yes-or-no values gives $\sqrt{0.93\cdot0.07/10{,}000}=0.0026$. But the ten neighbours of one query are found or missed together, for example when a cell is not opened, so there is less information than in 10,000 independent values. Calculate the recall for each query and use the spread of these 1,000 values. If their standard deviation is 0.15, the standard error is $0.15/\sqrt{1000}=0.0047$, and the 95 percent interval is about 0.921 to 0.939. In addition, look at groups, because the average can hide a bad one.
 
 **Exercise 82.23 (hard).** Show that a graph in which each point is linked with its $k$ nearest neighbours can consist of separate parts. Give an example with $k=2$ on a line. What is the smallest repair?
 
-*Solution.* Points at 0, 1, 2 and at 100, 101, 102. The two nearest of each lie in its own group, so no link connects the groups. A search that starts at 0 for the query 101 ends at 2. One link between the groups, in both directions, is enough for this example. The rule with kept links creates it if a far candidate is offered: 100 is nearer to 2 than to any kept neighbour of 2.
+*Solution.* Take points at 0, 1, 2 and at 100, 101, 102. The two nearest of each lie in its own group, so no link connects the groups. A search that starts at 0 for the query 101 goes to 2 and stops there, because all links lead back. It returns 2, although three points are nearer. A larger $ef$ does not help, because all points that can be reached are already known. One link between the groups in both directions is enough for this example. The rule for the links creates it if a far candidate is offered: seen from 2, the point 1 is kept, and 100 is 98 away from 2 but 99 from 1. We are nearer, so 100 is kept too.
 
 **Exercise 82.24 (hard).** You compare each of $n$ new images with $N$ old ones. The probability of a false match per pair is $f$, a share $p$ of the new ones are copies, and each copy is found with probability $h$. Give the share of right alarms. For $N=10^9$, $p=0.01$ and $h=0.95$, how small must $f$ be so that 90 percent of the alarms are right?
 
-*Solution.* Right alarms are $nph$ and false ones about $nNf$. The share is $ph/(ph+Nf)$. We need $Nf\le ph/9=0.00106$, so $f\le1.06\cdot10^{-12}$. No single threshold on a vector reaches this reliably. So a second, independent check is necessary.
+*Solution.* Among $n$ uploads, $np$ are copies, and $nph$ of them are found. These are the right alarms. Each upload is compared with $N$ pictures, so there are about $nNf$ false ones. The share of right alarms is $ph/(ph+Nf)$, and $n$ has disappeared. We need $ph/(ph+Nf)\ge0.9$, which means $Nf\le ph/9=0.0095/9=0.00106$, so $f\le1.06\cdot10^{-12}$. To show such a small probability by a test without a single error, one would need about $3/f=3\cdot10^{12}$ pairs. So no single threshold on a vector can be trusted here. A second check of another kind is necessary, for example of the geometry. If its errors are independent of the first, the probabilities multiply.
 
 **Exercise 82.25 (hard).** Shards: the best 50 are wanted from 10 random shards. Each returns its best 10. Calculate the probability that one certain shard holds more than 10 of the best 50, and estimate it for at least one of the ten.
 
-*Solution.* The number in one shard is binomial with $n=50$ and probability 0.1, with mean 5 and standard deviation 2.1. More than 10 has the probability 0.0094. For ten shards, it is at most ten times as much, about 9 percent. In these cases only one or two results of 50 are lost. With 15 per shard, the probability is below 0.0003 for all together.
+*Solution.* Each of the best 50 lies on a certain shard with probability 0.1. The number there is binomial with the mean 5 and the standard deviation $\sqrt{50\cdot0.1\cdot0.9}=2.1$. More than 10 has the probability 0.0094. The probability that *at least one* of ten shards has more is at most the sum of the ten probabilities, so about 9 percent. In these cases usually only one or two of the 50 are lost. So on average, the recall is hardly touched. With 15 per shard, the probability is below 0.0003 for all together. The ten shards then send 150 results instead of 500.
 
 **Exercise 82.26 (hard).** Why is an inner product with vectors of different lengths dangerous for a graph index? Use an example, and name two remedies.
 
-*Solution.* A very long vector has a large product with almost every query that has a positive angle to it. Take $(10,0)$ among vectors of length 1. For the query $(0.6,0.8)$, its product is 6, while the perfect direction gives only 1. So long vectors appear in all results, and the graph leads all walks to them. If the length has no meaning, scale all to length 1. If it has a meaning, such as popularity, add the additional number that turns the product into a distance, and build the graph with this distance.
+*Solution.* A very long vector has a large product with almost every query that has a positive angle to it. Take $(10,0)$ among vectors of length 1. For the query $(0.6,0.8)$, its product is 6, while a vector that points in exactly the direction of the query gives only 1. So long vectors appear in all results. In a graph they are neighbours of nearly every point, so all walks lead to them, and the paths to the others are missing. The rule for the links also compares distances, and with inner products a point is not even “nearest” to itself. If the length has no meaning, scale all to length 1. If it has a meaning, such as popularity, add the additional number from the beginning of this chapter that turns the product into a distance, and build the graph with this distance.
 
 **Exercise 82.27 (hard, interview topic).** One million customers have 1,000 vectors each on average, and one has 50 million. On a day, 2 percent of the customers are active. Design the storage.
 
-*Solution.* Together there are about 1.05 billion vectors. Keeping all in memory wastes money, because 98 percent are not used. Store each customer separately in object storage. For a customer with 1,000 vectors of 2 KB, load the 2 MB at the first query, keep them on a local disk or in memory, and compare with everything. The first query takes about 200 milliseconds and the next ones less than one. The large customer has 100 GB and needs a real index with cells and codes, on fixed machines. Distribute customers over the machines by hash and move the busiest by hand. New vectors are first written to a log in the object storage, so that nothing is lost, and searched exactly until they are sorted in.
+*Solution.* Together there are about 1.05 billion vectors. Suppose 1,024 numbers of 2 bytes, so 2 KB each, or 2.1 TB. Keeping all in memory wastes money, because 98 percent of the customers are not active. Store each customer separately in object storage, where 2.1 TB cost little.
+
+For a customer with 1,000 vectors, load the 2 MB at the first query, keep them on a local disk or in memory, and compare with everything. No index is needed, any filter works, and nothing can leak between customers. The first query waits for one or two reads of 100 milliseconds, the next ones take less than one. Per day, 20,000 active customers bring only 40 GB, which fit into the memory of one machine.
+
+The large customer has 100 GB and needs a real index with cells and codes, on fixed machines with a copy. Distribute the small customers over the machines by a hash of their name, so that each query of a customer reaches the machine that already holds their data, and move the busiest by hand. New vectors are first written to a log in the object storage, so that nothing is lost, and compared completely until they are sorted in. A customer who grows beyond some hundred thousand vectors gets an index automatically.
 
 **Exercise 82.28 (hard, programming, interview topic).** Write a search for the $k$ nearest of a stream of vectors with little memory. What are time and memory? Which special cases do you test?
 
-*Solution.* Keep a heap with the $k$ best so far, with the *worst* on top. For each new vector, calculate the distance. If the heap has fewer than $k$, insert it. Otherwise, if the distance is smaller than the top, replace the top. The time is $O(Nd+N\log k)$ and the memory $O(kd)$. For speed, calculate the distances for blocks of vectors with one matrix product. Tests: fewer vectors than $k$, $k=0$, equal distances (order by the identifier so that the result is always the same), a vector of zeros with the cosine, and a comparison with full sorting on random data.
+*Solution.* Keep a heap with the $k$ best so far, with the *worst* on top. For each new vector, calculate the distance. If the heap has fewer than $k$ entries, insert it. Otherwise, if the distance is smaller than that of the top, replace the top. The time is $O(Nd+N\log k)$ in the worst case. The memory is $O(k)$ for numbers and distances, and $O(kd)$ if the vectors themselves are returned. For speed, calculate the distances for blocks of vectors with one matrix product. Tests: fewer vectors than $k$, $k=0$, an empty stream, equal distances (order by the number, so that the result is always the same), a vector of zeros if the cosine is used, and a comparison with full sorting on random data. The first program of this chapter contains most of them.
 
 **Exercise 82.29 (hard).** An agent asks for “papers that contradict this claim” with a vector search. The results all support the claim. Explain this and repair it.
 
-*Solution.* A statement and its opposite use the same words and topics, so their vectors are near each other. The nearest ones are about the same subject, and nearness does not say on which side they stand. Take the nearest 200 and let a second model read claim and paper together and decide “supports, contradicts, neither”. Also let the agent write what a contradicting result would look like, and search with this text. A better index does not help, because the exact neighbours are the wrong ones.
+*Solution.* A statement and its opposite use the same words and topics, so their vectors are near each other. The model was trained to answer “is it about the same?” and not “does it agree?”. So the nearest papers are about the claim, and most papers about a claim support it. Take the nearest 200, and let a second model read claim and paper together and decide “supports, contradicts, neither”. Such a model sees the word “not” in its context. Also let the agent write what a contradicting result would look like, for example “no effect of X on Y was found”, and search with this text. A better index does not help, because the exact neighbours are the wrong ones.
 
 **Exercise 82.30 (hard, design).** The team wants to replace exact search on a GPU (30 million vectors with 768 numbers of 2 bytes) by HNSW on CPUs “because approximate search is faster”. Which numbers do you ask for?
 
-*Solution.* The vectors have 46 GB and fit on one GPU. At 2,000 GB per second, one pass takes 23 milliseconds, and a pass can serve many queries together, for example 100. This is about 4,000 queries per second, exact, with changes visible at once. So I ask: how many queries per second are there really, how long may one take, how often do vectors change, and how many filters are used? With 50 queries per second and a limit of 5 milliseconds, HNSW is better, because the pass is too slow. With 3,000 per second and a limit of 100, the GPU is good. I would also compare the prices per month and what a failure of the single GPU means.
+*Solution.* The vectors have $3\cdot10^7\cdot1536=46$ GB and fit on one GPU. At 2,000 GB per second, one pass over them takes 23 milliseconds, and it can serve many queries together. But the calculation also counts: $3\cdot10^7\cdot768\cdot2=4.6\cdot10^{10}$ operations per query, or 0.92 milliseconds at $5\cdot10^{13}$ useful operations per second. So one GPU answers at most about 1,090 queries per second, exactly, and with changes visible at once.
+
+So I ask: how many queries per second are there really, how long may one take, how often do vectors change, and which filters are used? With 50 queries per second and a limit of 5 milliseconds, HNSW is better, because even one pass is too slow. With 500 per second, a limit of 100 milliseconds and constantly changing vectors, the GPU is good. With 3,000 per second, exact search needs five GPUs at 60 percent load, and then I compare the prices per month. One byte per number instead of two would halve the reading. In both cases, I ask what happens when the single machine fails.
+
+**Exercise 82.31 (easy).** A service answers “stored” after a new vector is in memory, and writes it to the disk one second later. What can go wrong, and what is the right order?
+
+*Solution.* If the machine fails within this second, the vector is lost, although the user was told that it is stored. The right order is: write the change to the log, on more than one machine, then answer, then update the index in memory. The user waits some milliseconds longer. To keep this short, many changes are written together.
+
+**Exercise 82.32 (easy).** The vector $(0.6,0,0.8)$ and the vector $(0.5,0.5,0.707)$ come from a Matryoshka model. Cut both after two numbers and compare them with the query $(1,0)$, once without and once with new scaling. What do you notice?
+
+*Solution.* Both have length 1 before the cut. After it, they are $(0.6,0)$ and $(0.5,0.5)$. The products with the query are 0.6 and 0.5. With new scaling, the vectors are $(1,0)$ and $(0.707,0.707)$, and the products are 1 and 0.707. The order is the same here, but only the second pair are cosines: the first vector points exactly in the direction of the query. Without the scaling, a vector such as $(0.7,0.7)$, which points elsewhere, would get 0.7 and win against the first one.
+
+**Exercise 82.33 (medium).** The recall of single queries has a standard deviation of 0.2. You want to notice a fall of the average by 0.02, and it should be three standard errors large. How many queries do you need? How many for a fall of 0.01?
+
+*Solution.* The standard error is $0.2/\sqrt n$. It must be at most $0.02/3$, so $\sqrt n\ge3\cdot0.2/0.02=30$ and $n\ge900$. For half the fall, $\sqrt n$ must be twice as large and $n$ four times, so 3,600. If you compare two settings on the *same* queries, use the standard deviation of the differences, which is usually much smaller.
+
+**Exercise 82.34 (medium).** An index has 400,000 cells for 2 billion vectors of 768 numbers. A query opens 40 cells. The codes with their additional numbers have 112 bytes. What is read per query from the codes and from the centres, if the centres are stored with 4 bytes per number? What do you change?
+
+*Solution.* A cell has $2\cdot10^9/400{,}000=5{,}000$ vectors, so 200,000 codes with 22.4 MB are read. The centres have $400{,}000\cdot3{,}072$ bytes, or 1.23 GB, 55 times more. With one-bit codes of 96 bytes, the centres are 38 MB, still more than the codes. So the centres need an index of their own: a small graph over 400,000 points, or two levels, for example 600 upper centres with about 670 lower ones each.
+
+**Exercise 82.35 (medium).** Two versions of a model give the vectors $(1,0)$ and $(0,1)$ (old) and $(0.6,0.8)$ and $(-0.8,0.6)$ (new) for the same two items. Find the rotation that turns new queries into the old space, and turn the new query $(0,1)$.
+
+*Solution.* With the vectors as rows, we look for $W$ with $(0.6,0.8)\thinspace W=(1,0)$ and $(-0.8,0.6)\thinspace W=(0,1)$. The matrix of the new vectors is a rotation, so its inverse is its transpose, and $W$ is this transpose: its rows are $(0.6,-0.8)$ and $(0.8,0.6)$. Check: $0.6\cdot0.6+0.8\cdot0.8=1$ and $0.6\cdot(-0.8)+0.8\cdot0.6=0$. The query $(0,1)$ becomes the second row, $(0.8,0.6)$. The formula $W=UV^\top$ gives the same, because here $A^\top B=A^\top$ is already a rotation, and all its singular values are 1.
+
+**Exercise 82.36 (medium).** You test a second check on 200,000 pairs of different pictures and find no false match. What can you say about its rate of errors? With 50 candidates for each of 10 million uploads per day, how many false alarms may there still be?
+
+*Solution.* By the rule of three, the rate is below $3/200{,}000=1.5\cdot10^{-5}$ with 95 percent confidence. There are $5\cdot10^8$ checks per day, so up to 7,500 false alarms are still possible. If this is too many, a larger test is needed, and it must contain *hard* pairs, namely those that the vector search really delivers, and not random ones. The check was made for the hard ones, and on random pairs it looks better than it is.
+
+**Exercise 82.37 (hard).** A video is played 25 percent faster in the copy. It shows the seconds 100 to 149 of the original. How do the hits look in the counting by shift, and how do you repair the method?
+
+*Solution.* The copy has $50/1.25=40$ seconds. Its second $t$ shows the original second $100+1.25t$. The shift is $100+0.25t$ and grows from 100 to 110. So the 40 hits are spread over 11 different shifts, about four each, and this no longer stands out from chance. The repair is to test some speeds: for each speed $v$, count the values $s-vt$, rounded, where $s$ is the second in the library. For $v=1.25$, all hits fall on 100. Do this only for videos that already have several hits, because each additional speed is also an additional chance for a false line. Then raise the number of hits that is demanded, and check the winner by comparing the pictures directly.
+
+**Exercise 82.38 (hard, design).** A graph index on one machine has 100 million vectors. Each night, 2 percent are replaced. After two months, the recall has fallen from 0.96 to 0.90, but the time per query is unchanged. Somebody proposes to double $ef$. Discuss this, and propose a plan.
+
+*Solution.* Doubling $ef$ costs almost twice the time and helps only if the lost neighbours can still be reached. First I find out why they are lost. I count the points that cannot be reached and those with one or two incoming links. I calculate the recall separately for old and new vectors. And I search with a very large $ef$: if the recall stays at 0.90, the points are cut off, and no $ef$ brings them back.
+
+After 60 nights, the number of replacements is $60\cdot2=120$ percent of the collection, so on average each vector was replaced once, and the graph now consists mostly of repairs. The plan: at once, a second index is built from the present data, tested against exact search, and put in place of the first. From then on, deletions are repaired by connecting the neighbours of the removed point, as in our program. The share of points with few incoming links is measured every night, and a new index is built when this share or the recall passes a limit. If building takes too long for this machine, cells may be the better structure for these data.
 
 ### Check the small calculations of this chapter
 
@@ -1392,6 +2011,23 @@ assert near([4e7 * 128 / 1e9, 1e6 / 64 / 3600, 150000 * .3, 500 * 50 * .002], [5
 assert near([math.sqrt(2 / math.pi), .6 / .8, 1 - (1 - .5 ** 10) ** 20, (1 - .16) ** 20, 1 / 15], [.798, .75, .02, .03, .067]) and near([math.sqrt(100 / 8 * 7 / 8), 1.64 * 500], [3.31, 820])
 assert near([math.hypot(1, 1.5), math.hypot(2, .2), math.hypot(1, .2), math.hypot(.1, 1), math.hypot(1.1, 1)], [1.803, 2.01, 1.02, 1.005, 1.487]) and near([.1 * 1 + 0, .1 * .2], [.1, .02])
 x0, r0, q0 = np.array([1.1, .2, 3.9, 2.2]), np.array([-.1, -.2, .1, -.2]), np.array([1, 1, 3, 2.]); assert near(((q0 - x0 - r0) ** 2).sum(), ((q0 - x0) ** 2).sum() + 2 * (x0 - q0) @ r0 + (r0 ** 2).sum()) and near(((q0 - x0 - r0) ** 2).sum(), 2)
+# Writing, one request, two models.
+assert near([8.64e6 / 5e4, 3.6e5 / 5e4, 4 * 25, s(100 * .25 * .75), 100 * 4 * binom.sf(40, 100, .25), 100 * (1 - .99 ** 4)], [172.8, 7.2, 100, 4.33, .13, 3.94], .01)
+assert near([25_000 * 96 / 1e6, 150_000 * 112 / 1e6, 19.2 / 10, 240 / 32 * .1, 50_000 * 112 / 1e6, 1e9 * 2048 / 1e12, 1e9 * 512 / 1e12], [2.4, 16.8, 1.92, .75, 5.6, 2.05, .512], .06)
+A2, B2 = np.array([[0, 1.], [-1, 0]]), np.eye(2); U2, _, V2 = np.linalg.svd(A2.T @ B2); assert near(U2 @ V2, [[0, -1], [1, 0]]) and near(v(0, 1) @ (U2 @ V2), [1, 0])
+A2 = np.array([[.6, .8], [-.8, .6]]); U2, _, V2 = np.linalg.svd(A2.T); assert near(U2 @ V2, [[.6, -.8], [.8, .6]]) and near(v(0, 1) @ (U2 @ V2), [.8, .6])
+e = np.exp([8, 1, 7.]); assert near(e, [2981, 2.7, 1097], .5) and near(e / e.sum(), [.7306, .0007, .2688], 1e-4) and 390 < e[2] / e[1] < 410
+# Reading or calculating; prices; measuring.
+work = 3e7 * 768 * 2; assert near([3e7 * 1536 / 2e12 * 1e3, work / 5e13 * 1e3, 5e13 / work, 23.04 / .9216, 3000 / (.6 * 5e13 / work)], [23.04, .9216, 1085, 25, 4.61], .1)
+assert near([2048 * 2, 2048 * .08, 2048 * .02, 1e9 * 1536 / 1e10, .8 * .95, .9 + .05], [4096, 163.8, 41, 153.6, .76, .95], .1) and near([s(.977 * .023 / 1e4), .15 / s(500), (3 * .15 / .01) ** 2], [.0015, .0067, 2025], 1e-4)
+# Capacity and copies.
+q1, q2 = .056 + 1e5 * 1536 / 1e9, .056 + 1e5 * 96 / 1e9; assert near([q1 * 1e3, q2 * 1e3, 200 / q1, 200 / q2, 2000 / (.6 * 200 / q2)], [209.6, 65.6, 954, 3049, 1.09], .6)
+assert near([2 * 1792 * 2, 3 * 112 * 2 + 3 * 1536 * .08, 6e5 / 2 / 5e5], [7168, 1041, .6], 1)
+assert near([.95 ** 0 * math.exp(-3), 3e-6 * 5e9, 3 / 2500, 500 * 6 * 48 / 1e3, 144 / 3 / 200, 144 / 2 / 200, 365 * 1e7 / 1e9, 3000 / 600], [.0498, 15000, .0012, 144, .24, .36, 3.65, 5], 1e-3)
+# Answers and new exercises.
+assert near([25e9 * .001 * 2e4 / 1e9, 500 / 120, 100 / 120, 200 / .8, 8e8 * 208 / 1e9, 10 * math.log(1e5)], [500, 4.17, .83, 250, 166.4, 115.1], .05) and near([1 / .012288], [81.4], .1)
+assert near([(3 * .2 / .02) ** 2, (3 * .2 / .01) ** 2, 2e5 * 112 / 1e6, 4e5 * 3072 / 1e9, 1.2288e9 / 22.4e6, 4e5 * 96 / 1e6, 4e5 / 600], [900, 3600, 22.4, 1.23, 54.9, 38.4, 667], .5)
+assert near([3 / 2e5 * 5e8, 50 / 1.25, 100 + .25 * 39, 1.05e9 * 2048 / 1e12, 2e4 * 2.048 / 1e3], [7500, 40, 109.75, 2.15, 41], .1) and near([L(v(0, -1.2), v(1, 0)), L(v(-2, 0), v(0, -1.2)), .52 / .25], [1.56, 2.33, 2.08])
 print("all small examples of this chapter: passed")
 ```
 
@@ -1405,9 +2041,9 @@ print("all small examples of this chapter: passed")
 
 ### Worked solutions
 
-**Fundamentals.** It is $6/10=0.6$. The ten exact neighbours are the reference, and it does not matter in which order the six appear.
+**Fundamentals.** It is $6/10=0.6$. The ten exact neighbours are the reference, and it does not matter in which order the six appear. One query says little, so the value is averaged over many queries.
 
-**Follow-up.** For the same queries on the same machine, measure several settings of each configuration: recall, queries per second, median and 99th percentile under the expected load, memory, and time to build. Draw recall against the 99th percentile. If one curve lies above the other everywhere, the choice is clear. If they cross, the required time decides. Look separately at hard groups such as queries with strong filters.
+**Follow-up.** For the same queries on the same machine, measure several settings of each configuration: recall, queries per second, median and 99th percentile under the expected load, memory, and time to build. Draw recall against the 99th percentile, one curve per configuration. If one curve lies above the other everywhere, the choice is clear. If they cross, the required time decides: at a limit of 10 milliseconds one may be better and at 30 the other. Look separately at hard groups, such as queries with strong filters. And ask whether the additional recall changes the final result for the user, because otherwise the doubled time buys nothing.
 
 ## Further reading
 
@@ -1415,5 +2051,11 @@ Hervé Jégou, Matthijs Douze and Cordelia Schmid, "Product quantization for nea
 
 **Primary course material (Appendix E).** [D09: Vector search: HNSW and the Faiss library](source:D09).
 
-*Added in December 2026.* Read as full pages or detailed summaries: turbopuffer, [ANN v3](https://turbopuffer.com/blog/ann-v3) (2026) and its [architecture](https://turbopuffer.com/docs/architecture); two studies of filtered search in databases, [Filtered approximate nearest neighbor search in vector databases](https://arxiv.org/abs/2602.11443) and [An in-depth study of filter-agnostic vector search on a PostgreSQL database system](https://arxiv.org/abs/2603.23710) (both 2026). Read as abstracts and search extracts: Munyampirwa, Lakshman and Coleman, [Down with the hierarchy: the “H” in HNSW stands for “hubs”](https://arxiv.org/abs/2412.01940) (2025 version); [Enhancing HNSW index for real-time updates](https://arxiv.org/abs/2407.07871) (2024); Singh et al., [FreshDiskANN](https://arxiv.org/abs/2105.09613) (2021); Xu et al., [In-place updates of a graph index](https://arxiv.org/abs/2502.13826) (2025); Elastic, [RaBitQ binary quantization 101](https://www.elastic.co/search-labs/blog/rabitq-explainer-101). [CleanANN](https://jshun.csail.mit.edu/CleanANN.pdf) (2026); [RNSG](https://arxiv.org/abs/2603.12913) (2026), a graph for ranges. SPFresh is described here as in the turbopuffer pages. The questions marked as reported come from PracHub: [near-duplicate detection](https://prachub.com/interview-questions/design-an-image-video-near-duplicate-detection-system) (OpenAI) and [places on a map](https://prachub.com/interview-questions/design-real-time-top-k-poi-retrieval-on-maps) (Snapchat). Their origin was not verified, and the wording here is ours. The questions listed as interview topics follow a [guide by techinterview.org](https://www.techinterview.org/post/3233476175/vector-database-interview-hnsw-ivf-recall/) that names no companies.
+*Added in December 2026.*
+
+Read as full pages: turbopuffer, [ANN v3](https://turbopuffer.com/blog/ann-v3) (2026) and its [architecture](https://turbopuffer.com/docs/architecture), the source of the bandwidths, times and prices per GB in the section on hardware.
+
+Read as abstracts, in some cases with a search in the full text for the statement that is quoted. *Codes:* Gao and Long, [RaBitQ](https://arxiv.org/abs/2405.12497) (2024), and its [extension to several bits](https://arxiv.org/abs/2409.09913) (2024); Elastic, [RaBitQ binary quantization 101](https://www.elastic.co/search-labs/blog/rabitq-explainer-101). *Graphs:* Indyk and Xu, [Worst-case performance of popular approximate nearest neighbor search implementations](https://arxiv.org/abs/2310.19126) (2023); Munyampirwa, Lakshman and Coleman, [Down with the hierarchy: the “H” in HNSW stands for “hubs”](https://arxiv.org/abs/2412.01940) (2025 version); [OOD-DiskANN](https://arxiv.org/abs/2211.12850) (2022) and [RoarGraph](https://arxiv.org/abs/2408.08933) (2024) for queries that look different from the data. *Changes:* [Enhancing HNSW index for real-time updates](https://arxiv.org/abs/2407.07871) (2024), the source of the 3 to 4 percent of unreachable points; Singh et al., [FreshDiskANN](https://arxiv.org/abs/2105.09613) (2021); Xu et al., [IP-DiskANN](https://arxiv.org/abs/2502.13826) (2025); [CleANN](https://arxiv.org/abs/2507.19802) (2025); Xu et al., [SPFresh](https://arxiv.org/abs/2410.14452) (2023). *Filters:* Patel et al., [ACORN](https://arxiv.org/abs/2403.04871) (2024); [Filtered approximate nearest neighbor search in vector databases](https://arxiv.org/abs/2602.11443), [An in-depth study of filter-agnostic vector search on a PostgreSQL database system](https://arxiv.org/abs/2603.23710), [RNSG](https://arxiv.org/abs/2603.12913) and [FROG](https://arxiv.org/abs/2608.16491) (all 2026). *Graphics processors:* [CAGRA](https://arxiv.org/abs/2308.15136) (2023) and [FusionANNS](https://arxiv.org/abs/2409.16576) (2024). *Models and their change:* [Matryoshka representation learning](https://arxiv.org/abs/2205.13147) (2022); Shen et al., [backward-compatible representation learning](https://arxiv.org/abs/2003.11942) (2020); [Drift-Adapter](https://arxiv.org/abs/2509.23471) (2025); [MUVERA](https://arxiv.org/abs/2405.19504) (2024); Xiong et al., [ANCE](https://arxiv.org/abs/2007.00808) (2021); [RocketQA](https://arxiv.org/abs/2010.08191) (2021); Pizzi et al., [SSCD](https://arxiv.org/abs/2202.10261) (2022). *Privacy:* Morris et al., [Text embeddings reveal (almost) as much as text](https://arxiv.org/abs/2310.06816) (2023). *Search by agents:* [Is grep all you need?](https://arxiv.org/abs/2605.15184) and [Deep agentic search for repository-level code question answering](https://arxiv.org/abs/2608.01507) (both 2026). None of the measurements in these papers was repeated here.
+
+The questions marked as reported come from PracHub: [near-duplicate detection](https://prachub.com/interview-questions/design-an-image-video-near-duplicate-detection-system) (OpenAI), [places on a map](https://prachub.com/interview-questions/design-real-time-top-k-poi-retrieval-on-maps) (Snapchat), [embedding creation and vector search](https://prachub.com/interview-questions/write-pseudocode-for-embedding-creation-and-vector-search) (Nike), [retrieval with cosine similarity in a notebook](https://prachub.com/interview-questions/embedding-retrieval-with-cosine-similarity-in-a-notebook-and-choosing-the-metric) (Harvey) and [a semantic search service with Chroma](https://prachub.com/interview-questions/integrate-chroma-and-design-semantic-search-api) (Credit Genie). For Nike and Harvey, only a summary was visible, which is why they are marked “in outline”. Their origin was not verified, and the wording here is ours. The questions listed as interview topics follow a [guide by techinterview.org](https://www.techinterview.org/post/3233476175/vector-database-interview-hnsw-ivf-recall/) and a [guide by PracHub](https://prachub.com/resources/vector-database-interview-questions-hnsw-ivf-filtering-and-recall-vs-latency) that name no companies for them.
 

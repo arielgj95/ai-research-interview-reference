@@ -1375,12 +1375,12 @@
  },
  {
   "file": "chapters/82-vector-search-ann.md",
-  "python_fences": 18,
+  "python_fences": 30,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "3bc9ef9d06eb082d10097e60a1fc394253c3b0efa7bc7e88c360c88fceb9159e",
+  "python_code_sha256": "44c6c03b02f9751fc14fb609b6861f5365c842b39e523d4cd2035d67b2a8104b",
   "execution": {
    "status": "pass",
-   "seconds": 48.1,
+   "seconds": 70.0,
    "blocks": [
     {
      "block": 1,
@@ -1391,61 +1391,61 @@
     {
      "block": 2,
      "status": "pass",
-     "seconds": 2.45,
+     "seconds": 2.42,
      "stdout": "intrinsic dimension   4: median/nearest distance ratio   9.49; IVF recall@10 probing 4 of 100 cells 0.985\nintrinsic dimension  16: median/nearest distance ratio   2.31; IVF recall@10 probing 4 of 100 cells 0.561\nintrinsic dimension 128: median/nearest distance ratio   1.27; IVF recall@10 probing 4 of 100 cells 0.166\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.15,
+     "seconds": 0.16,
      "stdout": "15 degrees: found in 1.00 of the cases, formula 1.00\n30 degrees: found in 0.97 of the cases, formula 0.97\n45 degrees: found in 0.69 of the cases, formula 0.69\n60 degrees: found in 0.31 of the cases, formula 0.30\n90 degrees: found in 0.02 of the cases, formula 0.02\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 1.45,
+     "seconds": 1.49,
      "stdout": "always 5 cells                 recall 0.889, queries below 0.8: 12.7%, cells opened  5.0 (from 5 to 5), vectors read 1036\nalways 10 cells                recall 0.983, queries below 0.8:  0.0%, cells opened 10.0 (from 10 to 10), vectors read 2079\nalways 20 cells                recall 1.000, queries below 0.8:  0.0%, cells opened 20.0 (from 20 to 20), vectors read 4206\nstop after 3 idle, at most 40  recall 0.968, queries below 0.8:  1.3%, cells opened  8.3 (from 4 to 15), vectors read 1728\nstop after 5 idle, at most 40  recall 0.989, queries below 0.8:  0.3%, cells opened 11.1 (from 6 to 20), vectors read 2317\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.78,
+     "seconds": 0.77,
      "stdout": "centroids trained before drift  : largest cell  2667 (balanced 625); scanned per query   916; imbalance factor measured 1.47, predicted C*sum(n_i/N)^2 = 1.44\ncentroids retrained on current  : largest cell  1145 (balanced 625); scanned per query   641; imbalance factor measured 1.03, predicted C*sum(n_i/N)^2 = 1.03\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.57,
+     "seconds": 0.55,
      "stdout": "one-bit codes: 1024 bytes become 32 + 4; cosine with the code 0.797; error / predicted spread has sd 0.99, beyond 3: 0.0023\nbest 10 by code alone: recall 0.641; exact check of all that could belong: recall 1.000, 956 of 20,000 checked\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 10.44,
+     "seconds": 10.02,
      "stdout": "m=16 (16 bytes/vector): error sd 2.44, 10th-neighbour squared distance 8.80; local error sd 0.88; recall@10 R=10: 0.717, R=50: 0.997, R=200: 1.000, R=1000: 1.000; independent-noise model 0.707, 0.994, 1.000, 1.000\nm= 8 (8 bytes/vector): error sd 4.62, 10th-neighbour squared distance 8.80; local error sd 1.48; recall@10 R=10: 0.493, R=50: 0.907, R=200: 1.000, R=1000: 1.000; independent-noise model 0.531, 0.938, 1.000, 1.000\n"
     },
     {
      "block": 8,
      "status": "pass",
-     "seconds": 2.49,
+     "seconds": 2.46,
      "stdout": "points per layer: [4000, 511, 72, 8, 2]\nef  10: recall 0.818 with  152 distances; bottom layer only: recall 0.821 with  149\nef  20: recall 0.934 with  221 distances; bottom layer only: recall 0.934 with  218\nef  40: recall 0.985 with  350 distances; bottom layer only: recall 0.984 with  345\nef  80: recall 0.998 with  567 distances; bottom layer only: recall 0.998 with  559\n"
     },
     {
      "block": 9,
      "status": "pass",
-     "seconds": 5.98,
+     "seconds": 5.93,
      "stdout": "k-NN graph (16 nearest) : mean degree 16.00; recall@10 0.035; distance computations    106; nodes expanded  32.9\npruned, near candidates only: mean degree 14.75; recall@10 0.035; distance computations    120; nodes expanded  32.8\npruned, alpha = 1.0     : mean degree  9.86; recall@10 1.000; distance computations    204; nodes expanded  37.2\npruned, alpha = 1.2     : mean degree 15.91; recall@10 1.000; distance computations    232; nodes expanded  40.8\n"
     },
     {
      "block": 10,
      "status": "pass",
-     "seconds": 1.35,
+     "seconds": 1.37,
      "stdout": "selectivity 0.30: passing nodes reachable through passing nodes 0.97; post recall 0.840 (232 distances); in-graph recall 0.729 (106 distances); two-hop recall 1.000 (309 distances)\nselectivity 0.10: passing nodes reachable through passing nodes 0.00; post recall 0.323 (232 distances); in-graph recall 0.004 (1 distances); two-hop recall 0.965 (128 distances)\nselectivity 0.03: passing nodes reachable through passing nodes 0.02; post recall 0.087 (232 distances); in-graph recall 0.009 (2 distances); two-hop recall 0.742 (57 distances)\n"
     },
     {
      "block": 11,
      "status": "pass",
-     "seconds": 1.84,
+     "seconds": 1.85,
      "stdout": "public, in stock       plan: {'cells'}, recall 1.000\nonly the secret group  plan: {'all allowed'}, recall 1.000\nafter a crash the log restores 10741 items\n"
     },
     {
@@ -1463,36 +1463,108 @@
     {
      "block": 14,
      "status": "pass",
-     "seconds": 1.05,
-     "stdout": "IVF nprobe= 1: recall@10 0.659, vectors scanned per query     274 of 40000\nIVF nprobe= 2: recall@10 0.895, vectors scanned per query     471 of 40000\nIVF nprobe= 4: recall@10 0.998, vectors scanned per query     807 of 40000\nIVF nprobe= 8: recall@10 1.000, vectors scanned per query    1643 of 40000\nIVF nprobe=16: recall@10 1.000, vectors scanned per query    3270 of 40000\n"
+     "seconds": 0.0,
+     "stdout": "198 possible moments of a crash tested; state at the end {'A': [3, 4]}\n"
     },
     {
      "block": 15,
      "status": "pass",
-     "seconds": 11.25,
-     "stdout": "PQ m= 4 (4 bytes vs 128 bytes/vector): recall@10 0.079, with exact re-ranking of top 100 0.493\nPQ m= 8 (8 bytes vs 128 bytes/vector): recall@10 0.245, with exact re-ranking of top 100 0.808\nPQ m=16 (16 bytes vs 128 bytes/vector): recall@10 0.692, with exact re-ranking of top 100 1.000\n"
+     "seconds": 0.1,
+     "stdout": "network and preparation    median   6.0, 99th percentile   9.6\nmodel for the picture      median   8.0, 99th percentile  11.3\nprice and stock            median   6.0, 99th percentile  12.0\nranking model              median  12.0, 99th percentile  17.0\nanswer to the phone        median   5.0, 99th percentile   8.0\none shard                  median   3.0, 99th percentile   9.1\nslowest of four shards     median   3.9, 99th percentile  34.6\nthe same, second request   median   3.9, 99th percentile   8.2; second requests 5%\nwhole request              median  41.7, 99th percentile  72.2\nthe same, second request   median  41.6, 99th percentile  50.8\nsum of the six single 99th percentiles, without the second request: 92.5\n"
     },
     {
      "block": 16,
+     "status": "pass",
+     "seconds": 0.27,
+     "stdout": "query old, index old 0.996; query new, index new 1.000; query new, index old 0.000\nnew query turned with   50 pairs, index old: 0.950\nnew query turned with  200 pairs, index old: 0.994\nnew query turned with 2000 pairs, index old: 0.998\nhalf of the index already new, query new: 0.522\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "5 of 5 pieces calculated\nold or repeated, ignored\n1 of 4 pieces calculated\nold or repeated, ignored\n[('manual/3', 0.67), ('manual/0', 0.2)] | [('invoice/0', 0.45)] | []\ncalls of the model, failed ones included: 4\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "full vectors: three levels in memory, data on the disk {'MB per level': 102.4, 'memory allows': 976.6, 'disk allows': 97.7}\none-bit codes in memory, 1 percent of the full vectors from the disk {'MB per level': 6.4, 'memory allows': 46875.0, 'disk allows': 9765.6}\ngraph, 40 steps one after the other  memory  0.0040 ms, disk  4.0 ms, object storage  4000 ms\ngraph, 4 points per round            memory  0.0010 ms, disk  1.0 ms, object storage  1000 ms\ntree of cells                        memory  0.0004 ms, disk  0.4 ms, object storage   400 ms\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 5.83,
+     "stdout": "recall 0.977; standard error from the 1,000 queries 0.0033, from 10,000 'independent' neighbours 0.0015\nlarge market: 950 queries, recall 0.996 +- 0.002, below 0.8: 0.3%, found ones farther by 0.0%\nsmall market: 50 queries, recall 0.610 +- 0.070, below 0.8: 78.0%, found ones farther by 6.1%\n24 instead of 4 cells, small market: 0.938; gain over all queries 0.0199 +- 0.0056\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "before             4000 points, not reachable 1, with at most two links leading to them 0.7%, links per point 10.5\ncut out            2400 points, not reachable 6, with at most two links leading to them 7.1%, links per point 6.3\ncut out and mended 2400 points, not reachable 1, with at most two links leading to them 2.5%, links per point 7.8\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "centres with 2 bytes per number          {'GB of codes': 112.0, 'MB per query': 210.0, 'ms alone': 1.05, 'queries/s from memory': 954.0, 'from disk': 1670.0, 'machines': 5.0, 'busy': 0.419, 'busy after a failure': 0.524}\ncentres with one bit per number          {'GB of codes': 112.0, 'MB per query': 65.6, 'ms alone': 0.328, 'queries/s from memory': 3050.0, 'from disk': 1670.0, 'machines': 3.0, 'busy': 0.219, 'busy after a failure': 0.328}\n200 cells opened                         {'GB of codes': 112.0, 'MB per query': 234.0, 'ms alone': 1.17, 'queries/s from memory': 856.0, 'from disk': 1670.0, 'machines': 5.0, 'busy': 0.467, 'busy after a failure': 0.584}\n5 billion vectors, cells in proportion   {'GB of codes': 560.0, 'MB per query': 52.0, 'ms alone': 0.26, 'queries/s from memory': 3850.0, 'from disk': 3330.0, 'machines': 4.0, 'busy': 0.26, 'busy after a failure': 0.52}\n10,000 queries per second                {'GB of codes': 112.0, 'MB per query': 65.6, 'ms alone': 0.328, 'queries/s from memory': 3050.0, 'from disk': 1670.0, 'machines': 11.0, 'busy': 0.298, 'busy after a failure': 0.328}\nHNSW with 2 byte(s) per number: 1.79 TB, 10 machines\nHNSW with 1 byte(s) per number: 1.02 TB, 6 machines\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 3.74,
+     "stdout": "limits for at most one false match in 100,000 pairs: up to 4 different bits, cosine above 0.870, with six tries above 0.890\ncompressed          hash 0.326, vector 0.974, six tries 0.952, right picture among the best 10 of 20,000: 1.000\nbrighter            hash 1.000, vector 1.000, six tries 1.000, right picture among the best 10 of 20,000: 1.000\nshifted by up to 3  hash 0.084, vector 0.250, six tries 0.788, right picture among the best 10 of 20,000: 1.000\nframe added         hash 0.006, vector 0.988, six tries 0.976, right picture among the best 10 of 20,000: 1.000\nmirrored            hash 0.000, vector 0.290, six tries 1.000, right picture among the best 10 of 20,000: 1.000\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 7.95,
+     "stdout": "different pictures, the 5 most similar for each of 500: at most 11 equal steps; 8 or more in 0.0164, 12 or more in 0.0000\ncompressed          median 19.0 equal steps; 8 or more in 0.960, 12 or more in 0.844\nbrighter            median 49.0 equal steps; 8 or more in 1.000, 12 or more in 1.000\nshifted by up to 3  median 36.0 equal steps; 8 or more in 1.000, 12 or more in 1.000\nframe added         median 25.0 equal steps; 8 or more in 1.000, 12 or more in 1.000\nmirrored            median 49.0 equal steps; 8 or more in 1.000, 12 or more in 1.000\n"
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 0.17,
+     "stdout": "hits per video:       [(17, 125), (108, 28), (281, 19), (54, 17)]\nhits with one shift:   [((17, 28), 23), ((17, 27), 16), ((17, 29), 15)]\nbest line of any other video: 4 hits\n"
+    },
+    {
+     "block": 25,
+     "status": "pass",
+     "seconds": 1.29,
+     "stdout": "IVF nprobe= 1: recall@10 0.659, vectors scanned per query     274 of 40000\nIVF nprobe= 2: recall@10 0.895, vectors scanned per query     471 of 40000\nIVF nprobe= 4: recall@10 0.998, vectors scanned per query     807 of 40000\nIVF nprobe= 8: recall@10 1.000, vectors scanned per query    1643 of 40000\nIVF nprobe=16: recall@10 1.000, vectors scanned per query    3270 of 40000\n"
+    },
+    {
+     "block": 26,
+     "status": "pass",
+     "seconds": 15.21,
+     "stdout": "PQ m= 4 (4 bytes vs 128 bytes/vector): recall@10 0.079, with exact re-ranking of top 100 0.493\nPQ m= 8 (8 bytes vs 128 bytes/vector): recall@10 0.245, with exact re-ranking of top 100 0.808\nPQ m=16 (16 bytes vs 128 bytes/vector): recall@10 0.692, with exact re-ranking of top 100 1.000\n"
+    },
+    {
+     "block": 27,
      "status": "pass",
      "seconds": 7.17,
      "stdout": "graph ef= 10: recall@10 0.495, distance evaluations    213 of 12000\ngraph ef= 20: recall@10 0.712, distance evaluations    317 of 12000\ngraph ef= 50: recall@10 0.966, distance evaluations    527 of 12000\ngraph ef=100: recall@10 0.993, distance evaluations    737 of 12000\n"
     },
     {
-     "block": 17,
+     "block": 28,
      "status": "pass",
      "seconds": 0.34,
      "stdout": "post-filter with k'=  10: mean results returned  0.00 of 10 wanted\npost-filter with k'= 100: mean results returned  0.06 of 10 wanted\npost-filter with k'=1000: mean results returned  0.98 of 10 wanted\npre-filter: mean results returned 10.0\n"
     },
     {
-     "block": 18,
+     "block": 29,
      "status": "pass",
-     "seconds": 0.25,
+     "seconds": 0.01,
+     "stdout": "agrees with a complete sort for k = 1, 10, 100 and 5,000; documents with the best value: 5\n"
+    },
+    {
+     "block": 30,
+     "status": "pass",
+     "seconds": 0.29,
      "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "th-neighbour squared distance 8.80; local error sd 1.48; recall@10 R=10: 0.493, R=50: 0.907, R=200: 1.000, R=1000: 1.000; independent-noise model 0.531, 0.938, 1.000, 1.000\npoints per layer: [4000, 511, 72, 8, 2]\nef  10: recall 0.818 with  152 distances; bottom layer only: recall 0.821 with  149\nef  20: recall 0.934 with  221 distances; bottom layer only: recall 0.934 with  218\nef  40: recall 0.985 with  350 distances; bottom layer only: recall 0.984 with  345\nef  80: recall 0.998 with  567 distances; bottom layer only: recall 0.998 with  559\nk-NN graph (16 nearest) : mean degree 16.00; recall@10 0.035; distance computations    106; nodes expanded  32.9\npruned, near candidates only: mean degree 14.75; recall@10 0.035; distance computations    120; nodes expanded  32.8\npruned, alpha = 1.0     : mean degree  9.86; recall@10 1.000; distance computations    204; nodes expanded  37.2\npruned, alpha = 1.2     : mean degree 15.91; recall@10 1.000; distance computations    232; nodes expanded  40.8\nselectivity 0.30: passing nodes reachable through passing nodes 0.97; post recall 0.840 (232 distances); in-graph recall 0.729 (106 distances); two-hop recall 1.000 (309 distances)\nselectivity 0.10: passing nodes reachable through passing nodes 0.00; post recall 0.323 (232 distances); in-graph recall 0.004 (1 distances); two-hop recall 0.965 (128 distances)\nselectivity 0.03: passing nodes reachable through passing nodes 0.02; post recall 0.087 (232 distances); in-graph recall 0.009 (2 distances); two-hop recall 0.742 (57 distances)\npublic, in stock       plan: {'cells'}, recall 1.000\nonly the secret group  plan: {'all allowed'}, recall 1.000\nafter a crash the log restores 10741 items\ndelete 40%, ef 20: marked only, recall 0.900; cut out 0.808; cut out and mended 0.911\nIVF nprobe= 1: recall@10 0.659, vectors scanned per query     274 of 40000\nIVF nprobe= 2: recall@10 0.895, vectors scanned per query     471 of 40000\nIVF nprobe= 4: recall@10 0.998, vectors scanned per query     807 of 40000\nIVF nprobe= 8: recall@10 1.000, vectors scanned per query    1643 of 40000\nIVF nprobe=16: recall@10 1.000, vectors scanned per query    3270 of 40000\nPQ m= 4 (4 bytes vs 128 bytes/vector): recall@10 0.079, with exact re-ranking of top 100 0.493\nPQ m= 8 (8 bytes vs 128 bytes/vector): recall@10 0.245, with exact re-ranking of top 100 0.808\nPQ m=16 (16 bytes vs 128 bytes/vector): recall@10 0.692, with exact re-ranking of top 100 1.000\ngraph ef= 10: recall@10 0.495, distance evaluations    213 of 12000\ngraph ef= 20: recall@10 0.712, distance evaluations    317 of 12000\ngraph ef= 50: recall@10 0.966, distance evaluations    527 of 12000\ngraph ef=100: recall@10 0.993, distance evaluations    737 of 12000\npost-filter with k'=  10: mean results returned  0.00 of 10 wanted\npost-filter with k'= 100: mean results returned  0.06 of 10 wanted\npost-filter with k'=1000: mean results returned  0.98 of 10 wanted\npre-filter: mean results returned 10.0\nall small examples of this chapter: passed\n",
+   "stdout_tail": "{'GB of codes': 112.0, 'MB per query': 65.6, 'ms alone': 0.328, 'queries/s from memory': 3050.0, 'from disk': 1670.0, 'machines': 11.0, 'busy': 0.298, 'busy after a failure': 0.328}\nHNSW with 2 byte(s) per number: 1.79 TB, 10 machines\nHNSW with 1 byte(s) per number: 1.02 TB, 6 machines\nlimits for at most one false match in 100,000 pairs: up to 4 different bits, cosine above 0.870, with six tries above 0.890\ncompressed          hash 0.326, vector 0.974, six tries 0.952, right picture among the best 10 of 20,000: 1.000\nbrighter            hash 1.000, vector 1.000, six tries 1.000, right picture among the best 10 of 20,000: 1.000\nshifted by up to 3  hash 0.084, vector 0.250, six tries 0.788, right picture among the best 10 of 20,000: 1.000\nframe added         hash 0.006, vector 0.988, six tries 0.976, right picture among the best 10 of 20,000: 1.000\nmirrored            hash 0.000, vector 0.290, six tries 1.000, right picture among the best 10 of 20,000: 1.000\ndifferent pictures, the 5 most similar for each of 500: at most 11 equal steps; 8 or more in 0.0164, 12 or more in 0.0000\ncompressed          median 19.0 equal steps; 8 or more in 0.960, 12 or more in 0.844\nbrighter            median 49.0 equal steps; 8 or more in 1.000, 12 or more in 1.000\nshifted by up to 3  median 36.0 equal steps; 8 or more in 1.000, 12 or more in 1.000\nframe added         median 25.0 equal steps; 8 or more in 1.000, 12 or more in 1.000\nmirrored            median 49.0 equal steps; 8 or more in 1.000, 12 or more in 1.000\nhits per video:       [(17, 125), (108, 28), (281, 19), (54, 17)]\nhits with one shift:   [((17, 28), 23), ((17, 27), 16), ((17, 29), 15)]\nbest line of any other video: 4 hits\nIVF nprobe= 1: recall@10 0.659, vectors scanned per query     274 of 40000\nIVF nprobe= 2: recall@10 0.895, vectors scanned per query     471 of 40000\nIVF nprobe= 4: recall@10 0.998, vectors scanned per query     807 of 40000\nIVF nprobe= 8: recall@10 1.000, vectors scanned per query    1643 of 40000\nIVF nprobe=16: recall@10 1.000, vectors scanned per query    3270 of 40000\nPQ m= 4 (4 bytes vs 128 bytes/vector): recall@10 0.079, with exact re-ranking of top 100 0.493\nPQ m= 8 (8 bytes vs 128 bytes/vector): recall@10 0.245, with exact re-ranking of top 100 0.808\nPQ m=16 (16 bytes vs 128 bytes/vector): recall@10 0.692, with exact re-ranking of top 100 1.000\ngraph ef= 10: recall@10 0.495, distance evaluations    213 of 12000\ngraph ef= 20: recall@10 0.712, distance evaluations    317 of 12000\ngraph ef= 50: recall@10 0.966, distance evaluations    527 of 12000\ngraph ef=100: recall@10 0.993, distance evaluations    737 of 12000\npost-filter with k'=  10: mean results returned  0.00 of 10 wanted\npost-filter with k'= 100: mean results returned  0.06 of 10 wanted\npost-filter with k'=1000: mean results returned  0.98 of 10 wanted\npre-filter: mean results returned 10.0\nagrees with a complete sort for k = 1, 10, 100 and 5,000; documents with the best value: 5\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
