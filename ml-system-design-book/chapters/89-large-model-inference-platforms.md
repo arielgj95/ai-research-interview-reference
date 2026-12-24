@@ -22,6 +22,17 @@ The lengths are very uneven. Most prompts are short, and a few have hundreds of 
 
 A **service objective** says what must hold, for whom and how often. An example: for chat prompts below 8,000 tokens, 95 percent of the first tokens appear within 1 s, and 95 percent of the requests have an average TPOT below 40 ms. The number of tokens per second alone is no good goal, because a server can produce many tokens while everybody waits. **Goodput** counts only the requests that met their objectives. If a server finishes 100 requests per second and 70 meet both limits, its goodput is 70 requests per second.
 
+The following (invented) measurement of one replica shows why the difference matters:
+
+| Requests arriving per second | Finished per second | Within the limits per second |
+|---|---|---|
+| 10 | 10 | 10 |
+| 15 | 15 | 14.5 |
+| 18 | 18 | 12 |
+| 25 | 19 | 3 |
+
+At 25 the machine works harder than ever, and almost all users are unhappy: the lines are long, and nearly every answer comes too late. The useful capacity of this replica is about 15 requests per second and not 19. So capacity is always measured together with the limits.
+
 ## The performance model for capacity planning
 
 ### Prefill: arithmetic is the limit
@@ -34,7 +45,7 @@ r_p=\frac{F}{2P}
 
 prompt tokens per second. Our example in this chapter is a model with 100 billion weights ($P=10^{11}$) on four accelerators that together sustain $F=1.6\cdot10^{15}$ operations per second. So $r_p=1.6\cdot10^{15}/(2\cdot10^{11})=8{,}000$ tokens per second. A prompt of 4,000 tokens needs 0.5 s.
 
-The formula leaves out one part. In attention each token is compared with all earlier ones. In one layer of width $H$, comparing $S$ tokens with $S$ tokens costs about $2S^2H$ operations for the scores and $2S^2H$ for the weighted sums, together $4S^2H$. A token looks only at earlier tokens, so half of this is needed. For $L$ layers this is $2LS^2H$, or $2LSH$ per token. This grows with the length, while $2P$ does not. With $L=96$ and $H=8{,}192$, the two are equal at $S=P/(LH)\approx127{,}000$ tokens. So for prompts of a few thousand tokens we may ignore attention, and for a prompt of 127,000 tokens it doubles the work.
+The formula leaves out one part. In attention each token is compared with all earlier ones. How much work is this in one layer of width $H$ for $S$ tokens? A layer has several heads. Together their queries have $H$ numbers per token, and so have the keys. One score is an inner product: multiply number by number and add. For all heads together this needs $H$ multiplications and $H$ additions for each pair of tokens, so $2H$. There are $S\cdot S$ pairs, which gives $2S^2H$. Then each token collects a weighted sum of the values of all tokens. For each pair, $H$ numbers are multiplied by the weight and added, again $2H$. So the second part also costs $2S^2H$, and together it is $4S^2H$. A token looks only at earlier tokens, so half of this is needed. For $L$ layers this is $2LS^2H$, or $2LSH$ per token. This grows with the length, while $2P$ does not. With $L=96$ and $H=8{,}192$, the two are equal at $S=P/(LH)\approx127{,}000$ tokens. So for prompts of a few thousand tokens we may ignore attention, and for a prompt of 127,000 tokens it doubles the work.
 
 ### Decode: reading memory is the limit
 
@@ -68,6 +79,24 @@ The laboratory computes the step time for caches of 2,000 tokens per request:
 | 256 | 32.0 ms | 8,000 tokens/s | 31 tokens/s |
 
 From batch 1 to 64 the machine produces 51 times as many tokens, and each user loses only 20 percent of the speed. At 256 the arithmetic becomes the limit. From there on a larger batch slows every request, and the total no longer grows.
+
+### Lines in front of the machine
+
+A replica can be fast and the user can still wait, because others came first. Two results from the theory of queues are enough for most interviews.
+
+**Little's law.** The average number of requests in a system equals the arrival rate times the average time that a request stays: $N=\lambda T$. To see why, let every request pay one cent per second of its stay. Seen from the requests, each pays $T$ cents on average, and $\lambda$ of them arrive per second. So the income is $\lambda T$ per second. Seen from the system, at each moment $N$ requests are present, and each pays one cent per second: $N$ per second. It is the same money. The law needs no assumption about the kind of arrivals. If 100 requests per second arrive and each stays 10 s, then 1,000 are in the system, and we need room for 1,000 caches.
+
+**The waiting time near the limit.** Requests arrive at random moments with rate $\lambda$, and one machine serves them one after the other, each in exactly $s$ seconds. The machine is busy for the share $\rho=\lambda s$ of the time. How long does a new request wait on average? Call this $W$.
+
+A new request first waits for the one that is just being served. With probability $\rho$ there is one, and on average half of it is left, $s/2$. This makes $\rho s/2$. Then it waits for all requests that stand in the line before it. By Little's law, applied to the line alone, these are $\lambda W$ on average, and each needs $s$. This makes $\lambda Ws=\rho W$. So
+
+```math
+W=\frac{\rho s}2+\rho W\quad\Longrightarrow\quad W=\frac{\rho}{2(1-\rho)}\thinspace s.
+```
+
+At $\rho=0.5$ the wait is half a service time. At 0.8 it is 2 service times, at 0.9 it is 4.5, and at 0.98 it is 24.5. The last free percent of a machine are extremely expensive in waiting time. If the service times differ, the wait is longer. A long prompt has two effects: it takes longer itself, and it is also more likely to be the one that a new request finds in service. In general $s$ in the first part is replaced by $\mathbb E[S^2]/\mathbb E[S]$ (Chapter 44).
+
+An example: 9 of 10 prompts take 0.1 s and one takes 2 s. The mean is 0.29 s. The mean of the squares is $0.9\cdot0.01+0.1\cdot4=0.409$. At $\rho=0.7$ the wait is $\frac{0.7}{0.3}\cdot\frac{0.409}{2\cdot0.29}=1.65$ s. If all prompts took 0.29 s, it would be only 0.34 s. So a few long prompts make everybody wait five times longer, at the same total load. This is the reason for separate pools and for prefill in pieces.
 
 ### Memory is the second limit
 
@@ -105,9 +134,25 @@ An **engine** is the program that runs the model on one replica. Examples are vL
 
 ### Continuous batching
 
-Four requests start together and need 2, 3, 3 and 100 tokens. With **static batching** the batch runs until the last one is finished. After step 3 only one place of four is in use, for 97 steps. A new request waits until the end.
+Take a machine with two places and four requests that need 4, 1, 2 and 1 tokens. With **static batching** the first two run together until both are finished, and then the next two:
 
-**Continuous batching** (Orca, 2022) decides anew after every step. A finished request leaves at once, and a waiting one takes its place. In the laboratory, with 8 places and very uneven lengths, static batching uses 2.7 places on average and continuous batching 7.9. That is 2.9 times the throughput on the same machine.
+| Step | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| Place 1 | R1 | R1 | R1 | R1 | R3 | R3 |
+| Place 2 | R2 | – | – | – | R4 | – |
+
+Request 2 is finished after one step, and its place stays empty for three. All four are done after 6 steps, and 8 of 12 places were used.
+
+With **continuous batching** a waiting request moves in as soon as a place is free:
+
+| Step | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| Place 1 | R1 | R1 | R1 | R1 |
+| Place 2 | R2 | R3 | R3 | R4 |
+
+Now 4 steps are enough, and no place is ever empty. With real lengths the difference is larger. If one of 32 answers has 2,000 tokens and the others have 100, static batching leaves 31 places empty for 1,900 steps.
+
+The method was introduced by Orca (2022). After every step the scheduler decides anew who takes part. In the laboratory, with 8 places and very uneven lengths, static batching uses 2.7 places on average and continuous batching 7.9. That is 2.9 times the throughput on the same machine.
 
 ### Paged KV memory
 
@@ -127,7 +172,11 @@ In the current vLLM documentation (read in December 2026) this is the default. I
 
 Many requests begin with the same text: the instructions of a product, a long document, or the earlier turns of a conversation. If the cache of this beginning is kept, the next request can skip its prefill. How does the engine find it?
 
-It computes a **hash** for every full block, and this hash includes the hash of the block before. So the hash of block 3 depends on the tokens of blocks 1, 2 and 3. Two requests have the same hash for a block only if everything up to there is the same. The engine looks up block after block, until the first one that is unknown. One changed token at the beginning changes all later hashes. This is why the date should not stand in the first line of a prompt. SGLang uses a tree instead of a table of hashes, with the same effect.
+It computes a **hash** for every full block, and this hash includes the hash of the block before. So the hash of block 3 depends on the tokens of blocks 1, 2 and 3. Two requests have the same hash for a block only if everything up to there is the same. The engine looks up block after block, until the first one that is unknown. 
+
+A small example with blocks of 4 tokens. The first request has the tokens [A B C D] [E F G H] [I J]. Two blocks are full. Their hashes are $h_1=\mathrm{hash}(\text{start},ABCD)$ and $h_2=\mathrm{hash}(h_1,EFGH)$. The last block is not full and is not stored for others. The second request is [A B C D] [E F G H] [K L M N]. The engine computes $h_1$ and $h_2$, finds both, and reads only the last four tokens. The third request is [X B C D] [E F G H]. Its first hash is different. Its second block has the same tokens as before, but its hash contains the first one, so it is different as well. This is right: the numbers in the cache for “E F G H” depend on everything before them.
+
+One changed token at the beginning changes all later hashes. This is why the date should not stand in the first line of a prompt. SGLang uses a tree instead of a table of hashes, with the same effect.
 
 If memory is needed, blocks that no running request uses are removed, the longest unused first. The end of a text is removed before its beginning, because a block is useless without the ones before it.
 
@@ -137,7 +186,13 @@ If memory is needed, blocks that no running request uses are removed, the longes
 
 ### Speculative decoding
 
-A decode step reads all weights to produce one token per request. Checking several proposed tokens costs almost the same, because the weights are still read only once. **Speculative decoding** uses this. A small, fast **draft** model proposes $k$ tokens. The large model then processes all of them in one step, and accepts them from the left until the first one that it rejects. A special rule for accepting and replacing tokens makes sure that the answers have exactly the same probabilities as without the draft (Chapter 44).
+A decode step reads all weights to produce one token per request. Checking several proposed tokens costs almost the same, because the weights are still read only once. **Speculative decoding** uses this. A small, fast **draft** model proposes $k$ tokens. The large model then processes all of them in one step, and accepts them from the left until the first one that it rejects. A special rule for accepting and replacing tokens makes sure that the answers have exactly the same probabilities as without the draft.
+
+**The rule.** Let $q(x)$ be the probability that the draft gives to token $x$, and $p(x)$ that of the large model. The draft proposes $x$ at random according to $q$. We accept it with probability $\min(1,p(x)/q(x))$. So a token that the draft likes too much is sometimes refused. After a refusal we draw a replacement from the probabilities that the draft has neglected: from $\max(0,p(x)-q(x))$, divided by its sum.
+
+*By hand.* There are two tokens, A and B. The draft says 0.7 and 0.3, and the large model 0.5 and 0.5. If A is proposed, we accept it with probability $0.5/0.7=0.714$. If B is proposed, we always accept it. So A comes out with $0.7\cdot0.714=0.5$. B comes out directly with 0.3. In the remaining cases, $0.7\cdot0.286=0.2$, we draw a replacement. Only B was neglected ($0.5-0.3=0.2$), so the replacement is B. Together B has $0.3+0.2=0.5$. Both have exactly the probabilities of the large model.
+
+*In general.* Token $x$ is proposed and accepted with probability $q(x)\min(1,p(x)/q(x))=\min(q(x),p(x))$. The probability of a refusal is $1-\sum_y\min(q(y),p(y))$. This equals $\sum_y\max(0,p(y)-q(y))$, because $p(y)=\min(q(y),p(y))+\max(0,p(y)-q(y))$ and the $p(y)$ add up to 1. So the refusal cancels with the sum in the replacement rule, and the replacement adds exactly $\max(0,p(x)-q(x))$. The total is $\min(q(x),p(x))+\max(0,p(x)-q(x))=p(x)$. The rate of acceptance is $\sum_y\min(q(y),p(y))$, here $0.5+0.3=0.8$. It is high if the two models agree.
 
 How many tokens do we gain per step? Suppose that each proposed token is accepted with probability $\alpha$, if all before it were accepted. The first is accepted with $\alpha$, the first two with $\alpha^2$, and so on. In addition, the large model always gives one token of its own: the replacement for the first rejected one, or the next one if all were right. On average this is
 
@@ -157,7 +212,7 @@ Some models avoid the growing cache. State-space models (Chapter 19) keep a stat
 
 ### Smaller numbers
 
-**Quantization** stores weights with fewer bits (Chapter 45). With 8 instead of 16 bits our model has 100 GB. A small-batch decode step must read only half, so it becomes almost twice as fast. In addition 100 GB of memory become free, and the room for the cache doubles from 100 to 200 GB. The prefill gains less, because it is limited by arithmetic. It becomes faster only if the hardware computes faster with small numbers.
+**Quantization** stores weights with fewer bits (Chapter 45). Take the four weights 0.80, −0.30, 0.05 and −0.62. With 4 bits we can use the whole numbers from −7 to 7. We choose a common factor, the largest absolute value divided by 7: $0.80/7=0.114$. Dividing and rounding gives 7, −3, 0 and −5. The engine stores these four small numbers and the factor. Multiplied back they are 0.80, −0.34, 0 and −0.57. The small weight 0.05 has disappeared, and the others are slightly wrong. If one weight in the group were 8.0, the factor would be ten times larger, and all others would become 0 or ±1. This is why each small group has its own factor, and why single large values are treated separately. With 8 instead of 16 bits our model has 100 GB. A small-batch decode step must read only half, so it becomes almost twice as fast. In addition 100 GB of memory become free, and the room for the cache doubles from 100 to 200 GB. The prefill gains less, because it is limited by arithmetic. It becomes faster only if the hardware computes faster with small numbers.
 
 The **cache** can be quantized too. For long contexts this can bring more than smaller weights, because the cache then takes the larger part of the memory. Both must be tested on the real tasks and at the real lengths. An error that is invisible at 4,000 tokens can appear at 100,000.
 
@@ -175,7 +230,11 @@ Text is cut into tokens, tokens are turned back into text, and thousands of conn
 
 A **replica** is a group of devices that together hold one copy of the model.
 
-**Tensor parallelism** splits every layer over several devices. Each device reads only its part of the weights, so the step becomes faster, and the memory for the cache grows. But the devices must exchange results in every layer. **Pipeline parallelism** gives each device whole layers. It allows models that do not fit into one server. A single request does not become faster, because it passes the devices one after the other. **Expert parallelism** is used for mixtures of experts (Chapter 20). Each token visits only a few experts, which live on different devices. If one expert gets four times as many tokens as the others, everybody waits for its device. Large batches even this out.
+**Tensor parallelism** splits every layer over several devices. Each device reads only its part of the weights, so the step becomes faster, and the memory for the cache grows. But the devices must exchange results in every layer, usually twice.
+
+Let us estimate the gain. Our model has 96 layers. Suppose that one exchange takes 20 microseconds among 4 devices and 30 among 8. With 4 devices, reading the weights takes 14.9 ms, and the $2\cdot96$ exchanges take 3.8 ms: together 18.7 ms. With 8 devices, reading takes 7.5 ms and the exchanges 5.8 ms: together 13.3 ms. So twice as many devices make the step only 1.4 times faster, and each token costs 40 percent more device time. With 16 devices, reading would take 3.7 ms, but the exchanges would dominate. (The times of the exchanges are assumptions. They are short, because the data are small. What counts is the delay of starting.) **Pipeline parallelism** gives each device whole layers. It allows models that do not fit into one server. A single request does not become faster, because it passes the devices one after the other: with two groups, each reads half of the weights in 7.5 ms, and together these are again 14.9 ms plus the transfer. But while the second group works on one batch, the first can work on another. So two batches run at the same time, and the throughput doubles. **Expert parallelism** is used for mixtures of experts (Chapter 20). Each token visits only a few experts, which live on different devices.
+
+DeepSeek-V3 is a well-known example. It has 671 billion weights, but only 37 billion are used for one token. So the arithmetic per token is that of a 37-billion model, $2\cdot37=74$ billion operations. The memory must still hold all 671 billion. With one byte each this is 671 GB, more than eight devices with 80 GB. Now think of a layer with 256 experts, of which each token visits 8. If only one request is active, 8 experts have one token each and 248 have nothing. With 256 requests each expert gets $256\cdot8/256=8$ tokens on average. So such models need large batches, and therefore many devices that work together. If one expert gets four times as many tokens as the others, everybody waits for its device. Large batches even this out.
 
 How large should a replica be? Suppose that the model fits on two devices, with little room for the cache. With four devices the room for the cache grows much more than twofold, since the weights are stored only once. With eight, each step contains more communication, and one failure takes eight devices out of service. If one device fails on a given day with probability 0.1 percent, a replica with two fails with 0.2 and one with eight with $1-0.999^8=0.8$ percent. The usual choice is the *smallest* group that gives enough room for the cache and keeps the time limits. More throughput comes from more replicas.
 
@@ -407,7 +466,9 @@ The remedy is to count tokens. The **virtual token counter** (Sheng et al., 2024
 
 *A small example.* All weights are 1 and there are no prompts. Both counters begin at 0. A gets a place and writes 400 tokens: counter 400. Now B is always next, until its counter also reaches 400, which takes ten requests. Then A has its turn again. Both have received 400 tokens.
 
-One detail is important. Suppose that B sleeps for a week, and A's counter reaches ten million. When B returns with counter 0, it would block A for days. So a customer who returns gets the smallest counter among the active ones. Unused time is not saved up. With this rule, the difference between two customers who always have work stays below a constant. This constant depends on the size of the largest request and of the batch, and not on the time. If one customer has paid for twice as much, their counter runs at half speed.
+One detail is important. Suppose that B sleeps for a week, and A's counter reaches ten million. When B returns with counter 0, it would block A for days. So a customer who returns gets the smallest counter among the active ones. Unused time is not saved up.
+
+**Why the difference stays small.** Look at a machine with one place, and let both customers always have work. Let $U$ be the largest amount by which one request can raise a counter. We claim that the two counters never differ by more than $U$. At the beginning both are 0. Suppose that it is true before the next request, and that A has the smaller counter: $c_A\le c_B\le c_A+U$. The rule serves A, and its counter rises by at most $U$. Then $c_A$ is at most $c_B+U$, and it is still at least $c_B-U$. So the difference is again at most $U$. By repeating this, it holds for ever. After an hour or after a year, both have received the same up to one large request. With many places the argument is similar, and the constant also contains the size of the batch. If one customer has paid for twice as much, their counter runs at half speed.
 
 In the laboratory C waits 14,357 steps on average under “first come, first served”, 8.5 steps with taking turns, and 1.4 steps with counters. A and B get 83 and 13 percent of the machine with taking turns, and 49 percent each with counters.
 
@@ -516,7 +577,9 @@ Plan in tokens and not in requests. For each class, estimate the input and outpu
 
 **Load tests.** Use recorded lengths and arrival times, because averages hide the hard cases. Change one thing at a time: prompt lengths of 512, 4,000, 32,000 and 128,000 tokens, output lengths of 64, 512 and 2,000, and several loads. Record both times, the memory, and stopped requests. Keep the load *open*: requests arrive at their planned times, even if the server is slow. If a test program sends the next request only after the last answer, a slow server gets less load, and the test looks better than reality.
 
-**Autoscaling** adds and removes replicas. What should trigger it? Not the load of the accelerator, which is always high with batching. Good signals are the waiting tokens divided by the reading speed, which is the expected delay, and the share of the cache memory in use. A new replica needs minutes until its weights are loaded, so scaling must look ahead. When a replica is removed, it first gets no new requests, and then finishes the running ones.
+**Autoscaling** adds and removes replicas. What should trigger it? Not the load of the accelerator, which is always high with batching. Good signals are the waiting tokens divided by the reading speed, which is the expected delay, and the share of the cache memory in use. A new replica needs minutes until its weights are loaded, so scaling must look ahead.
+
+*What goes wrong without this.* Ten replicas can serve 100 requests per second. At 9:00 the load jumps from 90 to 130. The scaler sees a line and orders 3 replicas, which will be ready at 9:10. At 9:01 the line is longer, and it orders 3 more. It does so every minute. At 9:10 it has ordered 30, although 3 were needed for the load. From 9:10 on far too many are running, the scaler removes them, and the game begins again. The remedy: count the replicas that are already starting, and compute the target from the load and not from the last target. The line that has grown in the meantime needs a little extra. In 10 minutes $30\cdot600=18{,}000$ requests have piled up. With 13 replicas nothing is left to work them off. With 16 there are 30 spare requests per second, and the line is gone after another 10 minutes. So the target must contain the load *and* the line. When a replica is removed, it first gets no new requests, and then finishes the running ones.
 
 **Faster starts.** A replica of our model must load 200 GB. From a remote store with 2 GB per second this takes 100 s for one replica. If 50 replicas start together and share this store, each waits much longer. So keep the weights on local disks, and let new replicas copy from neighbours that already have them. After loading, the engine prepares its kernels and runs some test requests. Only then may the router send real ones.
 
@@ -606,6 +669,18 @@ for r89d_h in (0.10, 0.30):
 for r89d_d in (0.0, 0.25, 1/3):
     print(f"three regions, shed {r89d_d:.2f} of load in failover: fleet = {max(1, 3*(1 - r89d_d)/2):.3f} x peak")
 ```
+
+## The way of a request through the platform
+
+It helps to have the complete path in mind.
+
+The request arrives at an **entrance** close to the user. It checks the key, the size and the limits of the customer. The limit counts tokens per minute. The output is unknown, so the entrance first takes the maximal output from the customer's budget and gives back the rest at the end. The request gets an identifier.
+
+Then the text is cut into tokens. Now the length is known, and the **router** can compare the replicas. It sends the request to one of them and remembers which one. The **scheduler** there puts it into the line of its class. When it is admitted, the engine looks for the beginning in its cache, reserves blocks, and reads the rest in pieces.
+
+From the first token on, the text flows back in small packets. The front server adds a running number to each packet. If the connection of the user breaks for two seconds, the program can say “continue after packet 57” and misses nothing. When the answer ends or the user cancels, the blocks are given back, the shared ones stay for a while, and the exact number of tokens is recorded for the bill.
+
+Each step has its own failure. If the entrance is overloaded, it refuses early and cheaply. If the router's information is two seconds old, it may send ten requests to the same “free” replica, so it adds its own recent decisions to the reported load. If the replica dies, the front server still has the prompt and all packets sent so far, and it starts the request again elsewhere from this point.
 
 ## Reliability and multi-region operation
 
@@ -767,7 +842,7 @@ print("Closed-population rates:", rates, "relative cost/token:", relative_cost_p
 
 **Interview question** (reported from Crusoe in a candidate's account on FastPrep and listed on PracHub): “Prefill and decode run on separate servers. When the load rises from 23 to 24 requests per second, the latency of the prefill server jumps. How do you debug this?”
 
-*First idea: the server is almost full.* Suppose that one prefill takes $s=41$ ms and requests are read one after the other. Then the capacity is $1/0.041=24.4$ per second. At 23 the server is busy for the share $\rho=23\cdot0.041=0.943$ of the time, and at 24 for 0.984. For random arrivals and a constant service time, queueing theory (Chapter 44) gives the mean waiting time
+*First idea: the server is almost full.* Suppose that one prefill takes $s=41$ ms and requests are read one after the other. Then the capacity is $1/0.041=24.4$ per second. At 23 the server is busy for the share $\rho=23\cdot0.041=0.943$ of the time, and at 24 for 0.984. For random arrivals and a constant service time, the formula from the beginning of this chapter gives the mean waiting time
 
 ```math
 W=\frac{\rho}{2(1-\rho)}\thinspace s.
@@ -1213,6 +1288,22 @@ All questions, numbers and solutions below are ours. The label “interview topi
 
 The hit rate is the most sensitive number. At 80 percent the new input doubles, and 625 more replicas are needed. At 95 percent 312 can go. So most of the effort should go into the hit rate: stable prompts, routing by task, and holding the caches during tool calls. The size of the caches must be checked too. If a task lasts 5 minutes, $83.3\cdot300=25{,}000$ tasks are active at once, with 30,000 tokens each: 750 million tokens. With 254,000 per replica this would fill 2,950 replicas. So the caches of waiting tasks must go to host memory or to a shared store.
 
+**Exercise 89.31 (easy).** A machine has three places. Five requests need 5, 2, 2, 3 and 1 steps and arrive together. How many steps do static and continuous batching need?
+
+*Solution.* Static: the first three run 5 steps, the last two 3 steps, together 8. Continuous: place 1 has request 1 in steps 1 to 5. Place 2 has request 2 in steps 1 and 2 and then request 4 in steps 3 to 5. Place 3 has request 3 in steps 1 and 2 and then request 5 in step 3. All is done after 5 steps. The work of 13 steps used 13 of 24 places in the first case and 13 of 15 in the second.
+
+**Exercise 89.32 (medium).** The draft gives three tokens the probabilities 0.6, 0.3 and 0.1, and the large model 0.4, 0.4 and 0.2. Compute the acceptance rate and the probabilities of the replacement. Check the first token.
+
+*Solution.* The acceptance rate is $\min(0.6,0.4)+\min(0.3,0.4)+\min(0.1,0.2)=0.4+0.3+0.1=0.8$. Neglected are 0, 0.1 and 0.1, so the replacement is the second or the third token with probability one half each. Token 1 comes out with $0.6\cdot0.4/0.6=0.4$, as it should. Token 2: $0.3+0.2\cdot0.5=0.4$. Token 3: $0.1+0.1=0.2$.
+
+**Exercise 89.33 (medium).** 95 percent of the prompts take 0.05 s and 5 percent take 3 s on one prefill server. Requests arrive at random with 3 per second. Compute the load and the mean waiting time. What happens if the long ones get their own server?
+
+*Solution.* The mean time is $0.95\cdot0.05+0.05\cdot3=0.1975$ s, so $\rho=0.593$. The mean of the squares is $0.95\cdot0.0025+0.05\cdot9=0.4524$. The wait is $\frac{\lambda\cdot0.4524}{2(1-\rho)}=\frac{1.357}{0.815}=1.67$ s. A short prompt that needs 0.05 s waits 33 times as long as it works. With separate servers the short ones have 2.85 per second, $\rho=0.1425$, and wait $\frac{0.1425}{2\cdot0.8575}\cdot0.05=0.004$ s. The long ones have 0.15 per second, $\rho=0.45$, and wait $\frac{0.45}{1.1}\cdot3=1.23$ s. Both groups win, at the price of a second server.
+
+**Exercise 89.34 (medium).** Reading the weights takes 20 ms on 2 devices. The model has 60 layers with 2 exchanges each. An exchange takes 10 microseconds on 2 devices, 20 on 4 and 30 on 8. Compute the step time for 2, 4 and 8 devices and the device time per step.
+
+*Solution.* 2 devices: $20+1.2=21.2$ ms. 4: $10+2.4=12.4$ ms. 8: $5+3.6=8.6$ ms. The device time is 42, 50 and 69 ms. So 8 devices are 2.5 times as fast as 2 and cost 62 percent more per token. Take 8 only if the limit for the time per token demands it, or if the additional memory allows a larger batch.
+
 ### Check the small calculations of this chapter
 
 The next program repeats the calculations that we did by hand. If a number in the text were wrong, one of the tests would fail.
@@ -1282,6 +1373,24 @@ assert step(12) == 18 and rel([12 / .018, 60 / .030, 30 / .0225], [667, 2000, 13
 tasks = 100_000 / 1200; calls = 25 * tasks
 assert rel([tasks, calls, calls * 3000 / 1e6, calls * 400, calls * 3000 / 1e4, calls * 400 / 3000], [83.3, 2083, 6.25, 833_333, 625, 277.8])
 assert rel([(625 + 278) / .7, tasks * 300, tasks * 300 * 30_000 / 1e6, 7.5e8 / 254_313], [1290, 25_000, 750, 2949])
+# Later additions: queues, batching tables, acceptance rule, quantization, parallel steps, scaling.
+pk = lambda lam, probs, times: lam * sum(p * t * t for p, t in zip(probs, times)) / (2 * (1 - lam * sum(p * t for p, t in zip(probs, times))))
+assert near([r / (2 * (1 - r)) for r in (.5, .8, .9, .98)], [.5, 2, 4.5, 24.5]) and rel([pk(.7 / .29, (.9, .1), (.1, 2)), pk(.7 / .29, (1,), (.29,))], [1.645, .338])
+def batching(need, places):
+    static = sum(max(need[i:i + places]) for i in range(0, len(need), places)); wait, run, steps = list(need), [], 0
+    while wait or run:
+        while wait and len(run) < places: run.append(wait.pop(0))
+        run = [x - 1 for x in run if x > 1]; steps += 1
+    return static, steps
+assert batching([4, 1, 2, 1], 2) == (6, 4) and batching([5, 2, 2, 3, 1], 3) == (8, 5)
+def accept(q, p):
+    q, p = np.array(q), np.array(p); keep = np.minimum(q, p); rest = np.maximum(0, p - q)
+    return keep.sum(), keep + (1 - keep.sum()) * rest / rest.sum()
+for q_, p_, a_ in (((.7, .3), (.5, .5), .8), ((.6, .3, .1), (.4, .4, .2), .8)): r_ = accept(q_, p_); assert near(r_[0], a_) and near(r_[1], p_)
+w_ = np.array([.8, -.3, .05, -.62]); s_ = .8 / 7; z_ = np.round(w_ / s_); assert list(z_) == [7, -3, 0, -5] and near(z_ * s_, [.8, -.343, 0, -.571])
+assert rel([14.925 + 192 * .02, 14.925 / 2 + 192 * .03, 18.765 / 13.222, 2 * 13.222 / 18.765], [18.77, 13.22, 1.42, 1.41]) and 2 * 37 == 74
+assert 30 * 600 == 18_000 and 18_000 / 30 / 60 == 10 and rel([pk(3, (.95, .05), (.05, 3)), pk(2.85, (1,), (.05,)), pk(.15, (1,), (3,))], [1.665, .00415, 1.227])
+assert near([20 + .12 * 10, 10 + .12 * 20, 5 + .12 * 30], [21.2, 12.4, 8.6]) and near([2 * 21.2, 4 * 12.4, 8 * 8.6], [42.4, 49.6, 68.8])
 print("all small examples of this chapter: passed")
 ```
 
