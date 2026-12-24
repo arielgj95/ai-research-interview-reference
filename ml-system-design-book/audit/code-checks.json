@@ -1658,76 +1658,142 @@
  },
  {
   "file": "chapters/81-fraud-abuse-trust-safety.md",
-  "python_fences": 10,
+  "python_fences": 21,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "6e46a539fe65acb0724707ac8cd5af95922299d60df9ebd445cb628aa01ee3af",
+  "python_code_sha256": "0368d79475135fac2e1fffea6a33aa07b997aa90db97cc08cd568491b2abaf8d",
   "execution": {
    "status": "pass",
-   "seconds": 1.7,
+   "seconds": 4.8,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.2,
-     "stdout": "prevalence 5.00%, TPR 0.90, FPR 1.0%: precision 0.826\nprevalence 5.00%, TPR 0.90, FPR 0.1%: precision 0.979\nprevalence 1.00%, TPR 0.90, FPR 1.0%: precision 0.476\nprevalence 1.00%, TPR 0.90, FPR 0.1%: precision 0.901\nprevalence 0.20%, TPR 0.90, FPR 1.0%: precision 0.153\nprevalence 0.20%, TPR 0.90, FPR 0.1%: precision 0.643\nprevalence 0.05%, TPR 0.90, FPR 1.0%: precision 0.043\nprevalence 0.05%, TPR 0.90, FPR 0.1%: precision 0.310\n30 positives, true recall 0.8: coverage of nominal 95% interval, Wald 0.946, Wilson 0.963\n30 positives, true recall 0.95: coverage of nominal 95% interval, Wald 0.782, Wilson 0.939\n300 positives, true recall 0.95: coverage of nominal 95% interval, Wald 0.925, Wilson 0.954\n24 of 30 caught: recall 0.800, Clopper-Pearson 95% interval [0.614, 0.923]\npositives needed for +/-0.05 at recall 0.8: 246; random audit size at prevalence 0.2%: 123,000\n"
+     "seconds": 1.15,
+     "stdout": "fraud: 0.239% of payments, 0.366% of the money\napprove everything           cost  72865  fraud money passed 100%  honest: asked 0.00%, declined 0.00%\ndecline above 0.5            cost  68444  fraud money passed  94%  honest: asked 0.00%, declined 0.01%\ndecline above 0.12 (best)    cost  56123  fraud money passed  62%  honest: asked 0.00%, declined 0.22%\ndecline by amount            cost  54930  fraud money passed  63%  honest: asked 0.00%, declined 0.13%\nthree actions                cost  34232  fraud money passed  37%  honest: asked 2.83%, declined 0.02%\nthree actions, odds x 10     cost   71255  fraud money passed 16.2%  honest: asked 11.98%, declined 0.53%\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.19,
-     "stdout": "SCAR, c = 0.3: labelling rate among frauds 0.300; c by Elkan-Noto e1 0.056, by audit 0.288\n   amount feature in [-9, 0): naive 0.0042, /c_e1 0.0749, /c_audit 0.0145, true 0.0135\n   amount feature in [0, 1.5): naive 0.0170, /c_e1 0.2794, /c_audit 0.0590, true 0.0602\n   amount feature in [1.5, 9): naive 0.0603, /c_e1 0.6735, /c_audit 0.2048, true 0.2010\nlabelling rises with amount: labelling rate among frauds 0.586; c by Elkan-Noto e1 0.181, by audit 0.585\n   amount feature in [-9, 0): naive 0.0034, /c_e1 0.0185, /c_audit 0.0057, true 0.0135\n   amount feature in [0, 1.5): naive 0.0301, /c_e1 0.1606, /c_audit 0.0514, true 0.0602\n   amount feature in [1.5, 9): naive 0.1802, /c_e1 0.6671, /c_audit 0.3014, true 0.2010\n"
+     "seconds": 0.17,
+     "stdout": "prevalence 5.00%, TPR 0.90, FPR 1.0%: precision 0.826\nprevalence 5.00%, TPR 0.90, FPR 0.1%: precision 0.979\nprevalence 1.00%, TPR 0.90, FPR 1.0%: precision 0.476\nprevalence 1.00%, TPR 0.90, FPR 0.1%: precision 0.901\nprevalence 0.20%, TPR 0.90, FPR 1.0%: precision 0.153\nprevalence 0.20%, TPR 0.90, FPR 0.1%: precision 0.643\nprevalence 0.05%, TPR 0.90, FPR 1.0%: precision 0.043\nprevalence 0.05%, TPR 0.90, FPR 0.1%: precision 0.310\n30 positives, true recall 0.8: coverage of nominal 95% interval, Wald 0.946, Wilson 0.963\n30 positives, true recall 0.95: coverage of nominal 95% interval, Wald 0.782, Wilson 0.939\n300 positives, true recall 0.95: coverage of nominal 95% interval, Wald 0.925, Wilson 0.954\n24 of 30 caught: recall 0.800, Clopper-Pearson 95% interval [0.614, 0.923]\npositives needed for +/-0.05 at recall 0.8: 246; random audit size at prevalence 0.2%: 123,000\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.41,
-     "stdout": "burst rate     5/s: approved non-atomic  3.11 of 20, atomic 3; expected in-flight predecessors per read lam*L = 0.1\nburst rate    50/s: approved non-atomic  4.02 of 20, atomic 3; expected in-flight predecessors per read lam*L = 1.0\nburst rate   200/s: approved non-atomic  7.04 of 20, atomic 3; expected in-flight predecessors per read lam*L = 4.0\nburst rate  1000/s: approved non-atomic 19.36 of 20, atomic 3; expected in-flight predecessors per read lam*L = 20.0\n"
+     "seconds": 0.85,
+     "stdout": "declines = fraud   fraud stopped      38%   36%   37%   35%   38%\n                   region declined   100%  100%   99%  100%  100%\ndeclines left out  fraud stopped      37%   14%   46%   17%   48%\n                   region declined   100%    3%    2%    2%    2%\nexploration        fraud stopped      36%   44%   48%   43%   44%\n                   region declined   100%    4%    2%    2%    3%\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.16,
-     "stdout": "A all features : recall at 1% FPR before attack 0.711, after 0.038; cheap-feature weights [1.51 1.48 1.49]\nB costly only  : recall at 1% FPR before attack 0.146, after 0.145; cheap-feature weights -\nC augmented    : recall at 1% FPR before attack 0.612, after 0.091; cheap-feature weights [0.58 0.56 0.58]\n"
+     "seconds": 0.08,
+     "stdout": "SCAR, c = 0.3: labelling rate among frauds 0.300; c by Elkan-Noto e1 0.056, by audit 0.288\n   amount feature in [-9, 0): naive 0.0042, /c_e1 0.0749, /c_audit 0.0145, true 0.0135\n   amount feature in [0, 1.5): naive 0.0170, /c_e1 0.2794, /c_audit 0.0590, true 0.0602\n   amount feature in [1.5, 9): naive 0.0603, /c_e1 0.6735, /c_audit 0.2048, true 0.2010\nlabelling rises with amount: labelling rate among frauds 0.586; c by Elkan-Noto e1 0.181, by audit 0.585\n   amount feature in [-9, 0): naive 0.0034, /c_e1 0.0185, /c_audit 0.0057, true 0.0135\n   amount feature in [0, 1.5): naive 0.0301, /c_e1 0.1606, /c_audit 0.0514, true 0.0602\n   amount feature in [1.5, 9): naive 0.1802, /c_e1 0.6671, /c_audit 0.3014, true 0.2010\n"
     },
     {
      "block": 5,
+     "status": "pass",
+     "seconds": 0.18,
+     "stdout": "t=   0s  events 1  euros  40  different cards 1\nt= 600s  events 2  euros  41  different cards 2\nt= 630s  events 3  euros  42  different cards 3\nt= 660s  events 4  euros  43  different cards 4\nt=3700s  events 4  euros  83  different cards 4\n3,000 random events: the fast counter agrees with the slow one\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.34,
+     "stdout": "burst rate     5/s: approved non-atomic  3.11 of 20, atomic 3; expected in-flight predecessors per read lam*L = 0.1\nburst rate    50/s: approved non-atomic  4.02 of 20, atomic 3; expected in-flight predecessors per read lam*L = 1.0\nburst rate   200/s: approved non-atomic  7.04 of 20, atomic 3; expected in-flight predecessors per read lam*L = 4.0\nburst rate  1000/s: approved non-atomic 19.36 of 20, atomic 3; expected in-flight predecessors per read lam*L = 20.0\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "without the cafe: [['a1', 'a2', 'a3'], ['a5', 'a6'], ['a4']]\nwith the cafe:    [['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'b1', 'b2', 'b3', 'b4']]\nhubs removed:     [['a1', 'a2', 'a3'], ['a5', 'a6'], ['a4']]\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "a1       0.336\na2       0.178\na3       0.042\na4       0.000\na5       0.000\na6       0.000\nphone P  0.340\ncard K   0.105\nphone R  0.000\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.23,
+     "stdout": "A all features : recall at 1% FPR before attack 0.711, after 0.038; cheap-feature weights [1.51 1.48 1.49]\nB costly only  : recall at 1% FPR before attack 0.146, after 0.145; cheap-feature weights -\nC augmented    : recall at 1% FPR before attack 0.612, after 0.091; cheap-feature weights [0.58 0.56 0.58]\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "126 cases/hour, load 70%: must wait 4%, mean wait   0.0 min, one in twenty waits over   0.0 min\n150 cases/hour, load 83%: must wait 25%, mean wait   0.5 min, one in twenty waits over   3.2 min\n170 cases/hour, load 94%: must wait 68%, mean wait   4.1 min, one in twenty waits over  15.6 min\n176 cases/hour, load 98%: must wait 86%, mean wait  12.9 min, one in twenty waits over  42.7 min\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.24,
+     "stdout": "alerts 5000, precision 0.160, true recall 0.512\nrandom audit of the rest   mean 0.559, nine of ten audits in [0.340, 1.000]\naudit in two layers        mean 0.530, nine of ten audits in [0.345, 0.655]\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.46,
+     "stdout": "rows split at random:  average precision 0.964\ncampaigns kept whole:  average precision 0.644\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "bits: 256\nbrighter         different bits   0   ordinary hash equal: False\nhalf the size    different bits  10   ordinary hash equal: False\nwith noise       different bits   0   ordinary hash equal: False\nanother picture  different bits 119   ordinary hash equal: False\ntwo random codes differ in at most 31 bits with probability 8.3e-38\n"
+    },
+    {
+     "block": 14,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "prevalence 0.00275; variance x n: simple random 0.00274, proportional 0.00240, Neyman 0.00104; Neyman shares of reviews [0.623 0.277 0.084 0.015]\n"
     },
     {
-     "block": 6,
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.4,
+     "stdout": "truth: prevalence 0.275%, recall 43.5%\nprevalence         mean   0.275%  spread 0.061%\nrecall             mean  45.112%  spread 9.770%\nwith human errors  mean   0.748%  spread 0.175%\nerrors corrected   mean   0.277%  spread 0.196%\n"
+    },
+    {
+     "block": 16,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "Fraud decision threshold, selected-class odds, capacity and review arithmetic: pass\n"
     },
     {
-     "block": 7,
+     "block": 17,
      "status": "pass",
-     "seconds": 0.06,
+     "seconds": 0.04,
      "stdout": "by probability   : fraud cases caught  174, fraud dollars caught      10918\nby expected loss : fraud cases caught   84, fraud dollars caught      31338\n"
     },
     {
-     "block": 8,
+     "block": 18,
      "status": "pass",
-     "seconds": 0.14,
-     "stdout": "account features : test AUC 0.873\n+ graph features : test AUC 0.960\n"
+     "seconds": 0.16,
+     "stdout": "account features : test AUC 0.871\n+ graph features : test AUC 0.960\n"
     },
     {
-     "block": 9,
+     "block": 19,
      "status": "pass",
-     "seconds": 0.13,
+     "seconds": 0.12,
      "stdout": "true prevalence 0.5144%; historical labels 1600; current labels per replicate 2000\noracle (evaluation ceiling) [1324, 555, 103, 18] exact variance ratio 0.5670120881261004 MC ratio 0.5377554074460053 MC bootstrap interval [0.40877112 0.68748469]\nindependent historical pilot [1323, 541, 116, 20] exact variance ratio 0.5678245781843052 MC ratio 0.4636095550911306 MC bootstrap interval [0.3735177  0.58149264]\n"
     },
     {
-     "block": 10,
+     "block": 20,
      "status": "pass",
-     "seconds": 0.33,
-     "stdout": "known attack: supervised AUC 0.989, isolation forest AUC 0.942\nnovel attack: supervised AUC 0.507, isolation forest AUC 0.957\n"
+     "seconds": 0.32,
+     "stdout": "known attack: supervised AUC 0.989, isolation forest AUC 0.942\nnovel attack: supervised AUC 0.570, isolation forest AUC 0.957\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "R 1.0%: precision 0.043\nprevalence 0.05%, TPR 0.90, FPR 0.1%: precision 0.310\n30 positives, true recall 0.8: coverage of nominal 95% interval, Wald 0.946, Wilson 0.963\n30 positives, true recall 0.95: coverage of nominal 95% interval, Wald 0.782, Wilson 0.939\n300 positives, true recall 0.95: coverage of nominal 95% interval, Wald 0.925, Wilson 0.954\n24 of 30 caught: recall 0.800, Clopper-Pearson 95% interval [0.614, 0.923]\npositives needed for +/-0.05 at recall 0.8: 246; random audit size at prevalence 0.2%: 123,000\nSCAR, c = 0.3: labelling rate among frauds 0.300; c by Elkan-Noto e1 0.056, by audit 0.288\n   amount feature in [-9, 0): naive 0.0042, /c_e1 0.0749, /c_audit 0.0145, true 0.0135\n   amount feature in [0, 1.5): naive 0.0170, /c_e1 0.2794, /c_audit 0.0590, true 0.0602\n   amount feature in [1.5, 9): naive 0.0603, /c_e1 0.6735, /c_audit 0.2048, true 0.2010\nlabelling rises with amount: labelling rate among frauds 0.586; c by Elkan-Noto e1 0.181, by audit 0.585\n   amount feature in [-9, 0): naive 0.0034, /c_e1 0.0185, /c_audit 0.0057, true 0.0135\n   amount feature in [0, 1.5): naive 0.0301, /c_e1 0.1606, /c_audit 0.0514, true 0.0602\n   amount feature in [1.5, 9): naive 0.1802, /c_e1 0.6671, /c_audit 0.3014, true 0.2010\nburst rate     5/s: approved non-atomic  3.11 of 20, atomic 3; expected in-flight predecessors per read lam*L = 0.1\nburst rate    50/s: approved non-atomic  4.02 of 20, atomic 3; expected in-flight predecessors per read lam*L = 1.0\nburst rate   200/s: approved non-atomic  7.04 of 20, atomic 3; expected in-flight predecessors per read lam*L = 4.0\nburst rate  1000/s: approved non-atomic 19.36 of 20, atomic 3; expected in-flight predecessors per read lam*L = 20.0\nA all features : recall at 1% FPR before attack 0.711, after 0.038; cheap-feature weights [1.51 1.48 1.49]\nB costly only  : recall at 1% FPR before attack 0.146, after 0.145; cheap-feature weights -\nC augmented    : recall at 1% FPR before attack 0.612, after 0.091; cheap-feature weights [0.58 0.56 0.58]\nprevalence 0.00275; variance x n: simple random 0.00274, proportional 0.00240, Neyman 0.00104; Neyman shares of reviews [0.623 0.277 0.084 0.015]\nFraud decision threshold, selected-class odds, capacity and review arithmetic: pass\nby probability   : fraud cases caught  174, fraud dollars caught      10918\nby expected loss : fraud cases caught   84, fraud dollars caught      31338\naccount features : test AUC 0.873\n+ graph features : test AUC 0.960\ntrue prevalence 0.5144%; historical labels 1600; current labels per replicate 2000\noracle (evaluation ceiling) [1324, 555, 103, 18] exact variance ratio 0.5670120881261004 MC ratio 0.5377554074460053 MC bootstrap interval [0.40877112 0.68748469]\nindependent historical pilot [1323, 541, 116, 20] exact variance ratio 0.5678245781843052 MC ratio 0.4636095550911306 MC bootstrap interval [0.3735177  0.58149264]\nknown attack: supervised AUC 0.989, isolation forest AUC 0.942\nnovel attack: supervised AUC 0.507, isolation forest AUC 0.957\n",
+   "stdout_tail": "19.36 of 20, atomic 3; expected in-flight predecessors per read lam*L = 20.0\nwithout the cafe: [['a1', 'a2', 'a3'], ['a5', 'a6'], ['a4']]\nwith the cafe:    [['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'b1', 'b2', 'b3', 'b4']]\nhubs removed:     [['a1', 'a2', 'a3'], ['a5', 'a6'], ['a4']]\na1       0.336\na2       0.178\na3       0.042\na4       0.000\na5       0.000\na6       0.000\nphone P  0.340\ncard K   0.105\nphone R  0.000\nA all features : recall at 1% FPR before attack 0.711, after 0.038; cheap-feature weights [1.51 1.48 1.49]\nB costly only  : recall at 1% FPR before attack 0.146, after 0.145; cheap-feature weights -\nC augmented    : recall at 1% FPR before attack 0.612, after 0.091; cheap-feature weights [0.58 0.56 0.58]\n126 cases/hour, load 70%: must wait 4%, mean wait   0.0 min, one in twenty waits over   0.0 min\n150 cases/hour, load 83%: must wait 25%, mean wait   0.5 min, one in twenty waits over   3.2 min\n170 cases/hour, load 94%: must wait 68%, mean wait   4.1 min, one in twenty waits over  15.6 min\n176 cases/hour, load 98%: must wait 86%, mean wait  12.9 min, one in twenty waits over  42.7 min\nalerts 5000, precision 0.160, true recall 0.512\nrandom audit of the rest   mean 0.559, nine of ten audits in [0.340, 1.000]\naudit in two layers        mean 0.530, nine of ten audits in [0.345, 0.655]\nrows split at random:  average precision 0.964\ncampaigns kept whole:  average precision 0.644\nbits: 256\nbrighter         different bits   0   ordinary hash equal: False\nhalf the size    different bits  10   ordinary hash equal: False\nwith noise       different bits   0   ordinary hash equal: False\nanother picture  different bits 119   ordinary hash equal: False\ntwo random codes differ in at most 31 bits with probability 8.3e-38\nprevalence 0.00275; variance x n: simple random 0.00274, proportional 0.00240, Neyman 0.00104; Neyman shares of reviews [0.623 0.277 0.084 0.015]\ntruth: prevalence 0.275%, recall 43.5%\nprevalence         mean   0.275%  spread 0.061%\nrecall             mean  45.112%  spread 9.770%\nwith human errors  mean   0.748%  spread 0.175%\nerrors corrected   mean   0.277%  spread 0.196%\nFraud decision threshold, selected-class odds, capacity and review arithmetic: pass\nby probability   : fraud cases caught  174, fraud dollars caught      10918\nby expected loss : fraud cases caught   84, fraud dollars caught      31338\naccount features : test AUC 0.871\n+ graph features : test AUC 0.960\ntrue prevalence 0.5144%; historical labels 1600; current labels per replicate 2000\noracle (evaluation ceiling) [1324, 555, 103, 18] exact variance ratio 0.5670120881261004 MC ratio 0.5377554074460053 MC bootstrap interval [0.40877112 0.68748469]\nindependent historical pilot [1323, 541, 116, 20] exact variance ratio 0.5678245781843052 MC ratio 0.4636095550911306 MC bootstrap interval [0.3735177  0.58149264]\nknown attack: supervised AUC 0.989, isolation forest AUC 0.942\nnovel attack: supervised AUC 0.570, isolation forest AUC 0.957\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
