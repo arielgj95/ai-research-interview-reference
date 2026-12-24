@@ -18,7 +18,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 79-search-ranking-systems.md | 22 | 2 | pass | 10.6 |
 | 80-ads-auctions-pacing.md | 8 | 0 | pass | 1.1 |
 | 81-fraud-abuse-trust-safety.md | 10 | 0 | pass | 1.7 |
-| 82-vector-search-ann.md | 10 | 0 | pass | 34.5 |
+| 82-vector-search-ann.md | 12 | 0 | pass | 43.4 |
 | 83-graph-ml-social-systems.md | 7 | 0 | pass | 7.8 |
 | 84-forecasting-marketplaces-optimization.md | 10 | 0 | pass | 4.2 |
 | 85-vision-video-systems.md | 6 | 0 | pass | 1.4 |

@@ -1195,41 +1195,41 @@
  },
  {
   "file": "chapters/82-vector-search-ann.md",
-  "python_fences": 10,
+  "python_fences": 12,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "17a61ea105eba700b4ac8be5a898598c33505b20eb6263d08656e2d8e5e2d170",
+  "python_code_sha256": "5f5901518e4d22a79c3302adaaa1d5a5e7cf19401c0db75d5dd3e9625636c1f9",
   "execution": {
    "status": "pass",
-   "seconds": 34.5,
+   "seconds": 43.4,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 2.25,
+     "seconds": 2.48,
      "stdout": "intrinsic dimension   4: median/nearest distance ratio   9.49; IVF recall@10 probing 4 of 100 cells 0.985\nintrinsic dimension  16: median/nearest distance ratio   2.31; IVF recall@10 probing 4 of 100 cells 0.561\nintrinsic dimension 128: median/nearest distance ratio   1.27; IVF recall@10 probing 4 of 100 cells 0.166\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.65,
+     "seconds": 0.82,
      "stdout": "centroids trained before drift  : largest cell  2667 (balanced 625); scanned per query   916; imbalance factor measured 1.47, predicted C*sum(n_i/N)^2 = 1.44\ncentroids retrained on current  : largest cell  1145 (balanced 625); scanned per query   641; imbalance factor measured 1.03, predicted C*sum(n_i/N)^2 = 1.03\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 7.0,
+     "seconds": 9.94,
      "stdout": "m=16 (16 bytes/vector): error sd 2.44, 10th-neighbour squared distance 8.80; local error sd 0.88; recall@10 R=10: 0.717, R=50: 0.997, R=200: 1.000, R=1000: 1.000; independent-noise model 0.707, 0.994, 1.000, 1.000\nm= 8 (8 bytes/vector): error sd 4.62, 10th-neighbour squared distance 8.80; local error sd 1.48; recall@10 R=10: 0.493, R=50: 0.907, R=200: 1.000, R=1000: 1.000; independent-noise model 0.531, 0.938, 1.000, 1.000\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 5.75,
+     "seconds": 6.04,
      "stdout": "k-NN graph (16 nearest) : mean degree 16.00; recall@10 0.035; distance computations    106; nodes expanded  32.9\npruned, near candidates only: mean degree 14.75; recall@10 0.035; distance computations    120; nodes expanded  32.8\npruned, alpha = 1.0     : mean degree  9.86; recall@10 1.000; distance computations    204; nodes expanded  37.2\npruned, alpha = 1.2     : mean degree 15.91; recall@10 1.000; distance computations    232; nodes expanded  40.8\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 1.33,
+     "seconds": 1.36,
      "stdout": "selectivity 0.30: passing nodes reachable through passing nodes 0.97; post recall 0.840 (232 distances); in-graph recall 0.729 (106 distances); two-hop recall 1.000 (309 distances)\nselectivity 0.10: passing nodes reachable through passing nodes 0.00; post recall 0.323 (232 distances); in-graph recall 0.004 (1 distances); two-hop recall 0.965 (128 distances)\nselectivity 0.03: passing nodes reachable through passing nodes 0.02; post recall 0.087 (232 distances); in-graph recall 0.009 (2 distances); two-hop recall 0.742 (57 distances)\n"
     },
     {
@@ -1241,30 +1241,42 @@
     {
      "block": 7,
      "status": "pass",
-     "seconds": 0.96,
-     "stdout": "IVF nprobe= 1: recall@10 0.658, vectors scanned per query     274 of 40000\nIVF nprobe= 2: recall@10 0.894, vectors scanned per query     471 of 40000\nIVF nprobe= 4: recall@10 0.998, vectors scanned per query     808 of 40000\nIVF nprobe= 8: recall@10 1.000, vectors scanned per query    1643 of 40000\nIVF nprobe=16: recall@10 1.000, vectors scanned per query    3270 of 40000\n"
+     "seconds": 1.04,
+     "stdout": "IVF nprobe= 1: recall@10 0.659, vectors scanned per query     274 of 40000\nIVF nprobe= 2: recall@10 0.895, vectors scanned per query     471 of 40000\nIVF nprobe= 4: recall@10 0.998, vectors scanned per query     807 of 40000\nIVF nprobe= 8: recall@10 1.000, vectors scanned per query    1643 of 40000\nIVF nprobe=16: recall@10 1.000, vectors scanned per query    3270 of 40000\n"
     },
     {
      "block": 8,
      "status": "pass",
-     "seconds": 9.38,
+     "seconds": 10.38,
      "stdout": "PQ m= 4 (4 bytes vs 128 bytes/vector): recall@10 0.079, with exact re-ranking of top 100 0.493\nPQ m= 8 (8 bytes vs 128 bytes/vector): recall@10 0.245, with exact re-ranking of top 100 0.808\nPQ m=16 (16 bytes vs 128 bytes/vector): recall@10 0.692, with exact re-ranking of top 100 1.000\n"
     },
     {
      "block": 9,
      "status": "pass",
-     "seconds": 6.85,
+     "seconds": 7.23,
      "stdout": "graph ef= 10: recall@10 0.495, distance evaluations    213 of 12000\ngraph ef= 20: recall@10 0.712, distance evaluations    317 of 12000\ngraph ef= 50: recall@10 0.966, distance evaluations    527 of 12000\ngraph ef=100: recall@10 0.993, distance evaluations    737 of 12000\n"
     },
     {
      "block": 10,
      "status": "pass",
-     "seconds": 0.29,
+     "seconds": 0.34,
      "stdout": "post-filter with k'=  10: mean results returned  0.00 of 10 wanted\npost-filter with k'= 100: mean results returned  0.06 of 10 wanted\npost-filter with k'=1000: mean results returned  0.98 of 10 wanted\npre-filter: mean results returned 10.0\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 3.41,
+     "stdout": "points per layer: [4000, 511, 72, 8, 2]\nef  10: recall 0.818 with  152 distances; bottom layer only: recall 0.821 with  149\nef  20: recall 0.934 with  221 distances; bottom layer only: recall 0.934 with  218\nef  40: recall 0.985 with  350 distances; bottom layer only: recall 0.984 with  345\nef  80: recall 0.998 with  567 distances; bottom layer only: recall 0.998 with  559\ndelete 40%, ef 20: marked only, recall 0.900; cut out 0.808; cut out and mended 0.911\none-bit codes: 1024 bytes become 32 + 4; cosine with the code 0.799; error / predicted spread has sd 1.00, beyond 3: 0.0026\nbest 10 by code alone: recall 0.650; exact check of all that could belong: recall 1.000, 973 of 20,000 checked\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.25,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "ion 128: median/nearest distance ratio   1.27; IVF recall@10 probing 4 of 100 cells 0.166\ncentroids trained before drift  : largest cell  2667 (balanced 625); scanned per query   916; imbalance factor measured 1.47, predicted C*sum(n_i/N)^2 = 1.44\ncentroids retrained on current  : largest cell  1145 (balanced 625); scanned per query   641; imbalance factor measured 1.03, predicted C*sum(n_i/N)^2 = 1.03\nm=16 (16 bytes/vector): error sd 2.44, 10th-neighbour squared distance 8.80; local error sd 0.88; recall@10 R=10: 0.717, R=50: 0.997, R=200: 1.000, R=1000: 1.000; independent-noise model 0.707, 0.994, 1.000, 1.000\nm= 8 (8 bytes/vector): error sd 4.62, 10th-neighbour squared distance 8.80; local error sd 1.48; recall@10 R=10: 0.493, R=50: 0.907, R=200: 1.000, R=1000: 1.000; independent-noise model 0.531, 0.938, 1.000, 1.000\nk-NN graph (16 nearest) : mean degree 16.00; recall@10 0.035; distance computations    106; nodes expanded  32.9\npruned, near candidates only: mean degree 14.75; recall@10 0.035; distance computations    120; nodes expanded  32.8\npruned, alpha = 1.0     : mean degree  9.86; recall@10 1.000; distance computations    204; nodes expanded  37.2\npruned, alpha = 1.2     : mean degree 15.91; recall@10 1.000; distance computations    232; nodes expanded  40.8\nselectivity 0.30: passing nodes reachable through passing nodes 0.97; post recall 0.840 (232 distances); in-graph recall 0.729 (106 distances); two-hop recall 1.000 (309 distances)\nselectivity 0.10: passing nodes reachable through passing nodes 0.00; post recall 0.323 (232 distances); in-graph recall 0.004 (1 distances); two-hop recall 0.965 (128 distances)\nselectivity 0.03: passing nodes reachable through passing nodes 0.02; post recall 0.087 (232 distances); in-graph recall 0.009 (2 distances); two-hop recall 0.742 (57 distances)\nIVF nprobe= 1: recall@10 0.658, vectors scanned per query     274 of 40000\nIVF nprobe= 2: recall@10 0.894, vectors scanned per query     471 of 40000\nIVF nprobe= 4: recall@10 0.998, vectors scanned per query     808 of 40000\nIVF nprobe= 8: recall@10 1.000, vectors scanned per query    1643 of 40000\nIVF nprobe=16: recall@10 1.000, vectors scanned per query    3270 of 40000\nPQ m= 4 (4 bytes vs 128 bytes/vector): recall@10 0.079, with exact re-ranking of top 100 0.493\nPQ m= 8 (8 bytes vs 128 bytes/vector): recall@10 0.245, with exact re-ranking of top 100 0.808\nPQ m=16 (16 bytes vs 128 bytes/vector): recall@10 0.692, with exact re-ranking of top 100 1.000\ngraph ef= 10: recall@10 0.495, distance evaluations    213 of 12000\ngraph ef= 20: recall@10 0.712, distance evaluations    317 of 12000\ngraph ef= 50: recall@10 0.966, distance evaluations    527 of 12000\ngraph ef=100: recall@10 0.993, distance evaluations    737 of 12000\npost-filter with k'=  10: mean results returned  0.00 of 10 wanted\npost-filter with k'= 100: mean results returned  0.06 of 10 wanted\npost-filter with k'=1000: mean results returned  0.98 of 10 wanted\npre-filter: mean results returned 10.0\n",
+   "stdout_tail": "R=50: 0.907, R=200: 1.000, R=1000: 1.000; independent-noise model 0.531, 0.938, 1.000, 1.000\nk-NN graph (16 nearest) : mean degree 16.00; recall@10 0.035; distance computations    106; nodes expanded  32.9\npruned, near candidates only: mean degree 14.75; recall@10 0.035; distance computations    120; nodes expanded  32.8\npruned, alpha = 1.0     : mean degree  9.86; recall@10 1.000; distance computations    204; nodes expanded  37.2\npruned, alpha = 1.2     : mean degree 15.91; recall@10 1.000; distance computations    232; nodes expanded  40.8\nselectivity 0.30: passing nodes reachable through passing nodes 0.97; post recall 0.840 (232 distances); in-graph recall 0.729 (106 distances); two-hop recall 1.000 (309 distances)\nselectivity 0.10: passing nodes reachable through passing nodes 0.00; post recall 0.323 (232 distances); in-graph recall 0.004 (1 distances); two-hop recall 0.965 (128 distances)\nselectivity 0.03: passing nodes reachable through passing nodes 0.02; post recall 0.087 (232 distances); in-graph recall 0.009 (2 distances); two-hop recall 0.742 (57 distances)\nIVF nprobe= 1: recall@10 0.659, vectors scanned per query     274 of 40000\nIVF nprobe= 2: recall@10 0.895, vectors scanned per query     471 of 40000\nIVF nprobe= 4: recall@10 0.998, vectors scanned per query     807 of 40000\nIVF nprobe= 8: recall@10 1.000, vectors scanned per query    1643 of 40000\nIVF nprobe=16: recall@10 1.000, vectors scanned per query    3270 of 40000\nPQ m= 4 (4 bytes vs 128 bytes/vector): recall@10 0.079, with exact re-ranking of top 100 0.493\nPQ m= 8 (8 bytes vs 128 bytes/vector): recall@10 0.245, with exact re-ranking of top 100 0.808\nPQ m=16 (16 bytes vs 128 bytes/vector): recall@10 0.692, with exact re-ranking of top 100 1.000\ngraph ef= 10: recall@10 0.495, distance evaluations    213 of 12000\ngraph ef= 20: recall@10 0.712, distance evaluations    317 of 12000\ngraph ef= 50: recall@10 0.966, distance evaluations    527 of 12000\ngraph ef=100: recall@10 0.993, distance evaluations    737 of 12000\npost-filter with k'=  10: mean results returned  0.00 of 10 wanted\npost-filter with k'= 100: mean results returned  0.06 of 10 wanted\npost-filter with k'=1000: mean results returned  0.98 of 10 wanted\npre-filter: mean results returned 10.0\npoints per layer: [4000, 511, 72, 8, 2]\nef  10: recall 0.818 with  152 distances; bottom layer only: recall 0.821 with  149\nef  20: recall 0.934 with  221 distances; bottom layer only: recall 0.934 with  218\nef  40: recall 0.985 with  350 distances; bottom layer only: recall 0.984 with  345\nef  80: recall 0.998 with  567 distances; bottom layer only: recall 0.998 with  559\ndelete 40%, ef 20: marked only, recall 0.900; cut out 0.808; cut out and mended 0.911\none-bit codes: 1024 bytes become 32 + 4; cosine with the code 0.799; error / predicted spread has sd 1.00, beyond 3: 0.0026\nbest 10 by code alone: recall 0.650; exact check of all that could belong: recall 1.000, 973 of 20,000 checked\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
