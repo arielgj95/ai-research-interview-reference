@@ -3103,12 +3103,12 @@
  },
  {
   "file": "chapters/37-nlp-evaluation-multilingual-safety.md",
-  "python_fences": 6,
+  "python_fences": 8,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "2eaa586cf6f5aba99dc16f1f9e71bfd6f98229c9e7671dda6589f8402015248d",
+  "python_code_sha256": "f18e2feeca81e9ed36ae4cbd1cf95f00b8fe40103798d636e773ff7faeb149d1",
   "execution": {
    "status": "pass",
-   "seconds": 4.5,
+   "seconds": 4.8,
    "blocks": [
     {
      "block": 1,
@@ -3119,7 +3119,7 @@
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.04,
+     "seconds": 0.05,
      "stdout": "Evaluation: paired 95% normal interval [0.00771891 0.05228109] pass@3 0.5333333333333333 zero-of-100 upper bound 0.029513049607039932\n"
     },
     {
@@ -3131,24 +3131,36 @@
     {
      "block": 4,
      "status": "pass",
-     "seconds": 3.96,
+     "seconds": 3.82,
      "stdout": "clustered SE: true sd of the mean 0.0259, naive item-level SE 0.0155, family-clustered SE 0.0261\nresampling: sampling sd with K answers per question {1: 0.0203, 4: 0.0098, 16: 0.005} question-sampling part 0.0099; total SE {1: 0.0226, 4: 0.0139, 16: 0.0111}\nIRT: fitted vs true difficulty correlation 0.804; mean absolute error of full accuracy from 50 items: {'random subset': 0.0491, 'difficulty-stratified subset': 0.0347, '2PL prediction from random subset': 0.0435}\nbest of N variants (true accuracy 0.6, 1000 items, SE 0.0155): optimism {1: -0.0001, 5: 0.018, 10: 0.0237, 27: 0.0307}\nexchangeability test rejection rate at alpha 0.05 by memorisation strength: {0.0: 0.06, 0.0025: 0.103, 0.005: 0.227, 0.01: 0.657}\nhallucination: singleton rate 0.1772, queries about unseen facts 0.1807, error of always answering 0.1802\n  birthday (1/365), penalty 0.0: score always answering 0.8198, abstaining when unseen 0.8193\n  birthday (1/365), penalty 3.0: score always answering 0.2791, abstaining when unseen 0.8193\n  four options (1/4), penalty 0.0: score always answering 0.8645, abstaining when unseen 0.8193\n  four options (1/4), penalty 3.0: score always answering 0.4578, abstaining when unseen 0.8193\nconformal risk control (target 0.1): mean test risk 0.0965, 90th percentile 0.1144, answered fraction 0.443\nUniMax: epochs per language, temperature 0.3 [ 0.5  1.1  2.1  4.1  8.8 20.5 44.2]  UniMax cap 4 [0.5 1.4 3.4 4.  4.  4.  4. ]  shares [0.275 0.275 0.275 0.12  0.04  0.012 0.004]\nThree-attempt failure probability: 0.164904; held-out feature change 3.075, control -0.019.\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.02,
-     "stdout": "'the cat is on the mat'      BLEU 1.000\n'the the the the the the'    BLEU 0.000\n'a cat sits on the mat'      BLEU 0.002\n'on the mat the cat is'      BLEU 0.003\n'In 1945.'                               EM 0  F1 0.67\n'1945'                                   EM 1  F1 1.00\n'It ended in 1945 after the war in 1939' EM 0  F1 0.22\nEnglish   6 tokens for 16 characters (0.38 per char)\nGerman   19 tokens for 22 characters (0.86 per char)\nFinnish  10 tokens for 14 characters (0.71 per char)\nalpha=1.0: {'en': 0.9082, 'de': 0.0908, 'sw': 0.0009, 'yo': 0.0001}\nalpha=0.5: {'en': 0.7365, 'de': 0.2329, 'sw': 0.0233, 'yo': 0.0074}\nalpha=0.3: {'en': 0.5917, 'de': 0.2965, 'sw': 0.0745, 'yo': 0.0373}\nagreement in [0.0, 0.4): accuracy of majority answer 0.29 (n=416)\nagreement in [0.4, 0.7): accuracy of majority answer 0.77 (n=853)\nagreement in [0.7, 1.01): accuracy of majority answer 1.00 (n=731)\n"
+     "seconds": 0.46,
+     "stdout": "k   true pass@k  estimate   true pass^k  estimate   mean rate to the power k\n1   0.600        0.601      0.600        0.601      0.600\n2   0.750        0.751      0.450        0.450      0.360\n4   0.880        0.881      0.332        0.332      0.130\n8   0.971        0.972      0.215        0.215      0.017\njudge: true 0.50 and 0.60, judged [0.552 0.616] corrected [0.503 0.594]\njudge kinder to one system: true 0.50, corrected 0.607\ntime horizon: 50% at 55 min (interval 44 to 69), 80% at 13 min; true 60 and 12\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.38,
+     "seconds": 0.02,
+     "stdout": "'the cat is on the mat'      BLEU 1.000\n'the the the the the the'    BLEU 0.000\n'a cat sits on the mat'      BLEU 0.002\n'on the mat the cat is'      BLEU 0.003\n'In 1945.'                               EM 0  F1 0.67\n'1945'                                   EM 1  F1 1.00\n'It ended in 1945 after the war in 1939' EM 0  F1 0.22\nEnglish   6 tokens for 16 characters (0.38 per char)\nGerman   19 tokens for 22 characters (0.86 per char)\nFinnish  10 tokens for 14 characters (0.71 per char)\nalpha=1.0: {'en': 0.9082, 'de': 0.0908, 'sw': 0.0009, 'yo': 0.0001}\nalpha=0.5: {'en': 0.7365, 'de': 0.2329, 'sw': 0.0233, 'yo': 0.0074}\nalpha=0.3: {'en': 0.5917, 'de': 0.2965, 'sw': 0.0745, 'yo': 0.0373}\nagreement in [0.0, 0.4): accuracy of majority answer 0.29 (n=416)\nagreement in [0.4, 0.7): accuracy of majority answer 0.77 (n=853)\nagreement in [0.7, 1.01): accuracy of majority answer 1.00 (n=731)\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.42,
      "stdout": "Q1 SE of 80% on 500: 0.0179  SE of paired difference with q=0.2: 0.02  n for 1 point at z=2: 8000\nQ3 kappa at base rate 0.8 and 0.5: 0.531 0.7\nQ3 independent raters at 95% 'safe': agreement 0.906  kappa -0.001\nQ4 true theta: [0.0, 0.3, 0.8, 1.2]  estimated (anchored at model 0): [0.0, 0.316, 0.829, 1.209]  in Elo points: [0.0, 55.0, 144.0, 210.0]\nQ5 entropy over distinct strings: 1.609  semantic entropy over meaning clusters: 0.5\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small examples of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "ro-of-100 upper bound 0.029513049607039932\nEffective context length: 16384 of a claimed 131072\nclustered SE: true sd of the mean 0.0259, naive item-level SE 0.0155, family-clustered SE 0.0261\nresampling: sampling sd with K answers per question {1: 0.0203, 4: 0.0098, 16: 0.005} question-sampling part 0.0099; total SE {1: 0.0226, 4: 0.0139, 16: 0.0111}\nIRT: fitted vs true difficulty correlation 0.804; mean absolute error of full accuracy from 50 items: {'random subset': 0.0491, 'difficulty-stratified subset': 0.0347, '2PL prediction from random subset': 0.0435}\nbest of N variants (true accuracy 0.6, 1000 items, SE 0.0155): optimism {1: -0.0001, 5: 0.018, 10: 0.0237, 27: 0.0307}\nexchangeability test rejection rate at alpha 0.05 by memorisation strength: {0.0: 0.06, 0.0025: 0.103, 0.005: 0.227, 0.01: 0.657}\nhallucination: singleton rate 0.1772, queries about unseen facts 0.1807, error of always answering 0.1802\n  birthday (1/365), penalty 0.0: score always answering 0.8198, abstaining when unseen 0.8193\n  birthday (1/365), penalty 3.0: score always answering 0.2791, abstaining when unseen 0.8193\n  four options (1/4), penalty 0.0: score always answering 0.8645, abstaining when unseen 0.8193\n  four options (1/4), penalty 3.0: score always answering 0.4578, abstaining when unseen 0.8193\nconformal risk control (target 0.1): mean test risk 0.0965, 90th percentile 0.1144, answered fraction 0.443\nUniMax: epochs per language, temperature 0.3 [ 0.5  1.1  2.1  4.1  8.8 20.5 44.2]  UniMax cap 4 [0.5 1.4 3.4 4.  4.  4.  4. ]  shares [0.275 0.275 0.275 0.12  0.04  0.012 0.004]\nThree-attempt failure probability: 0.164904; held-out feature change 3.075, control -0.019.\n'the cat is on the mat'      BLEU 1.000\n'the the the the the the'    BLEU 0.000\n'a cat sits on the mat'      BLEU 0.002\n'on the mat the cat is'      BLEU 0.003\n'In 1945.'                               EM 0  F1 0.67\n'1945'                                   EM 1  F1 1.00\n'It ended in 1945 after the war in 1939' EM 0  F1 0.22\nEnglish   6 tokens for 16 characters (0.38 per char)\nGerman   19 tokens for 22 characters (0.86 per char)\nFinnish  10 tokens for 14 characters (0.71 per char)\nalpha=1.0: {'en': 0.9082, 'de': 0.0908, 'sw': 0.0009, 'yo': 0.0001}\nalpha=0.5: {'en': 0.7365, 'de': 0.2329, 'sw': 0.0233, 'yo': 0.0074}\nalpha=0.3: {'en': 0.5917, 'de': 0.2965, 'sw': 0.0745, 'yo': 0.0373}\nagreement in [0.0, 0.4): accuracy of majority answer 0.29 (n=416)\nagreement in [0.4, 0.7): accuracy of majority answer 0.77 (n=853)\nagreement in [0.7, 1.01): accuracy of majority answer 1.00 (n=731)\nQ1 SE of 80% on 500: 0.0179  SE of paired difference with q=0.2: 0.02  n for 1 point at z=2: 8000\nQ3 kappa at base rate 0.8 and 0.5: 0.531 0.7\nQ3 independent raters at 95% 'safe': agreement 0.906  kappa -0.001\nQ4 true theta: [0.0, 0.3, 0.8, 1.2]  estimated (anchored at model 0): [0.0, 0.316, 0.829, 1.209]  in Elo points: [0.0, 55.0, 144.0, 210.0]\nQ5 entropy over distinct strings: 1.609  semantic entropy over meaning clusters: 0.5\n",
+   "stdout_tail": "0.0435}\nbest of N variants (true accuracy 0.6, 1000 items, SE 0.0155): optimism {1: -0.0001, 5: 0.018, 10: 0.0237, 27: 0.0307}\nexchangeability test rejection rate at alpha 0.05 by memorisation strength: {0.0: 0.06, 0.0025: 0.103, 0.005: 0.227, 0.01: 0.657}\nhallucination: singleton rate 0.1772, queries about unseen facts 0.1807, error of always answering 0.1802\n  birthday (1/365), penalty 0.0: score always answering 0.8198, abstaining when unseen 0.8193\n  birthday (1/365), penalty 3.0: score always answering 0.2791, abstaining when unseen 0.8193\n  four options (1/4), penalty 0.0: score always answering 0.8645, abstaining when unseen 0.8193\n  four options (1/4), penalty 3.0: score always answering 0.4578, abstaining when unseen 0.8193\nconformal risk control (target 0.1): mean test risk 0.0965, 90th percentile 0.1144, answered fraction 0.443\nUniMax: epochs per language, temperature 0.3 [ 0.5  1.1  2.1  4.1  8.8 20.5 44.2]  UniMax cap 4 [0.5 1.4 3.4 4.  4.  4.  4. ]  shares [0.275 0.275 0.275 0.12  0.04  0.012 0.004]\nThree-attempt failure probability: 0.164904; held-out feature change 3.075, control -0.019.\nk   true pass@k  estimate   true pass^k  estimate   mean rate to the power k\n1   0.600        0.601      0.600        0.601      0.600\n2   0.750        0.751      0.450        0.450      0.360\n4   0.880        0.881      0.332        0.332      0.130\n8   0.971        0.972      0.215        0.215      0.017\njudge: true 0.50 and 0.60, judged [0.552 0.616] corrected [0.503 0.594]\njudge kinder to one system: true 0.50, corrected 0.607\ntime horizon: 50% at 55 min (interval 44 to 69), 80% at 13 min; true 60 and 12\n'the cat is on the mat'      BLEU 1.000\n'the the the the the the'    BLEU 0.000\n'a cat sits on the mat'      BLEU 0.002\n'on the mat the cat is'      BLEU 0.003\n'In 1945.'                               EM 0  F1 0.67\n'1945'                                   EM 1  F1 1.00\n'It ended in 1945 after the war in 1939' EM 0  F1 0.22\nEnglish   6 tokens for 16 characters (0.38 per char)\nGerman   19 tokens for 22 characters (0.86 per char)\nFinnish  10 tokens for 14 characters (0.71 per char)\nalpha=1.0: {'en': 0.9082, 'de': 0.0908, 'sw': 0.0009, 'yo': 0.0001}\nalpha=0.5: {'en': 0.7365, 'de': 0.2329, 'sw': 0.0233, 'yo': 0.0074}\nalpha=0.3: {'en': 0.5917, 'de': 0.2965, 'sw': 0.0745, 'yo': 0.0373}\nagreement in [0.0, 0.4): accuracy of majority answer 0.29 (n=416)\nagreement in [0.4, 0.7): accuracy of majority answer 0.77 (n=853)\nagreement in [0.7, 1.01): accuracy of majority answer 1.00 (n=731)\nQ1 SE of 80% on 500: 0.0179  SE of paired difference with q=0.2: 0.02  n for 1 point at z=2: 8000\nQ3 kappa at base rate 0.8 and 0.5: 0.531 0.7\nQ3 independent raters at 95% 'safe': agreement 0.906  kappa -0.001\nQ4 true theta: [0.0, 0.3, 0.8, 1.2]  estimated (anchored at model 0): [0.0, 0.316, 0.829, 1.209]  in Elo points: [0.0, 55.0, 144.0, 210.0]\nQ5 entropy over distinct strings: 1.609  semantic entropy over meaning clusters: 0.5\nall small examples of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
