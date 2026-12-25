@@ -2959,76 +2959,142 @@
  },
  {
   "file": "chapters/25-representation-learning.md",
-  "python_fences": 10,
+  "python_fences": 21,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "d064372483a594d4fce872557062863906dba8ab110fabc25cd47d70dfa35563",
+  "python_code_sha256": "3e53364f0069d7e3e0087ebe92542dc6f87a0faf0e70690ee9aadc9fbe635594",
   "execution": {
    "status": "pass",
-   "seconds": 28.7,
+   "seconds": 69.8,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 20.12,
-     "stdout": "jepa: final weights [0.81 0.09], theory [0.81 0.09], time ratio low-rho / high-rho 1.36\n  first-order prediction 1.33\nmae: final weights [0.932 0.448], theory [0.932 0.448], time ratio low-rho / high-rho 0.94\nno stop-gradient, final encoder weights: [0.0003 0.0006]\nSIGReg: {'isotropic': 0.65, 'anisotropic': 5.28, 'rank-4': 32.59, 'collapsed': 134.48}\ncontext fraction 0.46, union of targets 0.48\nCEM plan [[0.275 0.241]\n [0.172 0.261]] energy 0.0279 from 1.2\n"
+     "seconds": 0.05,
+     "stdout": "label = sign(a) * sign(b)\ntwo raw numbers:             0.462\nraw numbers and the product: 1.0\nafter an invertible map:     1.0\nproduct scaled by 0.001, penalty 1e-06: 1.0\nproduct scaled by 0.001, penalty 1: 0.465\n"
     },
     {
      "block": 2,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "contrastive depth: exact finite-candidate bound and normalization passed\n"
+     "stdout": "encoder          alignment  std of output 1, 2   effective rank\ncopy the input      4.000     1.581    1.000       1.95\nspots only          0.000     1.581    0.000       1.00\nlight only          4.000     0.000    1.000       1.00\nspots, tiny         0.000     0.002    0.000       1.00\nconstant            0.000     0.000    0.000        nan\nsingular-value version: 1.75  covariance version: 1.38\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 1.31,
-     "stdout": "1. K=   16: InfoNCE - log K = -0.9213   limit (alignment + uniformity) = -1.0907\n1. K=  256: InfoNCE - log K = -1.0799   limit (alignment + uniformity) = -1.0907\n1. K= 4096: InfoNCE - log K = -1.0898   limit (alignment + uniformity) = -1.0907\n2. mean relative error of the negative term: plain +0.143, debiased -0.003\n3. relative gradient error: differentiable gather 1.89e-07, detached gather 0.214\n3b. chunked LSE max abs error: 0.0\n4. m=0.99: mean age 99 steps, half-life 69 steps\n4. m=0.996: mean age 249 steps, half-life 173 steps\n4. m=0.999: mean age 999 steps, half-life 693 steps\n5. sharpen only    : mean per-sample entropy 0.04, entropy of the batch-mean distribution 0.53 (log K = 4.16)\n5. centre only     : mean per-sample entropy 4.04, entropy of the batch-mean distribution 4.16 (log K = 4.16)\n5. centre + sharpen: mean per-sample entropy 0.34, entropy of the batch-mean distribution 4.15 (log K = 4.16)\n6. rank 32: off-diagonal sum 32.8, lower bound 0.0\n6. rank 16: off-diagonal sum 66.7, lower bound 32.0\n6. rank  4: off-diagonal sum 278.6, lower bound 224.0\n6b. rank of the covariance of 64 samples in 256 dimensions: 63\n7a. singular values of the ratio matrix, compatible: [2.039599895477295, 0.0]\n7a. singular values of the ratio matrix, incompatible: [2.019200086593628, 1.3867000341415405]\n7b. joint entropy 1.0182 nats, sum of marginal entropies 1.3863, mutual information 0.3681\n8. mean cosine of random pairs: raw 0.199 (predicted 0.200), centred -0.002\n8b. d=  3: skewness of 10-occurrence -0.31, max 19, points never a neighbour 0.002\n8b. d= 30: skewness of 10-occurrence 3.60, max 164, points never a neighbour 0.115\n8b. d=300: skewness of 10-occurrence 13.24, max 894, points never a neighbour 0.282\n"
+     "seconds": 0.0,
+     "stdout": "tau    loss   p(A)   p(B)   p(C)   p(D)   gradient\n1.0 0.7246 [0.4845 0.2177 0.0801 0.2177] [-0.492 -0.309]\n0.5 0.3585 [0.6988 0.1411 0.0191 0.1411] [-0.52  -0.361]\n0.1 0.0007 [9.993e-01 3.000e-04 0.000e+00 3.000e-04] [-0.005 -0.004]\nlength 1.0 gradient [ 0.     -0.3615]  along u: 0.0\nlength 10.0 gradient [ 0.     -0.0361]  along u: 0.0\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 2.35,
-     "stdout": "cross-class mass 0.064, k=2: Laplacian eigenvalue 0.083, ratio 0.766; learned span vs top-2 eigenvectors: smallest principal cosine 1.0000; linear-probe accuracy 0.750\ncross-class mass 0.064, k=4: Laplacian eigenvalue 0.843, ratio 0.076; learned span vs top-4 eigenvectors: smallest principal cosine 1.0000; linear-probe accuracy 1.000\ncross-class mass 0.493, k=2: Laplacian eigenvalue 0.649, ratio 0.761; learned span vs top-2 eigenvectors: smallest principal cosine 1.0000; linear-probe accuracy 0.500\ncross-class mass 0.493, k=4: Laplacian eigenvalue 0.929, ratio 0.531; learned span vs top-4 eigenvectors: smallest principal cosine 1.0000; linear-probe accuracy 1.000\n"
+     "seconds": 0.0,
+     "stdout": "contrastive depth: exact finite-candidate bound and normalization passed\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 2.28,
-     "stdout": "time steps at which embedding eigenvalue i passes 0.5: [103, 233, 472, 949]  predicted (same order, ratios 1:2:4:8): [111, 222, 443, 886]\nmeasured ratios to the first mode: [1.0, 2.26, 4.58, 9.21]\ndata variance / augmentation variance per input direction: [8.0, 6.0, 4.0, 0.5, 0.25, 0.12]\nembedding weight on each input direction (column norms of W): [1.117, 1.163, 1.223, 0.497, 0.389, 0.31]\nnormalised singular values of the embedding: [1.0, 0.907, 0.768, 0.222, 0.122, 0.069]\n"
+     "seconds": 0.84,
+     "stdout": "relative error, plain accumulation: 0.676\nrelative error, gradient caching:   2.3e-07\n"
     },
     {
      "block": 6,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "best predictor 1/(1+v): 0.8\nstop-gradient and predictor    p = 0.8000   w^2 = 0.6400\nno stop-gradient               p = 0.1041   w^2 = 0.0000\nno predictor (p fixed at 1)    p = 1.0000   w^2 = 0.0000\nweight decay 0.1, start 0.10   p = 0.0000   w^2 = 0.0000\nweight decay 0.1, start 0.15   p = 0.6828   w^2 = 0.4663\nweight decay 0.25, start 1     p = 0.0000   w^2 = 0.0000\nfixed points for decay 0.1: 0.1172 0.6828   largest decay: 0.2\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 42.32,
+     "stdout": "method                     k-NN          probe, 1000   probe, 50     std of z  rank\npixels                     0.684 \u00b1 0.000  0.241 \u00b1 0.000  0.151 \u00b1 0.000   0.0622   110.6\nrandom                     0.533 \u00b1 0.020  0.309 \u00b1 0.026  0.170 \u00b1 0.018   0.1022    54.3\nInfoNCE                    0.729 \u00b1 0.021  0.796 \u00b1 0.009  0.451 \u00b1 0.033   0.1230    18.9\nVICReg                     0.756 \u00b1 0.020  0.823 \u00b1 0.008  0.608 \u00b1 0.020   0.1018    19.6\nSimSiam                    0.509 \u00b1 0.095  0.555 \u00b1 0.077  0.278 \u00b1 0.051   0.1001    18.4\nSimSiam, no stop-gradient  0.296 \u00b1 0.037  0.346 \u00b1 0.006  0.160 \u00b1 0.016   0.0014    50.3\nSimSiam, no predictor      0.324 \u00b1 0.037  0.374 \u00b1 0.013  0.173 \u00b1 0.019   0.0011    56.3\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.18,
+     "stdout": "share of ordinary tokens chosen: 0.15\nof these: mask 0.796  unchanged 0.101\ntargets on the two devices: [3734, 1934]\nmean of the device means: 4.258\ntotal loss / total targets: 4.004\ndivided by all positions:   0.443\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 19.05,
+     "stdout": "jepa: final weights [0.81 0.09], theory [0.81 0.09], time ratio low-rho / high-rho 1.36\n  first-order prediction 1.33\nmae: final weights [0.932 0.448], theory [0.932 0.448], time ratio low-rho / high-rho 0.94\nno stop-gradient, final encoder weights: [0.0003 0.0006]\nSIGReg: {'isotropic': 0.65, 'anisotropic': 5.28, 'rank-4': 32.59, 'collapsed': 134.48}\ncontext fraction 0.46, union of targets 0.48\nCEM plan [[0.275 0.241]\n [0.172 0.261]] energy 0.0279 from 1.2\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 2.07,
+     "stdout": "cross-class mass 0.064, k=2: Laplacian eigenvalue 0.083, ratio 0.766; learned span vs top-2 eigenvectors: smallest principal cosine 1.0000; linear-probe accuracy 0.750\ncross-class mass 0.064, k=4: Laplacian eigenvalue 0.843, ratio 0.076; learned span vs top-4 eigenvectors: smallest principal cosine 1.0000; linear-probe accuracy 1.000\ncross-class mass 0.493, k=2: Laplacian eigenvalue 0.649, ratio 0.761; learned span vs top-2 eigenvectors: smallest principal cosine 1.0000; linear-probe accuracy 0.500\ncross-class mass 0.493, k=4: Laplacian eigenvalue 0.929, ratio 0.531; learned span vs top-4 eigenvectors: smallest principal cosine 1.0000; linear-probe accuracy 1.000\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 1.79,
+     "stdout": "time steps at which embedding eigenvalue i passes 0.5: [103, 233, 472, 949]  predicted (same order, ratios 1:2:4:8): [111, 222, 443, 886]\nmeasured ratios to the first mode: [1.0, 2.26, 4.58, 9.21]\ndata variance / augmentation variance per input direction: [8.0, 6.0, 4.0, 0.5, 0.25, 0.12]\nembedding weight on each input direction (column norms of W): [1.117, 1.163, 1.223, 0.497, 0.389, 0.31]\nnormalised singular values of the embedding: [1.0, 0.907, 0.768, 0.222, 0.122, 0.069]\n"
+    },
+    {
+     "block": 12,
      "status": "pass",
      "seconds": 0.88,
      "stdout": "softmax : largest prototype share 0.276 (uniform 0.062), mean per-sample entropy 1.13, entropy of the mean 2.54 (log K = 2.77), I(x; k) = 1.41 nats\nSinkhorn: largest prototype share 0.063 (uniform 0.062), mean per-sample entropy 1.23, entropy of the mean 2.77 (log K = 2.77), I(x; k) = 1.55 nats\nd=2: Kozachenko-Leonenko entropy 2.887 nats, exact 2.838\nd=8: Kozachenko-Leonenko entropy 11.223 nats, exact 11.352\nKoLeo loss on the sphere: uniform 0.29, half the points in one tight cluster 1.88\nGram loss: rotated features 4.3e-28; features pulled halfway to the image mean 12.7; independent noise of 0.1 per coordinate 471.7\n"
     },
     {
-     "block": 7,
+     "block": 13,
      "status": "pass",
-     "seconds": 1.25,
+     "seconds": 0.04,
+     "stdout": "raw       cosine  recall@1 0.437   most frequent item returned 9 times\nraw       CSLS    recall@1 0.601   most frequent item returned 6 times\ncentred   cosine  recall@1 0.612   most frequent item returned 4 times\ncentred   CSLS    recall@1 0.633   most frequent item returned 4 times\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.3,
+     "stdout": "no information about the label, 20 repetitions\nrandom split over images:   0.98\nsplit over patients:        0.493\nbest of 40 chance-level probes on 200 test images: 0.576\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 1.1,
      "stdout": "NT-Xent: 0.00584426149725914\ntau=1.0: weight on hardest negative 0.017, effective number of negatives 94.8\ntau=0.1: weight on hardest negative 0.217, effective number of negatives 10.4\ntau=0.02: weight on hardest negative 0.812, effective number of negatives 1.4\nhealthy                mean std 0.9990  effective rank 62.9\ndimensional collapse   mean std 1.8146  effective rank 4.0\ncomplete collapse      mean std 0.0001  effective rank 63.0\nVICReg collapsed: 49.49998092651367  healthy pair: 1.0413751602172852\nBarlow, independent views: 64.43987274169922  aligned views: 0.0412587970495224\nSimSiam (stop-grad + predictor): loss, std, erank = (-0.969, 0.1353, 10.81)\nno stop-gradient:                loss, std, erank = (-1.0, 0.0082, 14.34)\nvisible tokens: 4  restoration puts visible tokens back in place: True\n"
     },
     {
-     "block": 8,
+     "block": 16,
      "status": "pass",
-     "seconds": 0.15,
+     "seconds": 0.66,
+     "stdout": "1. K=   16: InfoNCE - log K = -0.9213   limit (alignment + uniformity) = -1.0907\n1. K=  256: InfoNCE - log K = -1.0799   limit (alignment + uniformity) = -1.0907\n1. K= 4096: InfoNCE - log K = -1.0898   limit (alignment + uniformity) = -1.0907\n2. mean relative error of the negative term: plain +0.143, debiased -0.003\n3. relative gradient error: differentiable gather 1.89e-07, detached gather 0.214\n3b. chunked LSE max abs error: 0.0\n4. m=0.99: mean age 99 steps, half-life 69 steps\n4. m=0.996: mean age 249 steps, half-life 173 steps\n4. m=0.999: mean age 999 steps, half-life 693 steps\n5. sharpen only    : mean per-sample entropy 0.04, entropy of the batch-mean distribution 0.53 (log K = 4.16)\n5. centre only     : mean per-sample entropy 4.04, entropy of the batch-mean distribution 4.16 (log K = 4.16)\n5. centre + sharpen: mean per-sample entropy 0.34, entropy of the batch-mean distribution 4.15 (log K = 4.16)\n6. rank 32: off-diagonal sum 32.8, lower bound 0.0\n6. rank 16: off-diagonal sum 66.7, lower bound 32.0\n6. rank  4: off-diagonal sum 278.6, lower bound 224.0\n6b. rank of the covariance of 64 samples in 256 dimensions: 63\n7a. singular values of the ratio matrix, compatible: [2.039599895477295, 0.0]\n7a. singular values of the ratio matrix, incompatible: [2.019200086593628, 1.3867000341415405]\n7b. joint entropy 1.0182 nats, sum of marginal entropies 1.3863, mutual information 0.3681\n8. mean cosine of random pairs: raw 0.199 (predicted 0.200), centred -0.002\n8b. d=  3: skewness of 10-occurrence -0.31, max 19, points never a neighbour 0.002\n8b. d= 30: skewness of 10-occurrence 3.60, max 164, points never a neighbour 0.115\n8b. d=300: skewness of 10-occurrence 13.24, max 894, points never a neighbour 0.282\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.07,
      "stdout": "Q1 N=  16: log N - L = 2.773  (log N = 2.773)\nQ1 N= 256: log N - L = 5.545  (log N = 5.545)\nQ1 N=4096: log N - L = 8.317  (log N = 8.318)\nQ2/Q5 healthy: alignment 0.010, uniformity -3.938, effective rank 127.0\nQ2/Q5 collapsed to 4 dims: alignment 0.005, uniformity -2.402, effective rank 4.0\nQ7 tokens seen: 49  linear-cost ratio: 4.0  attention-cost ratio: 16.0\nQ9 C=10: fraction of negatives from the same class 0.0999\nQ9 C=100: fraction of negatives from the same class 0.0100\nQ9 C=1000: fraction of negatives from the same class 0.0010\n"
     },
     {
-     "block": 9,
+     "block": 18,
      "status": "pass",
-     "seconds": 0.04,
+     "seconds": 0.05,
      "stdout": "Q10 JEPA fixed point 0.216 rho**L 0.21599999999999997\nQ10 derivative at w=1e-3 (positive: zero repels small weights): True\nQ11 jepa: time ratio rho=0.3 vs rho=0.9 = 1.36\nQ11 mae: time ratio rho=0.3 vs rho=0.9 = 0.94\nQ13 max |cov - I| 0.031\nQ13 Epps-Pulley, binary batch on a random direction: 2.38  Gaussian: 0.08  binary batch along a coordinate axis: 63.6\n"
     },
     {
-     "block": 10,
+     "block": 19,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "Q15 predicted step times: [115, 230, 461, 921]\nQ16 Gram invariance under rotation: True\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "loss 0.3408  by hand 0.3408\ntwo captions exchanged: 1.3408\ngradient of the log scale: -0.5775\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "earned span vs top-4 eigenvectors: smallest principal cosine 1.0000; linear-probe accuracy 1.000\ntime steps at which embedding eigenvalue i passes 0.5: [103, 233, 472, 949]  predicted (same order, ratios 1:2:4:8): [111, 222, 443, 886]\nmeasured ratios to the first mode: [1.0, 2.26, 4.58, 9.21]\ndata variance / augmentation variance per input direction: [8.0, 6.0, 4.0, 0.5, 0.25, 0.12]\nembedding weight on each input direction (column norms of W): [1.117, 1.163, 1.223, 0.497, 0.389, 0.31]\nnormalised singular values of the embedding: [1.0, 0.907, 0.768, 0.222, 0.122, 0.069]\nsoftmax : largest prototype share 0.276 (uniform 0.062), mean per-sample entropy 1.13, entropy of the mean 2.54 (log K = 2.77), I(x; k) = 1.41 nats\nSinkhorn: largest prototype share 0.063 (uniform 0.062), mean per-sample entropy 1.23, entropy of the mean 2.77 (log K = 2.77), I(x; k) = 1.55 nats\nd=2: Kozachenko-Leonenko entropy 2.887 nats, exact 2.838\nd=8: Kozachenko-Leonenko entropy 11.223 nats, exact 11.352\nKoLeo loss on the sphere: uniform 0.29, half the points in one tight cluster 1.88\nGram loss: rotated features 4.3e-28; features pulled halfway to the image mean 12.7; independent noise of 0.1 per coordinate 471.7\nNT-Xent: 0.00584426149725914\ntau=1.0: weight on hardest negative 0.017, effective number of negatives 94.8\ntau=0.1: weight on hardest negative 0.217, effective number of negatives 10.4\ntau=0.02: weight on hardest negative 0.812, effective number of negatives 1.4\nhealthy                mean std 0.9990  effective rank 62.9\ndimensional collapse   mean std 1.8146  effective rank 4.0\ncomplete collapse      mean std 0.0001  effective rank 63.0\nVICReg collapsed: 49.49998092651367  healthy pair: 1.0413751602172852\nBarlow, independent views: 64.43987274169922  aligned views: 0.0412587970495224\nSimSiam (stop-grad + predictor): loss, std, erank = (-0.969, 0.1353, 10.81)\nno stop-gradient:                loss, std, erank = (-1.0, 0.0082, 14.34)\nvisible tokens: 4  restoration puts visible tokens back in place: True\nQ1 N=  16: log N - L = 2.773  (log N = 2.773)\nQ1 N= 256: log N - L = 5.545  (log N = 5.545)\nQ1 N=4096: log N - L = 8.317  (log N = 8.318)\nQ2/Q5 healthy: alignment 0.010, uniformity -3.938, effective rank 127.0\nQ2/Q5 collapsed to 4 dims: alignment 0.005, uniformity -2.402, effective rank 4.0\nQ7 tokens seen: 49  linear-cost ratio: 4.0  attention-cost ratio: 16.0\nQ9 C=10: fraction of negatives from the same class 0.0999\nQ9 C=100: fraction of negatives from the same class 0.0100\nQ9 C=1000: fraction of negatives from the same class 0.0010\nQ10 JEPA fixed point 0.216 rho**L 0.21599999999999997\nQ10 derivative at w=1e-3 (positive: zero repels small weights): True\nQ11 jepa: time ratio rho=0.3 vs rho=0.9 = 1.36\nQ11 mae: time ratio rho=0.3 vs rho=0.9 = 0.94\nQ13 max |cov - I| 0.031\nQ13 Epps-Pulley, binary batch on a random direction: 2.38  Gaussian: 0.08  binary batch along a coordinate axis: 63.6\nQ15 predicted step times: [115, 230, 461, 921]\nQ16 Gram invariance under rotation: True\n",
+   "stdout_tail": "no stop-gradient:                loss, std, erank = (-1.0, 0.0082, 14.34)\nvisible tokens: 4  restoration puts visible tokens back in place: True\n1. K=   16: InfoNCE - log K = -0.9213   limit (alignment + uniformity) = -1.0907\n1. K=  256: InfoNCE - log K = -1.0799   limit (alignment + uniformity) = -1.0907\n1. K= 4096: InfoNCE - log K = -1.0898   limit (alignment + uniformity) = -1.0907\n2. mean relative error of the negative term: plain +0.143, debiased -0.003\n3. relative gradient error: differentiable gather 1.89e-07, detached gather 0.214\n3b. chunked LSE max abs error: 0.0\n4. m=0.99: mean age 99 steps, half-life 69 steps\n4. m=0.996: mean age 249 steps, half-life 173 steps\n4. m=0.999: mean age 999 steps, half-life 693 steps\n5. sharpen only    : mean per-sample entropy 0.04, entropy of the batch-mean distribution 0.53 (log K = 4.16)\n5. centre only     : mean per-sample entropy 4.04, entropy of the batch-mean distribution 4.16 (log K = 4.16)\n5. centre + sharpen: mean per-sample entropy 0.34, entropy of the batch-mean distribution 4.15 (log K = 4.16)\n6. rank 32: off-diagonal sum 32.8, lower bound 0.0\n6. rank 16: off-diagonal sum 66.7, lower bound 32.0\n6. rank  4: off-diagonal sum 278.6, lower bound 224.0\n6b. rank of the covariance of 64 samples in 256 dimensions: 63\n7a. singular values of the ratio matrix, compatible: [2.039599895477295, 0.0]\n7a. singular values of the ratio matrix, incompatible: [2.019200086593628, 1.3867000341415405]\n7b. joint entropy 1.0182 nats, sum of marginal entropies 1.3863, mutual information 0.3681\n8. mean cosine of random pairs: raw 0.199 (predicted 0.200), centred -0.002\n8b. d=  3: skewness of 10-occurrence -0.31, max 19, points never a neighbour 0.002\n8b. d= 30: skewness of 10-occurrence 3.60, max 164, points never a neighbour 0.115\n8b. d=300: skewness of 10-occurrence 13.24, max 894, points never a neighbour 0.282\nQ1 N=  16: log N - L = 2.773  (log N = 2.773)\nQ1 N= 256: log N - L = 5.545  (log N = 5.545)\nQ1 N=4096: log N - L = 8.317  (log N = 8.318)\nQ2/Q5 healthy: alignment 0.010, uniformity -3.938, effective rank 127.0\nQ2/Q5 collapsed to 4 dims: alignment 0.005, uniformity -2.402, effective rank 4.0\nQ7 tokens seen: 49  linear-cost ratio: 4.0  attention-cost ratio: 16.0\nQ9 C=10: fraction of negatives from the same class 0.0999\nQ9 C=100: fraction of negatives from the same class 0.0100\nQ9 C=1000: fraction of negatives from the same class 0.0010\nQ10 JEPA fixed point 0.216 rho**L 0.21599999999999997\nQ10 derivative at w=1e-3 (positive: zero repels small weights): True\nQ11 jepa: time ratio rho=0.3 vs rho=0.9 = 1.36\nQ11 mae: time ratio rho=0.3 vs rho=0.9 = 0.94\nQ13 max |cov - I| 0.031\nQ13 Epps-Pulley, binary batch on a random direction: 2.38  Gaussian: 0.08  binary batch along a coordinate axis: 63.6\nQ15 predicted step times: [115, 230, 461, 921]\nQ16 Gram invariance under rotation: True\nloss 0.3408  by hand 0.3408\ntwo captions exchanged: 1.3408\ngradient of the log scale: -0.5775\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },

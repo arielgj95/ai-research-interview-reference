@@ -28,7 +28,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 22-generative-modelling-vae.md | 29 | 0 | pass | 184.5 |
 | 23-gans-normalizing-flows.md | 25 | 0 | pass | 115.2 |
 | 24-diffusion-score-flow-matching.md | 18 | 1 | pass | 50.8 |
-| 25-representation-learning.md | 10 | 0 | pass | 28.7 |
+| 25-representation-learning.md | 21 | 0 | pass | 69.8 |
 | 26-multimodal-learning.md | 10 | 0 | pass | 10.6 |
 | 27-mdps-dynamic-programming-td.md | 9 | 0 | pass | 7.5 |
 | 28-tabular-control-dqn.md | 8 | 0 | pass | 15.4 |
