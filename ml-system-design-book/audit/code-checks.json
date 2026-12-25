@@ -2336,52 +2336,178 @@
  },
  {
   "file": "chapters/85-vision-video-systems.md",
-  "python_fences": 6,
+  "python_fences": 27,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "c84616a85268b7db1af8e49db0ba2114e94b1c290986578f261a43f30bcc8148",
+  "python_code_sha256": "e3826d272096f68cb12b003db0d6bb988d6068f315d5d885c1c23bb4ab1a7e49",
   "execution": {
    "status": "pass",
-   "seconds": 1.4,
+   "seconds": 37.6,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 1.0,
-     "stdout": "7,998,000 unrelated pairs: mean Hamming distance 32.0 (ideal 32), sd 5.01 (ideal 4.00)\nthreshold 12: false-match rate per comparison 2.53e-05 measured, 2.28e-07 ideal; expected false matches against 10^9 items: 25,256 measured, 228.3 ideal\nthreshold 16: false-match rate per comparison 7.70e-04 measured, 3.87e-05 ideal; expected false matches against 10^9 items: 770,443 measured, 38,665.4 ideal\nthreshold 20: false-match rate per comparison 1.03e-02 measured, 1.84e-03 ideal; expected false matches against 10^9 items: 10,287,697 measured, 1,844,982.1 ideal\nmulti-index lookup with 9 blocks: planted near-copies found 200/200; candidates checked per query 260.9 of 3000\n"
+     "seconds": 2.67,
+     "stdout": "one frame 6.22 MB, one second 187 MB, one day 16.1 TB\nexposure 5.0 ms: smeared over 10.0 pixels\nexposure 1.0 ms: smeared over 2.0 pixels\nexposure 0.2 ms: smeared over 0.4 pixels\n24-pixel mark shrunk to 24 pixels: cross ranked above dirt in 93% of the pairs\n24-pixel mark shrunk to 12 pixels: cross ranked above dirt in 93% of the pairs\n24-pixel mark shrunk to  8 pixels: cross ranked above dirt in 90% of the pairs\n24-pixel mark shrunk to  6 pixels: cross ranked above dirt in 88% of the pairs\n24-pixel mark shrunk to  4 pixels: cross ranked above dirt in 82% of the pairs\n24-pixel mark shrunk to  3 pixels: cross ranked above dirt in 76% of the pairs\n24-pixel mark shrunk to  2 pixels: cross ranked above dirt in 69% of the pairs\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.02,
-     "stdout": "interval 0.5 s (2.00 fps): P(detect a 2 s event) simulated 0.992, formula 0.992; compute relative to 1 fps 2.00x\ninterval 1.0 s (1.00 fps): P(detect a 2 s event) simulated 0.910, formula 0.910; compute relative to 1 fps 1.00x\ninterval 2.0 s (0.50 fps): P(detect a 2 s event) simulated 0.700, formula 0.700; compute relative to 1 fps 0.50x\ninterval 4.0 s (0.25 fps): P(detect a 2 s event) simulated 0.348, formula 0.350; compute relative to 1 fps 0.25x\ninterval 8.0 s (0.12 fps): P(detect a 2 s event) simulated 0.174, formula 0.175; compute relative to 1 fps 0.12x\n"
+     "seconds": 0.01,
+     "stdout": "step  1: 0.69 bits per pixel (raw 8), 14% of the numbers not zero, typical error 1.7 grey levels\nstep  4: 0.18 bits per pixel (raw 8), 3% of the numbers not zero, typical error 2.2 grey levels\nstep 10: 0.12 bits per pixel (raw 8), 2% of the numbers not zero, typical error 3.0 grey levels\nstep 25: 0.09 bits per pixel (raw 8), 2% of the numbers not zero, typical error 4.8 grey levels\nlargest difference to the true block means: 0.25 grey levels\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.31,
-     "stdout": "top 1% of videos receive 57.1% of views\nprocess   1% of uploads: share of views covered random 0.011, predicted reach 0.500, perfect 0.571\nprocess   5% of uploads: share of views covered random 0.048, predicted reach 0.754, perfect 0.806\nprocess  20% of uploads: share of views covered random 0.212, predicted reach 0.932, perfect 0.952\n"
+     "seconds": 1.77,
+     "stdout": "same preprocessing               accuracy 0.999, mean top score 0.94\nevery 4th pixel, no averaging    accuracy 0.266, mean top score 3.62\nblue and red exchanged           accuracy 0.234, mean top score 1.69\ndivided by 128 instead of 255    accuracy 0.809, mean top score 1.71\n"
     },
     {
      "block": 4,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "detections 75 -> 34 after NMS; AP@0.5 without NMS 0.820, with NMS 0.956\n"
+     "stdout": "side 224:   197 tokens,   17.4 billion multiply-adds,   1.0 times the first, attention 4%\nside 448:   785 tokens,   78.0 billion multiply-adds,   4.5 times the first, attention 15%\nside 896:  3137 tokens,  447.8 billion multiply-adds,  25.7 times the first, attention 41%\n3.49e+10 FLOPs per image, 11,463 images per second\n 1 decode servers: 2,000 per second, limited by decode, accelerator busy 10%\n 4 decode servers: 8,000 per second, limited by decode, accelerator busy 40%\n10 decode servers: 20,000 per second, limited by decode, accelerator busy 100%\n"
     },
     {
      "block": 5,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "strong model alone       strong model sees 100.0%, cost per image  50.0, damage found 87.2%, false alarms 0.20%\ncheap keeps 99.9%        strong model sees  89.9%, cost per image  45.9, damage found 87.2%, false alarms 0.20%\ncheap keeps 99.0%        strong model sees  62.1%, cost per image  32.1, damage found 86.7%, false alarms 0.19%\ncheap keeps 95.0%        strong model sees  37.1%, cost per image  19.6, damage found 83.8%, false alarms 0.16%\ncheap keeps 80.0%        strong model sees  13.0%, cost per image   7.5, damage found 72.4%, false alarms 0.10%\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.09,
+     "stdout": "x starts [0, 512, 1024, 1280]  y starts [0, 440]  crops 8\nwidest mark that is never cut: 129\nobject  60 pixels: boxes per object after merging by IoU 1.03, by share of the smaller box 1.00\nobject 120 pixels: boxes per object after merging by IoU 1.13, by share of the smaller box 1.00\nobject 200 pixels: boxes per object after merging by IoU 1.26, by share of the smaller box 1.00\nobject 400 pixels: boxes per object after merging by IoU 1.61, by share of the smaller box 1.05\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 1.94,
+     "stdout": "406 parcels in 2 minutes\n30 frames/s, step   67 pixels | without prediction: count  429, mixed-up parcels  41 | with prediction: count  406, mixed-up parcels   0\n15 frames/s, step  133 pixels | without prediction: count  596, mixed-up parcels 243 | with prediction: count  406, mixed-up parcels   0\n10 frames/s, step  200 pixels | without prediction: count  627, mixed-up parcels 852 | with prediction: count  406, mixed-up parcels   0\n 6 frames/s, step  333 pixels | without prediction: count  543, mixed-up parcels 1091 | with prediction: count  405, mixed-up parcels   0\n 4 frames/s, step  500 pixels | without prediction: count  365, mixed-up parcels 742 | with prediction: count  403, mixed-up parcels   0\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.17,
+     "stdout": "corner back on the belt: [1000.  600.]\npicture centre (960, 540) lies at [498.7 280.7] mm\nclock error   0 ms: matched correctly 100.0% as it is, 100.0% after estimating the delay\nclock error  50 ms: matched correctly 100.0% as it is, 100.0% after estimating the delay\nclock error 200 ms: matched correctly 57.9% as it is, 100.0% after estimating the delay\nclock error 400 ms: matched correctly 28.3% as it is, 100.0% after estimating the delay\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 2.54,
+     "stdout": "tear, size  4: nearest normal patch 0.977, bell curve 0.977, mean brightness 0.481\ntear, size  8: nearest normal patch 1.000, bell curve 0.999, mean brightness 0.479\ntear, size 12: nearest normal patch 0.999, bell curve 0.999, mean brightness 0.480\ndent, size  4: nearest normal patch 0.984, bell curve 0.985, mean brightness 0.483\ndent, size  8: nearest normal patch 0.865, bell curve 0.875, mean brightness 0.501\ndent, size 12: nearest normal patch 0.735, bell curve 0.740, mean brightness 0.487\nlimit 1.47 lets 2 of 200 good parcels stop the belt\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 12.72,
+     "stdout": "colour statistics, whole photo   recall@1 0.004  recall@10 0.036\ncolour statistics, crop          recall@1 0.004  recall@10 0.045\ntrained on pairs, whole photo    recall@1 0.101  recall@10 0.300\ntrained on pairs, crop           recall@1 0.999  recall@10 1.000\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.89,
+     "stdout": "7,998,000 unrelated pairs: mean Hamming distance 32.0 (ideal 32), sd 5.01 (ideal 4.00)\nthreshold 12: false-match rate per comparison 2.53e-05 measured, 2.28e-07 ideal; expected false matches against 10^9 items: 25,256 measured, 228.3 ideal\nthreshold 16: false-match rate per comparison 7.70e-04 measured, 3.87e-05 ideal; expected false matches against 10^9 items: 770,443 measured, 38,665.4 ideal\nthreshold 20: false-match rate per comparison 1.03e-02 measured, 1.84e-03 ideal; expected false matches against 10^9 items: 10,287,697 measured, 1,844,982.1 ideal\nmulti-index lookup with 9 blocks: planted near-copies found 200/200; candidates checked per query 260.9 of 3000\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 10.47,
+     "stdout": "edit strength 1.0, 20 s copied,  0 s foreign: voting 100.0%, one mean vector 41.0%\nedit strength 1.0, 20 s copied, 40 s foreign: voting 100.0%, one mean vector 10.0%\nedit strength 3.0, 20 s copied, 40 s foreign: voting 64.0%, one mean vector 6.0%\nedit strength 3.0, 60 s copied, 40 s foreign: voting 100.0%, one mean vector 26.0%\nedit strength 5.0, 60 s copied, 40 s foreign: voting 11.0%, one mean vector 12.0%\nvotes for unrelated 60 s films: typical 2  largest 5\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.07,
+     "stdout": "400771 4071 2\ndigits wrong 2.89%, numbers wrong 28.3%\nwrong numbers that pass the check digit: 0.77% of all parcels\nconfidence >= 0.00, check digit False: accepted 100.0%, wrong among accepted 28.334%\nconfidence >= 0.00, check digit True : accepted 72.4%, wrong among accepted 1.066%\nconfidence >= 0.95, check digit False: accepted 79.6%, wrong among accepted 21.813%\nconfidence >= 0.95, check digit True : accepted 62.6%, wrong among accepted 0.546%\nconfidence >= 0.97, check digit False: accepted 62.5%, wrong among accepted 17.337%\nconfidence >= 0.97, check digit True : accepted 51.8%, wrong among accepted 0.295%\nconfidence >= 0.99, check digit False: accepted 26.9%, wrong among accepted 8.268%\nconfidence >= 0.99, check digit True : accepted 24.7%, wrong among accepted 0.059%\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.33,
+     "stdout": "complete picture: 1.3 kB\ndifference to the last picture: 1.3 kB per picture, typical error at the end 2.1\ndifference after motion search: 0.6 kB per picture, typical error at the end 2.1\nvector found for a block inside the box: (0, -7)\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "frames per group | 1 frame per s | 1 frame per 5 s | wanted at 1 per s\n              15 |          3.3% |            0.7% | 3.3%\n              30 |          3.3% |            0.7% | 3.3%\n              60 |         51.7% |           10.7% | 3.3%\n             250 |         92.4% |           60.4% | 3.3%\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "interval 0.5 s (2.00 fps): P(detect a 2 s event) simulated 0.992, formula 0.992; compute relative to 1 fps 2.00x\ninterval 1.0 s (1.00 fps): P(detect a 2 s event) simulated 0.910, formula 0.910; compute relative to 1 fps 1.00x\ninterval 2.0 s (0.50 fps): P(detect a 2 s event) simulated 0.700, formula 0.700; compute relative to 1 fps 0.50x\ninterval 4.0 s (0.25 fps): P(detect a 2 s event) simulated 0.348, formula 0.350; compute relative to 1 fps 0.25x\ninterval 8.0 s (0.12 fps): P(detect a 2 s event) simulated 0.174, formula 0.175; compute relative to 1 fps 0.12x\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.29,
+     "stdout": "top 1% of videos receive 57.1% of views\nprocess   1% of uploads: share of views covered random 0.011, predicted reach 0.500, perfect 0.571\nprocess   5% of uploads: share of views covered random 0.048, predicted reach 0.754, perfect 0.806\nprocess  20% of uploads: share of views covered random 0.212, predicted reach 0.932, perfect 0.952\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.49,
+     "stdout": "1 of 1: event found 1.000, share of windows 2.0e-03, false alarms per day  699.8 independent,  88.5 sticky\n2 of 4: event found 0.996, share of windows 2.4e-05, false alarms per day    4.7 independent,  85.7 sticky\n3 of 6: event found 0.975, share of windows 1.6e-07, false alarms per day    0.0 independent,  89.8 sticky\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.25,
+     "stdout": "model 20 ms, every frame: used 100%, age median        48 ms, 99th percentile       202 ms\nmodel 20 ms, newest only: used  96%, age median        48 ms, 99th percentile        86 ms\nmodel 30 ms, every frame: used 100%, age median        63 ms, 99th percentile       482 ms\nmodel 30 ms, newest only: used  96%, age median        59 ms, 99th percentile       204 ms\nmodel 40 ms, every frame: used 100%, age median   241,795 ms, 99th percentile   481,114 ms\nmodel 40 ms, newest only: used  80%, age median        85 ms, 99th percentile       214 ms\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 2.56,
+     "stdout": "split by picture: accuracy 1.000 (between runs 0.000)\nsplit by parcel: accuracy 0.666 (between runs 0.067)\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "average precision 0.6667\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "detections 75 -> 34 after NMS; AP@0.5 without NMS 0.820, with NMS 0.956\n"
+    },
+    {
+     "block": 23,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "resized to 180x180    : Hamming distance  4 of 64\nGaussian noise        : Hamming distance  0 of 64\nbrightness +0.2       : Hamming distance  0 of 64\ncropped 10% each side : Hamming distance 31 of 64\ndifferent image       : Hamming distance 34 of 64\n"
     },
     {
-     "block": 6,
+     "block": 24,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "true shot boundaries 28, detected 28\nwith 29 frames: uniform sampling covers 23 shots, one keyframe per detected shot covers 29 of 29\n"
+    },
+    {
+     "block": 25,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "[[3.0, 4.5], [31.0, 33.0]] 1\n"
+    },
+    {
+     "block": 26,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "[(0, 50), (1, 67), (3, 50), (4, 67)]\noldest result: 113 ms; the bound is 113\n"
+    },
+    {
+     "block": 27,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "7,998,000 unrelated pairs: mean Hamming distance 32.0 (ideal 32), sd 5.01 (ideal 4.00)\nthreshold 12: false-match rate per comparison 2.53e-05 measured, 2.28e-07 ideal; expected false matches against 10^9 items: 25,256 measured, 228.3 ideal\nthreshold 16: false-match rate per comparison 7.70e-04 measured, 3.87e-05 ideal; expected false matches against 10^9 items: 770,443 measured, 38,665.4 ideal\nthreshold 20: false-match rate per comparison 1.03e-02 measured, 1.84e-03 ideal; expected false matches against 10^9 items: 10,287,697 measured, 1,844,982.1 ideal\nmulti-index lookup with 9 blocks: planted near-copies found 200/200; candidates checked per query 260.9 of 3000\ninterval 0.5 s (2.00 fps): P(detect a 2 s event) simulated 0.992, formula 0.992; compute relative to 1 fps 2.00x\ninterval 1.0 s (1.00 fps): P(detect a 2 s event) simulated 0.910, formula 0.910; compute relative to 1 fps 1.00x\ninterval 2.0 s (0.50 fps): P(detect a 2 s event) simulated 0.700, formula 0.700; compute relative to 1 fps 0.50x\ninterval 4.0 s (0.25 fps): P(detect a 2 s event) simulated 0.348, formula 0.350; compute relative to 1 fps 0.25x\ninterval 8.0 s (0.12 fps): P(detect a 2 s event) simulated 0.174, formula 0.175; compute relative to 1 fps 0.12x\ntop 1% of videos receive 57.1% of views\nprocess   1% of uploads: share of views covered random 0.011, predicted reach 0.500, perfect 0.571\nprocess   5% of uploads: share of views covered random 0.048, predicted reach 0.754, perfect 0.806\nprocess  20% of uploads: share of views covered random 0.212, predicted reach 0.932, perfect 0.952\ndetections 75 -> 34 after NMS; AP@0.5 without NMS 0.820, with NMS 0.956\nresized to 180x180    : Hamming distance  4 of 64\nGaussian noise        : Hamming distance  0 of 64\nbrightness +0.2       : Hamming distance  0 of 64\ncropped 10% each side : Hamming distance 31 of 64\ndifferent image       : Hamming distance 34 of 64\ntrue shot boundaries 28, detected 28\nwith 29 frames: uniform sampling covers 23 shots, one keyframe per detected shot covers 29 of 29\n",
+   "stdout_tail": "icture: 1.3 kB per picture, typical error at the end 2.1\ndifference after motion search: 0.6 kB per picture, typical error at the end 2.1\nvector found for a block inside the box: (0, -7)\nframes per group | 1 frame per s | 1 frame per 5 s | wanted at 1 per s\n              15 |          3.3% |            0.7% | 3.3%\n              30 |          3.3% |            0.7% | 3.3%\n              60 |         51.7% |           10.7% | 3.3%\n             250 |         92.4% |           60.4% | 3.3%\ninterval 0.5 s (2.00 fps): P(detect a 2 s event) simulated 0.992, formula 0.992; compute relative to 1 fps 2.00x\ninterval 1.0 s (1.00 fps): P(detect a 2 s event) simulated 0.910, formula 0.910; compute relative to 1 fps 1.00x\ninterval 2.0 s (0.50 fps): P(detect a 2 s event) simulated 0.700, formula 0.700; compute relative to 1 fps 0.50x\ninterval 4.0 s (0.25 fps): P(detect a 2 s event) simulated 0.348, formula 0.350; compute relative to 1 fps 0.25x\ninterval 8.0 s (0.12 fps): P(detect a 2 s event) simulated 0.174, formula 0.175; compute relative to 1 fps 0.12x\ntop 1% of videos receive 57.1% of views\nprocess   1% of uploads: share of views covered random 0.011, predicted reach 0.500, perfect 0.571\nprocess   5% of uploads: share of views covered random 0.048, predicted reach 0.754, perfect 0.806\nprocess  20% of uploads: share of views covered random 0.212, predicted reach 0.932, perfect 0.952\n1 of 1: event found 1.000, share of windows 2.0e-03, false alarms per day  699.8 independent,  88.5 sticky\n2 of 4: event found 0.996, share of windows 2.4e-05, false alarms per day    4.7 independent,  85.7 sticky\n3 of 6: event found 0.975, share of windows 1.6e-07, false alarms per day    0.0 independent,  89.8 sticky\nmodel 20 ms, every frame: used 100%, age median        48 ms, 99th percentile       202 ms\nmodel 20 ms, newest only: used  96%, age median        48 ms, 99th percentile        86 ms\nmodel 30 ms, every frame: used 100%, age median        63 ms, 99th percentile       482 ms\nmodel 30 ms, newest only: used  96%, age median        59 ms, 99th percentile       204 ms\nmodel 40 ms, every frame: used 100%, age median   241,795 ms, 99th percentile   481,114 ms\nmodel 40 ms, newest only: used  80%, age median        85 ms, 99th percentile       214 ms\nsplit by picture: accuracy 1.000 (between runs 0.000)\nsplit by parcel: accuracy 0.666 (between runs 0.067)\naverage precision 0.6667\ndetections 75 -> 34 after NMS; AP@0.5 without NMS 0.820, with NMS 0.956\nresized to 180x180    : Hamming distance  4 of 64\nGaussian noise        : Hamming distance  0 of 64\nbrightness +0.2       : Hamming distance  0 of 64\ncropped 10% each side : Hamming distance 31 of 64\ndifferent image       : Hamming distance 34 of 64\ntrue shot boundaries 28, detected 28\nwith 29 frames: uniform sampling covers 23 shots, one keyframe per detected shot covers 29 of 29\n[[3.0, 4.5], [31.0, 33.0]] 1\n[(0, 50), (1, 67), (3, 50), (4, 67)]\noldest result: 113 ms; the bound is 113\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
