@@ -4619,64 +4619,130 @@
  },
  {
   "file": "chapters/102-diagnostic-adversarial-mocks.md",
-  "python_fences": 8,
+  "python_fences": 19,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "a75149c30c63c8e501299e375f3c705ea8eed92de6a265350aabe30f0ae8f299",
+  "python_code_sha256": "58c34aabc8a7a41bf0b4f3a47e1be7b1bf7574db8ef5194a92f46de9490cddc5",
   "execution": {
    "status": "pass",
-   "seconds": 4.4,
+   "seconds": 23.1,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 4.28,
-     "stdout": "information gain per hour : mean hours 13.59, correct diagnosis 0.759\nfixed order               : mean hours 15.68, correct diagnosis 0.756\nfirst check by gain per hour: metric recomputation from raw logs | expected gains (bits): {'time-split re-evaluation': 0.406, 'replay serving features into the offline scorer': 0.399, 'exploration-slice comparison': 0.239, 'metric recomputation from raw logs': 0.358, 'covariate-shift test on recent traffic': 0.164}\n"
+     "seconds": 0.0,
+     "stdout": "entropy before: 1.485 bits\ncompare inputs with yesterday  P(yes) 0.520, after yes [0.865, 0.058, 0.077] after no [0.104, 0.563, 0.333] gain 0.479, per hour 0.479\nreplay with the old model      P(yes) 0.345, after yes [0.145, 0.826, 0.029] after no [0.687, 0.023, 0.29] gain 0.552, per hour 0.184\ncompare with last year         P(yes) 0.340, after yes [0.294, 0.176, 0.529] after no [0.606, 0.364, 0.03] gain 0.253, per hour 0.507\nstart the job again            P(yes) 0.600, after yes [0.5, 0.3, 0.2] after no [0.5, 0.3, 0.2] gain 0.000, per hour 0.000\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": ""
+     "seconds": 4.21,
+     "stdout": "information gain per hour : mean hours 13.59, correct diagnosis 0.759\nfixed order               : mean hours 15.68, correct diagnosis 0.756\nfirst check by gain per hour: metric recomputation from raw logs | expected gains (bits): {'time-split re-evaluation': 0.406, 'replay serving features into the offline scorer': 0.399, 'exploration-slice comparison': 0.239, 'metric recomputation from raw logs': 0.358, 'covariate-shift test on recent traffic': 0.164}\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.08,
-     "stdout": "   64 GPUs: speed-up vs 64 =  1.00  (ideal  1.0)   with 80% overlap:  1.00\n  128 GPUs: speed-up vs 64 =  1.53  (ideal  2.0)   with 80% overlap:  1.84\n  256 GPUs: speed-up vs 64 =  2.04  (ideal  4.0)   with 80% overlap:  3.20\n  512 GPUs: speed-up vs 64 =  2.39  (ideal  8.0)   with 80% overlap:  4.97\n 1024 GPUs: speed-up vs 64 =  2.55  (ideal 16.0)   with 80% overlap:  6.81\nmeasured daily lift: 6.0 4.8 4.0 3.3 2.9 2.5 2.3 (%, every 3rd day)\nlift among users exposed >= 14 days: 0.81%  (true long-run 0.5%)\nnew region: true rate 0.060; mean predicted (old prior) 0.024; after correction 0.060\n  corrected bin [0.15,0.55]: predicted 0.271 observed 0.272\n  corrected bin [0.55,1.00]: predicted 0.681 observed 0.690\n"
+     "seconds": 0.07,
+     "stdout": "stop at 0.9: order of the list 15.69 h, 0.759 correct; gain per hour 13.59 h, 0.759 correct; best plan of all 13.59 h, 0.759 correct\nstop at 0.8: order of the list 12.75 h, 0.758 correct; gain per hour 9.80 h, 0.756 correct; best plan of all 9.53 h, 0.758 correct\nstop at 0.7: order of the list 8.02 h, 0.755 correct; gain per hour 7.45 h, 0.751 correct; best plan of all 9.11 h, 0.758 correct\nstop at 0.6: order of the list 7.86 h, 0.742 correct; gain per hour 6.24 h, 0.742 correct; best plan of all 8.56 h, 0.758 correct\n"
     },
     {
      "block": 4,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "All numerical exercise calculations: pass; zero-failure upper bound 0.0009980790119965555\n"
+     "stdout": "novelty (columns: days 1, 4, 7, 10)\n  first use on day  1:   6.0   2.4   1.2   0.7\n  first use on day  4:     -   6.0   2.4   1.2\n  first use on day  7:     -     -   6.0   2.4\n  first use on day 10:     -     -     -   6.0\ncopied (columns: days 1, 4, 7, 10)\n  first use on day  1:   6.0   3.0   1.5   0.8\n  first use on day  4:     -   3.0   1.5   0.8\n  first use on day  7:     -     -   1.5   0.8\n  first use on day 10:     -     -     -   0.8\n"
     },
     {
      "block": 5,
+     "status": "pass",
+     "seconds": 0.33,
+     "stdout": "inputs from the training table: AUC old 0.758, new 0.795\ninputs that were really served: AUC old 0.758, new 0.645\nrows that differ: 39.9%, ratio between 60.0 and 60.0\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.5,
+     "stdout": "old query, old index: found in the top 10 0.716, mean best score 0.474\nnew query, new index: found in the top 10 0.716, mean best score 0.474\nold query, new index: found in the top 10 0.000, mean best score 0.440\nold query with a bridge, new index: 0.716, 0.474\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.21,
+     "stdout": "round            1    30    31    60\nexplore  0%: topics [10.   1.4  1.4  1.6] click rate [0.08  0.152 0.081 0.117]\nexplore 10%: topics [10.   2.4  2.4  2.8] click rate [0.08  0.146 0.081 0.124]\nexplore 30%: topics [10.   4.3  4.3  4.8] click rate [0.08  0.133 0.08  0.116]\npossible click rate: [0.17  0.17  0.169 0.169]\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": "extra lookup of about 155 ms for some requests:\nshare  0.0%: p50  35.0, p95  62.3, p99  79.4 ms\nshare  0.5%: p50  35.1, p95  63.4, p99  86.5 ms\nshare  1.0%: p50  35.2, p95  64.6, p99 151.2 ms\nshare  2.0%: p50  35.3, p95  67.5, p99 191.6 ms\nshare  5.0%: p50  35.8, p95 122.0, p99 208.3 ms\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "gradient      1: first step 0.10, all steps together 1.0\ngradient     10: first step 0.95, all steps together 9.6\ngradient    100: first step 3.02, all steps together 30.3\ngradient   1000: first step 3.16, all steps together 31.7\ngradient  10000: first step 3.16, all steps together 31.8\n  100 steps later, a normal gradient moves the weight by 0.033 instead of 1\n 1000 steps later, a normal gradient moves the weight by 0.052 instead of 1\n 2000 steps later, a normal gradient moves the weight by 0.086 instead of 1\n 3999 steps later, a normal gradient moves the weight by 0.228 instead of 1\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.07,
+     "stdout": "   64 GPUs: speed-up vs 64 =  1.00  (ideal  1.0)   with 80% overlap:  1.00\n  128 GPUs: speed-up vs 64 =  1.53  (ideal  2.0)   with 80% overlap:  1.84\n  256 GPUs: speed-up vs 64 =  2.04  (ideal  4.0)   with 80% overlap:  3.20\n  512 GPUs: speed-up vs 64 =  2.39  (ideal  8.0)   with 80% overlap:  4.97\n 1024 GPUs: speed-up vs 64 =  2.55  (ideal 16.0)   with 80% overlap:  6.81\nmeasured daily lift: 6.0 4.8 4.0 3.3 2.9 2.5 2.3 (%, every 3rd day)\nlift among users exposed >= 14 days: 0.81%  (true long-run 0.5%)\nnew region: true rate 0.060; mean predicted (old prior) 0.024; after correction 0.060\n  corrected bin [0.15,0.55]: predicted 0.271 observed 0.272\n  corrected bin [0.55,1.00]: predicted 0.681 observed 0.690\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.7,
+     "stdout": "mean over zero targets: nan | gradient is a number: False\nthis machine sends the sum 0.0 and the count 0\nmean of the machines' means 3.000, sum divided by count 2.143\n"
+    },
+    {
+     "block": 13,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "Training incident: trace fixtures and arithmetic passed\n"
     },
     {
-     "block": 6,
+     "block": 14,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "Preference interval: (0.47620894790838536, 0.5637910520916146) selection optimism: 0.03666400000000001\n"
     },
     {
-     "block": 7,
+     "block": 15,
      "status": "pass",
      "seconds": 0.01,
      "stdout": "Known target value: 0.5900000000000001 IPS/SNIPS/weight ESS: [(0.5836115384615386, 0.5880539847501803, 34757.12094215811), (0.5944471264367818, 0.5922469630063949, 8851.387271548083), (0.6122494407158836, 0.5952132911695237, 1798.0634887581218)]\n"
     },
     {
-     "block": 8,
+     "block": 16,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "RAG funnel, versioned cache and fluid queue checks passed\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 16.64,
+     "stdout": "guessing among 17 signs: loss 2.83\nnone                     first loss  3.21, last  0.442, continues correctly 100%\ntarget not shifted       first loss  2.93, last  0.000, continues correctly 13%\nfuture visible           first loss  3.18, last  0.000, continues correctly 13%\npadding counted          first loss  3.16, last  0.500, continues correctly 100%\nsoftmax twice            first loss  2.83, last  2.361, continues correctly 39%\ngradients never cleared  first loss  3.21, last 14149.233, continues correctly 6%\nlearning rate 0.3        first loss  3.21, last  2.471, continues correctly 11%\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "All numerical exercise calculations: pass; zero-failure upper bound 0.0009980790119965555\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "information gain per hour : mean hours 13.59, correct diagnosis 0.759\nfixed order               : mean hours 15.68, correct diagnosis 0.756\nfirst check by gain per hour: metric recomputation from raw logs | expected gains (bits): {'time-split re-evaluation': 0.406, 'replay serving features into the offline scorer': 0.399, 'exploration-slice comparison': 0.239, 'metric recomputation from raw logs': 0.358, 'covariate-shift test on recent traffic': 0.164}\n   64 GPUs: speed-up vs 64 =  1.00  (ideal  1.0)   with 80% overlap:  1.00\n  128 GPUs: speed-up vs 64 =  1.53  (ideal  2.0)   with 80% overlap:  1.84\n  256 GPUs: speed-up vs 64 =  2.04  (ideal  4.0)   with 80% overlap:  3.20\n  512 GPUs: speed-up vs 64 =  2.39  (ideal  8.0)   with 80% overlap:  4.97\n 1024 GPUs: speed-up vs 64 =  2.55  (ideal 16.0)   with 80% overlap:  6.81\nmeasured daily lift: 6.0 4.8 4.0 3.3 2.9 2.5 2.3 (%, every 3rd day)\nlift among users exposed >= 14 days: 0.81%  (true long-run 0.5%)\nnew region: true rate 0.060; mean predicted (old prior) 0.024; after correction 0.060\n  corrected bin [0.15,0.55]: predicted 0.271 observed 0.272\n  corrected bin [0.55,1.00]: predicted 0.681 observed 0.690\nAll numerical exercise calculations: pass; zero-failure upper bound 0.0009980790119965555\nTraining incident: trace fixtures and arithmetic passed\nPreference interval: (0.47620894790838536, 0.5637910520916146) selection optimism: 0.03666400000000001\nKnown target value: 0.5900000000000001 IPS/SNIPS/weight ESS: [(0.5836115384615386, 0.5880539847501803, 34757.12094215811), (0.5944471264367818, 0.5922469630063949, 8851.387271548083), (0.6122494407158836, 0.5952132911695237, 1798.0634887581218)]\nRAG funnel, versioned cache and fluid queue checks passed\n",
+   "stdout_tail": "e click rate: [0.17  0.17  0.169 0.169]\nextra lookup of about 155 ms for some requests:\nshare  0.0%: p50  35.0, p95  62.3, p99  79.4 ms\nshare  0.5%: p50  35.1, p95  63.4, p99  86.5 ms\nshare  1.0%: p50  35.2, p95  64.6, p99 151.2 ms\nshare  2.0%: p50  35.3, p95  67.5, p99 191.6 ms\nshare  5.0%: p50  35.8, p95 122.0, p99 208.3 ms\ngradient      1: first step 0.10, all steps together 1.0\ngradient     10: first step 0.95, all steps together 9.6\ngradient    100: first step 3.02, all steps together 30.3\ngradient   1000: first step 3.16, all steps together 31.7\ngradient  10000: first step 3.16, all steps together 31.8\n  100 steps later, a normal gradient moves the weight by 0.033 instead of 1\n 1000 steps later, a normal gradient moves the weight by 0.052 instead of 1\n 2000 steps later, a normal gradient moves the weight by 0.086 instead of 1\n 3999 steps later, a normal gradient moves the weight by 0.228 instead of 1\n   64 GPUs: speed-up vs 64 =  1.00  (ideal  1.0)   with 80% overlap:  1.00\n  128 GPUs: speed-up vs 64 =  1.53  (ideal  2.0)   with 80% overlap:  1.84\n  256 GPUs: speed-up vs 64 =  2.04  (ideal  4.0)   with 80% overlap:  3.20\n  512 GPUs: speed-up vs 64 =  2.39  (ideal  8.0)   with 80% overlap:  4.97\n 1024 GPUs: speed-up vs 64 =  2.55  (ideal 16.0)   with 80% overlap:  6.81\nmeasured daily lift: 6.0 4.8 4.0 3.3 2.9 2.5 2.3 (%, every 3rd day)\nlift among users exposed >= 14 days: 0.81%  (true long-run 0.5%)\nnew region: true rate 0.060; mean predicted (old prior) 0.024; after correction 0.060\n  corrected bin [0.15,0.55]: predicted 0.271 observed 0.272\n  corrected bin [0.55,1.00]: predicted 0.681 observed 0.690\nmean over zero targets: nan | gradient is a number: False\nthis machine sends the sum 0.0 and the count 0\nmean of the machines' means 3.000, sum divided by count 2.143\nTraining incident: trace fixtures and arithmetic passed\nPreference interval: (0.47620894790838536, 0.5637910520916146) selection optimism: 0.03666400000000001\nKnown target value: 0.5900000000000001 IPS/SNIPS/weight ESS: [(0.5836115384615386, 0.5880539847501803, 34757.12094215811), (0.5944471264367818, 0.5922469630063949, 8851.387271548083), (0.6122494407158836, 0.5952132911695237, 1798.0634887581218)]\nRAG funnel, versioned cache and fluid queue checks passed\nguessing among 17 signs: loss 2.83\nnone                     first loss  3.21, last  0.442, continues correctly 100%\ntarget not shifted       first loss  2.93, last  0.000, continues correctly 13%\nfuture visible           first loss  3.18, last  0.000, continues correctly 13%\npadding counted          first loss  3.16, last  0.500, continues correctly 100%\nsoftmax twice            first loss  2.83, last  2.361, continues correctly 39%\ngradients never cleared  first loss  3.21, last 14149.233, continues correctly 6%\nlearning rate 0.3        first loss  3.21, last  2.471, continues correctly 11%\nAll numerical exercise calculations: pass; zero-failure upper bound 0.0009980790119965555\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
