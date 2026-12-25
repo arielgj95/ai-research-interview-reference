@@ -24,7 +24,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 18-modern-decoder-implementation.md | 10 | 0 | pass | 9.3 |
 | 19-state-space-linear-recurrence-ode.md | 10 | 0 | pass | 69.3 |
 | 20-mixture-of-experts.md | 20 | 0 | pass | 153.2 |
-| 21-perceiver-memory-attention-variants.md | 4 | 0 | pass | 4.5 |
+| 21-perceiver-memory-attention-variants.md | 21 | 0 | pass | 54.0 |
 | 22-generative-modelling-vae.md | 13 | 0 | pass | 60.3 |
 | 23-gans-normalizing-flows.md | 10 | 0 | pass | 23.7 |
 | 24-diffusion-score-flow-matching.md | 18 | 1 | pass | 50.8 |
