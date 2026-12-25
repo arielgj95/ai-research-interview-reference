@@ -1701,52 +1701,166 @@
  },
  {
   "file": "chapters/15-recurrent-networks.md",
-  "python_fences": 6,
+  "python_fences": 25,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "f4caf60b36094bed0230ec5a388da3750a0c9e641d633b82048358fa090634ff",
+  "python_code_sha256": "901b61e4bdeb49ca13b5ca2521e3284624fa2623ede0a2034af2db1f081ebb85",
   "execution": {
    "status": "pass",
-   "seconds": 6.7,
+   "seconds": 88.5,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.04,
-     "stdout": "Recurrences: half-lives [1.0, 2.2, 14.3, 103.2] truncated vs full gradient -2.056970720708236 -10.327825250566885 scan matches sequential loop\n"
+     "seconds": 0.05,
+     "stdout": "running average: [1.0, 0.8, 0.64]\nsign right (+1): [0.7616 0.595  0.4896]\nsign left  (-1): [-0.7616 -0.595  -0.4896]\nno sign       0: [0. 0. 0.]\nwhole run: [0.7761 0.3787]  continued from h_2: [0.7761 0.3787]\nw = 0.9: state after 3, 10, 50 steps [0.4896, 0.1892, 0.0027]\nw = 1.0: state after 3, 10, 50 steps [0.5663, 0.3563, 0.1698]\nw = 1.5: state after 3, 10, 50 steps [0.8405, 0.8585, 0.8586]\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.77,
-     "stdout": "LSTM matches nn.LSTMCell: True\n||dL/dh0|| tanh RNN: 8.21646822722662e-21  LSTM: 0.0032221328001469374\npacked correct: True  naive last step correct: False\nBPTT gradcheck: True\n"
+     "seconds": 0.64,
+     "stdout": "states [0.7616 0.595  0.4896]  loss 0.1303\nt=3: g=-0.5104  slope=0.7603  d=-0.3881  share of dL/dw=-0.2309\nt=2: g=-0.3492  slope=0.6459  d=-0.2256  share of dL/dw=-0.1718\nt=1: g=-0.2030  slope=0.4200  d=-0.0853  share of dL/dw=-0.0000\ndL/dw = -0.4027, dL/du = -0.0853\nfinite differences: -0.4027 -0.0853\nPyTorch: -0.4027 -0.0853\n"
     },
     {
      "block": 3,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "Masked LSTM: forward states, input, initial-state and shared-parameter derivatives agree.\n"
+     "stdout": "largest difference in the states: 2e-16\n  gradient of Wx: largest difference 2e-15\n  gradient of Wh: largest difference 2e-15\n  gradient of b : largest difference 1e-15\n  gradient of x : largest difference 4e-16\n  gradient of h0: largest difference 2e-16\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 5.68,
-     "stdout": "A RTRL vs BPTT: max difference 1.7e-16; RTRL carries an 4 x 16 sensitivity (n^3 numbers) updated at O(n^4) cost per step\nA UORO: mean of 4,000 estimates vs exact gradient, max |difference| / standard error 2.18; single-estimate relative error 3.50\nB gain 0.5: largest Lyapunov exponent -0.668 per step\nB gain 0.9: largest Lyapunov exponent -0.026 per step\nB gain 1.0: largest Lyapunov exponent -0.001 per step\nB gain 1.2: largest Lyapunov exponent +0.000 per step\nB gain 1.5: largest Lyapunov exponent +0.059 per step\nB gain 2.0: largest Lyapunov exponent +0.141 per step\nC lambda 0.9: plain E[h^2]       5.4, E[(dh/dlambda)^2] 2.677e+02 (formula 2.639e+02); normalised E[h^2] 1.01, E[(dh/dlambda)^2] 2.843e+01, E[(dh/dnu)^2] 0.256\nC lambda 0.99: plain E[h^2]      52.4, E[(dh/dlambda)^2] 2.634e+05 (formula 2.513e+05); normalised E[h^2] 0.94, E[(dh/dlambda)^2] 2.446e+03, E[(dh/dnu)^2] 0.242\nC lambda 0.999: plain E[h^2]     463.4, E[(dh/dlambda)^2] 2.433e+08 (formula 2.501e+08); normalised E[h^2] 1.03, E[(dh/dlambda)^2] 2.573e+05, E[(dh/dnu)^2] 0.257\nD DEER max error after Newton iterations 1-8: 1.0e+00 2.4e-01 1.1e-02 2.4e-05 9.9e-11 5.0e-16 7.8e-16 5.3e-16\nE minGRU: parallel scan (10 rounds) vs sequential loop (1000 steps), max difference 8.9e-16\n"
+     "seconds": 0.0,
+     "stdout": "eigenvalues [0.5 0.5]  largest singular value 4.062\nlength of the gradient after 1, 2, 3, 5, 10, 20 steps back: [4.0311 4.0078 3.0026 1.2504 0.0781 0.0002]\nall singular values 0.9, input size 0.1: mean slope 0.97, gradient after 60 steps 2.8e-04, bound 1.8e-03\nall singular values 1.0, input size 0.1: mean slope 0.94, gradient after 60 steps 2.9e-02, bound 1.0e+00\nall singular values 1.5, input size 0.1: mean slope 0.66, gradient after 60 steps 9.3e+01, bound 3.7e+10\nall singular values 1.5, input size 3.0: mean slope 0.23, gradient after 60 steps 9.5e-16, bound 3.7e+10\nall singular values 3.0, input size 0.1: mean slope 0.31, gradient after 60 steps 5.2e+05, bound 4.2e+28\n"
     },
     {
      "block": 5,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": ""
+     "stdout": "w=0.5: h_T=   0.0000  loss=    0.1250  dL/dw=  -1.907e-05\nw=0.9: h_T=   0.1216  loss=    0.0716  dL/dw=      -1.022\nw=1.0: h_T=   1.0000  loss=    0.1250  dL/dw=          10\nw=1.1: h_T=   6.7275  loss=   19.3909  dL/dw=       761.7\nw=1.2: h_T=  38.3376  loss=  715.8420  dL/dw=   2.418e+04\nbest w: 0.9659\nthreshold None: first weights [1.2, -240.567, 1.476539430604766e+92], after 2 steps w=1.477e+92, clipped steps 0\nthreshold 1.0: first weights [1.2, 1.19, 1.18, 1.17], after 200 steps w=0.9659, clipped steps 23\ngradient [30.   0.4]  by norm [0.9999 0.0133]  by value [1.  0.4]\n"
     },
     {
      "block": 6,
      "status": "pass",
+     "seconds": 0.0,
+     "stdout": "sign +1, step 1: f=+0.982  i=+0.982  g=+0.964  o=+0.982  c=+0.9467  h=+0.7250\nsign +1, step 2: f=+0.982  i=+0.018  g=+0.000  o=+0.982  c=+0.9297  h=+0.7173\nsign +1, step 3: f=+0.982  i=+0.018  g=+0.000  o=+0.982  c=+0.9129  h=+0.7095\nsign -1, step 1: f=+0.982  i=+0.982  g=-0.964  o=+0.982  c=-0.9467  h=-0.7250\nsign -1, step 2: f=+0.982  i=+0.018  g=+0.000  o=+0.982  c=-0.9297  h=-0.7173\nsign -1, step 3: f=+0.982  i=+0.018  g=+0.000  o=+0.982  c=-0.9129  h=-0.7095\nforget bias 0: f=0.5000, after 50 steps c=1.68e-15, h=1.65e-15\nforget bias 1: f=0.7311, after 50 steps c=2.04e-07, h=2.00e-07\nforget bias 4: f=0.9820, after 50 steps c=3.89e-01, h=3.64e-01\nforget bias 6: f=0.9975, after 50 steps c=8.39e-01, h=6.73e-01\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
      "seconds": 0.05,
+     "stdout": "input 64, state 128\n  RNN :    24,704 with one bias,    24,832 in PyTorch\n  GRU :    74,112 with one bias,    74,496 in PyTorch\n  LSTM:    98,816 with one bias,    99,328 in PyTorch\ninput 300, state 1000\n  RNN : 1,301,000 with one bias, 1,302,000 in PyTorch\n  GRU : 3,903,000 with one bias, 3,906,000 in PyTorch\n  LSTM: 5,204,000 with one bias, 5,208,000 in PyTorch\ninput 512, state 512\n  RNN :   524,800 with one bias,   525,312 in PyTorch\n  GRU : 1,574,400 with one bias, 1,575,936 in PyTorch\n  LSTM: 2,099,200 with one bias, 2,101,248 in PyTorch\nconvolution, 64 to 128 channels, kernel 3: 24704\ntwo bidirectional LSTM layers: 593,920\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.21,
+     "stdout": "LSTM: outputs differ by 0e+00, gradients by 0e+00, 312 parameters, gradient check True\nGRU : outputs differ by 2e-16, gradients by 2e-15, 234 parameters, gradient check True\npaper's reset gate with PyTorch's weights: outputs differ by 0.218\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "gradient with respect to the input, relative to the last step\nsteps back:        0        5       10       20       49\nRNN             1.0e+00  5.5e-02  2.7e-03  8.4e-06  4.2e-13\nRNN orthogonal  1.0e+00  4.3e-01  2.5e-01  9.3e-02  3.6e-03\nRNN identity    1.0e+00  9.0e-01  8.4e-01  7.6e-01  2.0e-01\nGRU             1.0e+00  4.6e-02  4.1e-03  7.3e-05  2.6e-10\nLSTM bias 0     1.0e+00  5.2e-02  5.4e-03  4.1e-05  4.3e-11\nLSTM bias 1     1.0e+00  2.1e-01  1.0e-01  2.1e-02  1.6e-04\nLSTM chrono     1.0e+00  3.5e-01  2.4e-01  1.4e-01  6.0e-02\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 38.97,
+     "stdout": "accuracy after 1000 updates, sign 100 steps before the question (chance: 0.25)\nRNN          only long corridors 0.25   short and long 0.50   (8 s)\nGRU          only long corridors 0.26   short and long 1.00   (16 s)\nLSTM bias 1  only long corridors 0.25   short and long 1.00   (8 s)\nLSTM chrono  only long corridors 1.00   short and long 1.00   (8 s)\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 25.46,
+     "stdout": "GRU          truncated after  5 of 20 steps: accuracy [0.25, 0.25, 0.25]\nGRU          truncated after 10 of 20 steps: accuracy [0.25, 0.26, 0.25]\nGRU          truncated after 20 of 20 steps: accuracy [1.0, 1.0, 1.0]\nLSTM chrono  truncated after  5 of 20 steps: accuracy [0.88, 0.94, 0.86]\nLSTM chrono  truncated after 10 of 20 steps: accuracy [1.0, 1.0, 1.0]\nLSTM chrono  truncated after 20 of 20 steps: accuracy [1.0, 1.0, 1.0]\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "share of units that still hold the value after 100 steps:\n  new mask at every step 1.0e-05 (0.9^100 = 2.7e-05)\n  one mask for the whole sequence 0.899\n  rescaling by 1/0.9 at each of 100 steps: factor 37649\nweights x   share of saturated units (|h| > 0.95), plain and with layer norm\n      0.5   0.00   0.06\n        1   0.15   0.06\n        5   0.80   0.07\n       25   0.95   0.06\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 14.74,
+     "stdout": "model                 length  teacher forced  free running  whole output right\nfixed vector               4            1.00          0.99                0.99\nfixed vector               8            0.84          0.71                0.20\nfixed vector              12            0.63          0.49                0.00\nfixed vector              16            0.51          0.38                0.00\nfixed, own tokens          4            1.00          1.00                0.99\nfixed, own tokens          8            0.79          0.65                0.09\nfixed, own tokens         12            0.58          0.43                0.00\nfixed, own tokens         16            0.47          0.33                0.00\nattention                  4            1.00          1.00                1.00\nattention                  8            0.99          0.97                0.93\nattention                 12            0.97          0.92                0.80\nattention                 16            0.93          0.85                0.62\nsource [1, 4, 7, 5, 6, 0]  position with the largest weight at each step: [6, 6, 5, 4, 3, 2]\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.09,
+     "stdout": "1024 products of a 512x512 matrix: together 3.5 ms, as a chain 15.4 ms\nT=   512, d=1024: recurrent     2.1 GFLOP, attention      5.4 GFLOP, state 2,048 numbers (LSTM), cache 1,048,576 numbers\nT=  4096, d=1024: recurrent    17.2 GFLOP, attention    103.1 GFLOP, state 2,048 numbers (LSTM), cache 8,388,608 numbers\nT= 32768, d=1024: recurrent   137.4 GFLOP, attention   4672.9 GFLOP, state 2,048 numbers (LSTM), cache 67,108,864 numbers\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 2.12,
+     "stdout": "reports left, left, right: [0.85  0.961 0.656]\nlast report only:  cross-entropy 0.4216, right side in 0.851\nrecurrent network: cross-entropy 0.2330, right side in 0.907\nexact belief:      cross-entropy 0.2318, right side in 0.907\nmean distance between network and exact belief: 0.0128\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.14,
+     "stdout": "weights x  bias   direct path   whole derivative   the rest\n      0.1   1.0       9.1e-05            1.5e-04    8.7e-05\n      0.1   5.0       8.2e-01            1.3e+00    6.0e-01\n      1.0   1.0       1.2e-04            2.7e-03    2.7e-03\n      1.0   5.0       8.4e-01            4.8e+00    4.6e+00\n      5.0   1.0       9.5e-09            1.9e-03    1.9e-03\n      5.0   5.0       6.7e-01            2.7e+00    2.9e+00\n     15.0   1.0       1.3e-29            1.0e-01    1.0e-01\n     15.0   5.0       3.5e-08            3.7e+00    3.7e+00\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "Recurrences: half-lives [1.0, 2.2, 14.3, 103.2] truncated vs full gradient -2.056970720708236 -10.327825250566885 scan matches sequential loop\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.15,
+     "stdout": "accepted: [True, True, False, False, False, True, False]\nhalf precision: 2048 + 1 = 2048.0  so a^3000 b^2048 is accepted: True\nparity by the network: 0  by counting: 0\nfive objects, 1000 moves: 240 units, active units 1, order (2, 0, 1, 4, 3), correct True\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "LSTM matches nn.LSTMCell: True\n||dL/dh0|| tanh RNN: 8.21646822722662e-21  LSTM: 0.0032221328001469374\npacked correct: True  naive last step correct: False\nBPTT gradcheck: True\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "Masked LSTM: forward states, input, initial-state and shared-parameter derivatives agree.\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 5.53,
+     "stdout": "A RTRL vs BPTT: max difference 1.7e-16; RTRL carries an 4 x 16 sensitivity (n^3 numbers) updated at O(n^4) cost per step\nA UORO: mean of 4,000 estimates vs exact gradient, max |difference| / standard error 2.18; single-estimate relative error 3.50\nB gain 0.5: largest Lyapunov exponent -0.668 per step\nB gain 0.9: largest Lyapunov exponent -0.026 per step\nB gain 1.0: largest Lyapunov exponent -0.001 per step\nB gain 1.2: largest Lyapunov exponent +0.000 per step\nB gain 1.5: largest Lyapunov exponent +0.055 per step\nB gain 2.0: largest Lyapunov exponent +0.140 per step\nC lambda 0.9: plain E[h^2]       5.4, E[(dh/dlambda)^2] 2.677e+02 (formula 2.639e+02); normalised E[h^2] 1.01, E[(dh/dlambda)^2] 2.843e+01, E[(dh/dnu)^2] 0.256\nC lambda 0.99: plain E[h^2]      52.4, E[(dh/dlambda)^2] 2.634e+05 (formula 2.513e+05); normalised E[h^2] 0.94, E[(dh/dlambda)^2] 2.446e+03, E[(dh/dnu)^2] 0.242\nC lambda 0.999: plain E[h^2]     463.4, E[(dh/dlambda)^2] 2.433e+08 (formula 2.501e+08); normalised E[h^2] 1.03, E[(dh/dlambda)^2] 2.573e+05, E[(dh/dnu)^2] 0.257\nD DEER max error after Newton iterations 1-8: 1.0e+00 2.4e-01 1.1e-02 2.4e-05 9.9e-11 5.0e-16 7.8e-16 5.3e-16\nE minGRU: parallel scan (10 rounds) vs sequential loop (1000 steps), max difference 8.9e-16\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 25,
+     "status": "pass",
+     "seconds": 0.02,
      "stdout": "Q1 rho=0.9: |dL/dh0| / |dL/dh100| = 2.656e-05   rho^100 = 2.656e-05\nQ1 rho=1.0: |dL/dh0| / |dL/dh100| = 1.000e+00   rho^100 = 1.000e+00\nQ1 rho=1.1: |dL/dh0| / |dL/dh100| = 1.378e+04   rho^100 = 1.378e+04\nQ2 |dc_T/dc_0| over 50 steps, forget bias 0 vs 1: 4.52e-12 1.58e-05\nQ2 sigmoid(0), sigmoid(1): 0.5 0.731\nQ3 LSTM params (PyTorch): 2101248  formula 4(hx+h^2+2h): 2101248  single-bias formula: 2099200\nQ3 GRU params (PyTorch): 1575936  formula 3(hx+h^2+2h): 1575936\nQ6 change from padding: 0.4944  with packing: 0.0\nQ9 norm ratio after 1000 orthogonal steps: 0.9999999999999775\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "Recurrences: half-lives [1.0, 2.2, 14.3, 103.2] truncated vs full gradient -2.056970720708236 -10.327825250566885 scan matches sequential loop\nLSTM matches nn.LSTMCell: True\n||dL/dh0|| tanh RNN: 8.21646822722662e-21  LSTM: 0.0032221328001469374\npacked correct: True  naive last step correct: False\nBPTT gradcheck: True\nMasked LSTM: forward states, input, initial-state and shared-parameter derivatives agree.\nA RTRL vs BPTT: max difference 1.7e-16; RTRL carries an 4 x 16 sensitivity (n^3 numbers) updated at O(n^4) cost per step\nA UORO: mean of 4,000 estimates vs exact gradient, max |difference| / standard error 2.18; single-estimate relative error 3.50\nB gain 0.5: largest Lyapunov exponent -0.668 per step\nB gain 0.9: largest Lyapunov exponent -0.026 per step\nB gain 1.0: largest Lyapunov exponent -0.001 per step\nB gain 1.2: largest Lyapunov exponent +0.000 per step\nB gain 1.5: largest Lyapunov exponent +0.059 per step\nB gain 2.0: largest Lyapunov exponent +0.141 per step\nC lambda 0.9: plain E[h^2]       5.4, E[(dh/dlambda)^2] 2.677e+02 (formula 2.639e+02); normalised E[h^2] 1.01, E[(dh/dlambda)^2] 2.843e+01, E[(dh/dnu)^2] 0.256\nC lambda 0.99: plain E[h^2]      52.4, E[(dh/dlambda)^2] 2.634e+05 (formula 2.513e+05); normalised E[h^2] 0.94, E[(dh/dlambda)^2] 2.446e+03, E[(dh/dnu)^2] 0.242\nC lambda 0.999: plain E[h^2]     463.4, E[(dh/dlambda)^2] 2.433e+08 (formula 2.501e+08); normalised E[h^2] 1.03, E[(dh/dlambda)^2] 2.573e+05, E[(dh/dnu)^2] 0.257\nD DEER max error after Newton iterations 1-8: 1.0e+00 2.4e-01 1.1e-02 2.4e-05 9.9e-11 5.0e-16 7.8e-16 5.3e-16\nE minGRU: parallel scan (10 rounds) vs sequential loop (1000 steps), max difference 8.9e-16\nQ1 rho=0.9: |dL/dh0| / |dL/dh100| = 2.656e-05   rho^100 = 2.656e-05\nQ1 rho=1.0: |dL/dh0| / |dL/dh100| = 1.000e+00   rho^100 = 1.000e+00\nQ1 rho=1.1: |dL/dh0| / |dL/dh100| = 1.378e+04   rho^100 = 1.378e+04\nQ2 |dc_T/dc_0| over 50 steps, forget bias 0 vs 1: 4.52e-12 1.58e-05\nQ2 sigmoid(0), sigmoid(1): 0.5 0.731\nQ3 LSTM params (PyTorch): 2101248  formula 4(hx+h^2+2h): 2101248  single-bias formula: 2099200\nQ3 GRU params (PyTorch): 1575936  formula 3(hx+h^2+2h): 1575936\nQ6 change from padding: 0.4944  with packing: 0.0\nQ9 norm ratio after 1000 orthogonal steps: 0.9999999999999775\n",
+   "stdout_tail": "           1.5e-04    8.7e-05\n      0.1   5.0       8.2e-01            1.3e+00    6.0e-01\n      1.0   1.0       1.2e-04            2.7e-03    2.7e-03\n      1.0   5.0       8.4e-01            4.8e+00    4.6e+00\n      5.0   1.0       9.5e-09            1.9e-03    1.9e-03\n      5.0   5.0       6.7e-01            2.7e+00    2.9e+00\n     15.0   1.0       1.3e-29            1.0e-01    1.0e-01\n     15.0   5.0       3.5e-08            3.7e+00    3.7e+00\nRecurrences: half-lives [1.0, 2.2, 14.3, 103.2] truncated vs full gradient -2.056970720708236 -10.327825250566885 scan matches sequential loop\naccepted: [True, True, False, False, False, True, False]\nhalf precision: 2048 + 1 = 2048.0  so a^3000 b^2048 is accepted: True\nparity by the network: 0  by counting: 0\nfive objects, 1000 moves: 240 units, active units 1, order (2, 0, 1, 4, 3), correct True\nLSTM matches nn.LSTMCell: True\n||dL/dh0|| tanh RNN: 8.21646822722662e-21  LSTM: 0.0032221328001469374\npacked correct: True  naive last step correct: False\nBPTT gradcheck: True\nMasked LSTM: forward states, input, initial-state and shared-parameter derivatives agree.\nA RTRL vs BPTT: max difference 1.7e-16; RTRL carries an 4 x 16 sensitivity (n^3 numbers) updated at O(n^4) cost per step\nA UORO: mean of 4,000 estimates vs exact gradient, max |difference| / standard error 2.18; single-estimate relative error 3.50\nB gain 0.5: largest Lyapunov exponent -0.668 per step\nB gain 0.9: largest Lyapunov exponent -0.026 per step\nB gain 1.0: largest Lyapunov exponent -0.001 per step\nB gain 1.2: largest Lyapunov exponent +0.000 per step\nB gain 1.5: largest Lyapunov exponent +0.055 per step\nB gain 2.0: largest Lyapunov exponent +0.140 per step\nC lambda 0.9: plain E[h^2]       5.4, E[(dh/dlambda)^2] 2.677e+02 (formula 2.639e+02); normalised E[h^2] 1.01, E[(dh/dlambda)^2] 2.843e+01, E[(dh/dnu)^2] 0.256\nC lambda 0.99: plain E[h^2]      52.4, E[(dh/dlambda)^2] 2.634e+05 (formula 2.513e+05); normalised E[h^2] 0.94, E[(dh/dlambda)^2] 2.446e+03, E[(dh/dnu)^2] 0.242\nC lambda 0.999: plain E[h^2]     463.4, E[(dh/dlambda)^2] 2.433e+08 (formula 2.501e+08); normalised E[h^2] 1.03, E[(dh/dlambda)^2] 2.573e+05, E[(dh/dnu)^2] 0.257\nD DEER max error after Newton iterations 1-8: 1.0e+00 2.4e-01 1.1e-02 2.4e-05 9.9e-11 5.0e-16 7.8e-16 5.3e-16\nE minGRU: parallel scan (10 rounds) vs sequential loop (1000 steps), max difference 8.9e-16\nall small calculations of this chapter: passed\nQ1 rho=0.9: |dL/dh0| / |dL/dh100| = 2.656e-05   rho^100 = 2.656e-05\nQ1 rho=1.0: |dL/dh0| / |dL/dh100| = 1.000e+00   rho^100 = 1.000e+00\nQ1 rho=1.1: |dL/dh0| / |dL/dh100| = 1.378e+04   rho^100 = 1.378e+04\nQ2 |dc_T/dc_0| over 50 steps, forget bias 0 vs 1: 4.52e-12 1.58e-05\nQ2 sigmoid(0), sigmoid(1): 0.5 0.731\nQ3 LSTM params (PyTorch): 2101248  formula 4(hx+h^2+2h): 2101248  single-bias formula: 2099200\nQ3 GRU params (PyTorch): 1575936  formula 3(hx+h^2+2h): 1575936\nQ6 change from padding: 0.4944  with packing: 0.0\nQ9 norm ratio after 1000 orthogonal steps: 0.9999999999999775\n",
    "stderr_tail": ""
   }
  },

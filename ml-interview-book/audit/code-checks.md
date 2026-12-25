@@ -18,7 +18,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 12-learning-theory-scaling.md | 9 | 0 | pass | 22.4 |
 | 13-mlps-initialization-normalization.md | 14 | 0 | pass | 6.3 |
 | 14-convolutional-networks.md | 14 | 0 | pass | 6.2 |
-| 15-recurrent-networks.md | 6 | 0 | pass | 6.7 |
+| 15-recurrent-networks.md | 25 | 0 | pass | 88.5 |
 | 16-attention-transformers.md | 9 | 0 | pass | 2.0 |
 | 17-positional-information-long-context.md | 4 | 0 | pass | 4.0 |
 | 18-modern-decoder-implementation.md | 10 | 0 | pass | 9.3 |
