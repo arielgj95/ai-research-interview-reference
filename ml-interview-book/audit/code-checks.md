@@ -30,7 +30,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 24-diffusion-score-flow-matching.md | 18 | 1 | pass | 50.8 |
 | 25-representation-learning.md | 21 | 0 | pass | 69.8 |
 | 26-multimodal-learning.md | 10 | 0 | pass | 10.6 |
-| 27-mdps-dynamic-programming-td.md | 9 | 0 | pass | 7.5 |
+| 27-mdps-dynamic-programming-td.md | 22 | 0 | pass | 163.6 |
 | 28-tabular-control-dqn.md | 8 | 0 | pass | 15.4 |
 | 29-policy-gradients-ppo.md | 9 | 0 | pass | 6.8 |
 | 30-continuous-offline-imitation-model-based.md | 17 | 0 | pass | 13.2 |

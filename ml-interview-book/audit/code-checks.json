@@ -3187,70 +3187,148 @@
  },
  {
   "file": "chapters/27-mdps-dynamic-programming-td.md",
-  "python_fences": 9,
+  "python_fences": 22,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "e62527e6b5edb4ee796bd1b9c6811a740dc1f8c1dfadcb88b000d61558f1bb25",
+  "python_code_sha256": "37d8501713509db36db3595cc9db12e3a69225f53d6e558d824c12fef8715110",
   "execution": {
    "status": "pass",
-   "seconds": 7.5,
+   "seconds": 163.6,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.05,
-     "stdout": "MDP: v_pi [7.56756757 4.86486486] PDL gap 1.6905528061195105 TD error / projection error 1.6603304645298191 off-policy theta 2199.7612563413004\n"
+     "seconds": 0.04,
+     "stdout": "full: deliver low: deliver values 15.00  5.00\nfull: deliver low: charge  values 25.00 20.00\nfull: charge  low: deliver values  0.00  5.00\nfull: charge  low: charge  values  0.00  0.00\nsweep 1: v = [7. 3.], greedy at low: deliver error 18.000\nsweep 2: v = [11.   5.6], greedy at low: charge  error 14.400\nsweep 3: v = [13.64  8.8 ], greedy at low: charge  error 11.360\nsweep 4: v = [15.976 10.912], greedy at low: charge  error 9.088\nsweep 5: v = [17.755 12.781], greedy at low: charge  error 7.245\npolicy iteration: Q(low, .) = [ 5. 12.]\npolicy iteration: Q(low, .) = [11. 20.]\ndiscount 0.38: best action at low battery is deliver\ndiscount 0.39: best action at low battery is charge\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.06,
-     "stdout": "policy iteration (= Newton) max errors: ['1.3e+00', '3.8e-02', '0.0e+00']\nvalue iteration errors after as many sweeps: ['7.4e+01', '7.3e+01', '7.2e+01']\nlargest observed loss / bound 2*gamma*eps/(1-gamma): 0.040\ntwo-state example: loss / bound = 1.000000\n"
+     "seconds": 0.0,
+     "stdout": "poor critic [5.0, 0.0]\n  n= 1: bias  -6.00, spread 2.00, error 6.32\n  n= 2: bias  -3.20, spread 3.49, error 4.73\n  n= 3: bias  -1.60, spread 4.84, error 5.10\n  n= 5: bias  -0.36, spread 6.33, error 6.34\n  n=10: bias  -0.01, spread 6.94, error 6.94\n  n=60: bias   0.00, spread 6.96, error 6.96\ngood critic [14, 4.5]\n  n= 1: bias  -0.60, spread 3.80, error 3.85\n  n= 2: bias  -0.32, spread 5.49, error 5.50\n  n= 3: bias  -0.16, spread 6.29, error 6.29\n  n= 5: bias  -0.04, spread 6.83, error 6.83\n  n=10: bias  -0.00, spread 6.96, error 6.96\n  n=60: bias   0.00, spread 6.96, error 6.96\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.64,
-     "stdout": "discount 0.500: optimal policy [0 0 1 2 0 0]\ndiscount 0.881: optimal policy [0 1 1 2 0 0]\ngain-optimal policy over all 729: [0 1 1 2 0 0]  optimal gain 0.8996, relative VI gain 0.8996\ngamma 0.900: |(1-g)v - gain| = 3.2e-02, |v - gain/(1-g) - h| = 1.5e-02\ngamma 0.990: |(1-g)v - gain| = 3.1e-03, |v - gain/(1-g) - h| = 1.6e-03\ngamma 0.999: |(1-g)v - gain| = 3.1e-04, |v - gain/(1-g) - h| = 1.6e-04\n"
+     "seconds": 0.0,
+     "stdout": "1-step targets: [10.2 10.2 -1. ]\n2-step targets: [15.16  6.2  -1.  ]\n3-step targets: [11.96  6.2  -1.  ]\nlambda-returns:  [11.88  8.2  -1.  ]  TD errors: [ 0.2  6.2 -5. ]\nGAE:             [ 1.88  4.2  -5.  ]\nforward view:  [ 1.88 -0.8 ]  backward view: [ 1.88 -0.8 ]\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 4.5,
-     "stdout": "lambda = (1-gamma) * min eig(Phi'D Phi) = 0.0392 <= min eig of sym(A) = 0.3930\nalpha 0.040: stationary E||theta - theta*||^2 = 0.0616, MSE/alpha = 1.54, bound alpha G^2/(2 lambda) = 3.03\nalpha 0.020: stationary E||theta - theta*||^2 = 0.0284, MSE/alpha = 1.42, bound alpha G^2/(2 lambda) = 1.08\nalpha 0.010: stationary E||theta - theta*||^2 = 0.0139, MSE/alpha = 1.39, bound alpha G^2/(2 lambda) = 0.46\nalpha 0.005: stationary E||theta - theta*||^2 = 0.0064, MSE/alpha = 1.28, bound alpha G^2/(2 lambda) = 0.20\ngamma 0.90, N=  10 per pair: (1-g)|Vhat* - V*| = 0.0139, (1-g)|V* - V^pihat| = 0.0083\ngamma 0.90, N=  40 per pair: (1-g)|Vhat* - V*| = 0.0064, (1-g)|V* - V^pihat| = 0.0000\ngamma 0.90, N= 160 per pair: (1-g)|Vhat* - V*| = 0.0041, (1-g)|V* - V^pihat| = 0.0005\ngamma 0.90, N= 640 per pair: (1-g)|Vhat* - V*| = 0.0018, (1-g)|V* - V^pihat| = 0.0000\ngamma 0.99, N=  10 per pair: (1-g)|Vhat* - V*| = 0.0074, (1-g)|V* - V^pihat| = 0.0043\ngamma 0.99, N=  40 per pair: (1-g)|Vhat* - V*| = 0.0035, (1-g)|V* - V^pihat| = 0.0000\ngamma 0.99, N= 160 per pair: (1-g)|Vhat* - V*| = 0.0025, (1-g)|V* - V^pihat| = 0.0000\ngamma 0.99, N= 640 per pair: (1-g)|Vhat* - V*| = 0.0010, (1-g)|V* - V^pihat| = 0.0000\n"
+     "seconds": 35.38,
+     "stdout": "walk   10 episodes: error for lambda 0, .5, .9, 1: 0.125 0.127 0.142 0.194\nwalk  100 episodes: error for lambda 0, .5, .9, 1: 0.042 0.042 0.047 0.067\nwalk 1000 episodes: error for lambda 0, .5, .9, 1: 0.011 0.012 0.013 0.021\nfan    10 episodes: error for lambda 0, .5, .9, 1: 0.610 0.610 0.610 0.610\nfan   100 episodes: error for lambda 0, .5, .9, 1: 0.165 0.165 0.165 0.165\nfan  1000 episodes: error for lambda 0, .5, .9, 1: 0.055 0.055 0.055 0.055\ncue    10 episodes: error for lambda 0, .5, .9, 1: 0.316 0.314 0.240 0.214\ncue   100 episodes: error for lambda 0, .5, .9, 1: 0.245 0.243 0.139 0.067\ncue  1000 episodes: error for lambda 0, .5, .9, 1: 0.237 0.235 0.124 0.022\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 1.74,
-     "stdout": "n=  100: median ||theta - theta_TD||^2 LSTD 0.0643; TD(0) steps 0.003/0.01/0.03: 0.8673 / 0.5981 / 0.2264\nn= 1000: median ||theta - theta_TD||^2 LSTD 0.0058; TD(0) steps 0.003/0.01/0.03: 0.2125 / 0.0281 / 0.1151\nn=10000: median ||theta - theta_TD||^2 LSTD 0.0004; TD(0) steps 0.003/0.01/0.03: 0.0048 / 0.0186 / 0.0541\n"
+     "seconds": 44.11,
+     "stdout": "start 0.5, 100 episodes, lambda 1.00: best step 0.010, error 0.1010 +- 0.0014\nstart 0.5, 100 episodes, lambda 0.95: best step 0.030, error 0.0723 +- 0.0017\nstart 0.5, 100 episodes, lambda 0.80: best step 0.030, error 0.0460 +- 0.0011\nstart 0.5, 100 episodes, lambda 0.50: best step 0.030, error 0.0516 +- 0.0005\nstart 0.5, 100 episodes, lambda 0.00: best step 0.100, error 0.0421 +- 0.0009\nstart 0.5,  10 episodes, lambda 1.00: best step 0.030, error 0.2082 +- 0.0024\nstart 0.5,  10 episodes, lambda 0.95: best step 0.100, error 0.1545 +- 0.0028\nstart 0.5,  10 episodes, lambda 0.80: best step 0.200, error 0.1068 +- 0.0026\nstart 0.5,  10 episodes, lambda 0.50: best step 0.200, error 0.0884 +- 0.0014\nstart 0.5,  10 episodes, lambda 0.00: best step 0.400, error 0.0721 +- 0.0016\nstart 0.0, 100 episodes, lambda 1.00: best step 0.030, error 0.1223 +- 0.0028\nstart 0.0, 100 episodes, lambda 0.95: best step 0.030, error 0.0757 +- 0.0017\nstart 0.0, 100 episodes, lambda 0.80: best step 0.100, error 0.0791 +- 0.0017\nstart 0.0, 100 episodes, lambda 0.50: best step 0.100, error 0.0632 +- 0.0014\nstart 0.0, 100 episodes, lambda 0.00: best step 0.200, error 0.0757 +- 0.0012\nstart 0.0,  10 episodes, lambda 1.00: best step 0.100, error 0.2954 +- 0.0069\nstart 0.0,  10 episodes, lambda 0.95: best step 0.100, error 0.2077 +- 0.0041\nstart 0.0,  10 episodes, lambda 0.80: best step 0.200, error 0.1849 +- 0.0043\nstart 0.0,  10 episodes, lambda 0.50: best step 0.600, error 0.1783 +- 0.0030\nstart 0.0,  10 episodes, lambda 0.00: best step 0.800, error 0.2430 +- 0.0027\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.2,
-     "stdout": "Baird: min real eigenvalue of A = -0.2393; max |value| after expected updates: {'TD': '677', 'GTD2': '1.94', 'TDC': '1.94', 'slowest GTD mode': '2.37e-05'}\ntwo-state, gamma 0.9, penalty 0.0, target period    1: growth factor per period 1.040\ntwo-state, gamma 0.9, penalty 0.0, target period   10: growth factor per period 1.321\ntwo-state, gamma 0.9, penalty 0.0, target period 1000: growth factor per period 1.800\ntwo-state, gamma 0.9, penalty 0.5, target period    1: growth factor per period 1.015\ntwo-state, gamma 0.9, penalty 0.5, target period   10: growth factor per period 1.108\ntwo-state, gamma 0.9, penalty 0.5, target period 1000: growth factor per period 1.200\ntwo-state, gamma 0.9, penalty 1.0, target period    1: growth factor per period 0.990\ntwo-state, gamma 0.9, penalty 1.0, target period   10: growth factor per period 0.935\ntwo-state, gamma 0.9, penalty 1.0, target period 1000: growth factor per period 0.900\n"
+     "seconds": 0.53,
+     "stdout": "exact value at full battery: 15.00\nordinary      mean  15.82  standard deviation 16.56\nweighted      mean  14.36  standard deviation  2.44\nper decision  mean  15.01  standard deviation  1.50\ndoubly robust mean  14.98  standard deviation  0.93\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 0.28,
-     "stdout": "value iteration sweeps: 40  policy iteration iterations: 2  same values: True\ncontraction ratio: 0.6221432501359525 <= 0.95\nMC       max error vs exact V^pi: 0.0506\nTD(0)    max error vs exact V^pi: 0.0761\nTD(0.8)  max error vs exact V^pi: 0.0558\nGAE matches the discounted error sum and respects truncation boundaries\n"
+     "seconds": 0.13,
+     "stdout": "visits [3.571 1.429 0.   ] advantage [0. 7. 0.] gain 10.000000000000004 = 10.0\nvalue error 1.515, classical bound 28.0, coupling bound 10.00\nlimit on charging None: value 25.00, visits [3.571 0.    0.    1.429], P(charge | low) = 1.00\nlimit on charging 1.0: value 22.00, visits [3.    0.    0.333 1.   ], P(charge | low) = 0.75\n"
     },
     {
      "block": 8,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "MDP: v_pi [7.56756757 4.86486486] PDL gap 1.6905528061195105 TD error / projection error 1.6603304645298191 off-policy theta 2199.7612563413004\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 42.61,
+     "stdout": "policy iteration (= Newton) max errors: ['1.3e+00', '3.8e-02', '0.0e+00']\nvalue iteration errors after as many sweeps: ['7.4e+01', '7.3e+01', '7.2e+01']\nlargest observed loss / bound 2*gamma*eps/(1-gamma): 0.040\ntwo-state example: loss / bound = 1.000000\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 1.95,
+     "stdout": "discount 0.500: optimal policy [0 0 1 2 0 0]\ndiscount 0.881: optimal policy [0 1 1 2 0 0]\ngain-optimal policy over all 729: [0 1 1 2 0 0]  optimal gain 0.8996, relative VI gain 0.8996\ngamma 0.900: |(1-g)v - gain| = 3.2e-02, |v - gain/(1-g) - h| = 1.5e-02\ngamma 0.990: |(1-g)v - gain| = 3.1e-03, |v - gain/(1-g) - h| = 1.6e-03\ngamma 0.999: |(1-g)v - gain| = 3.1e-04, |v - gain/(1-g) - h| = 1.6e-04\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 9.55,
+     "stdout": "lambda = (1-gamma) * min eig(Phi'D Phi) = 0.0392 <= min eig of sym(A) = 0.3930\nalpha 0.040: stationary E||theta - theta*||^2 = 0.0616, MSE/alpha = 1.54, bound alpha G^2/(2 lambda) = 3.03\nalpha 0.020: stationary E||theta - theta*||^2 = 0.0284, MSE/alpha = 1.42, bound alpha G^2/(2 lambda) = 1.08\nalpha 0.010: stationary E||theta - theta*||^2 = 0.0139, MSE/alpha = 1.39, bound alpha G^2/(2 lambda) = 0.46\nalpha 0.005: stationary E||theta - theta*||^2 = 0.0064, MSE/alpha = 1.28, bound alpha G^2/(2 lambda) = 0.20\ngamma 0.90, N=  10 per pair: (1-g)|Vhat* - V*| = 0.0139, (1-g)|V* - V^pihat| = 0.0083\ngamma 0.90, N=  40 per pair: (1-g)|Vhat* - V*| = 0.0064, (1-g)|V* - V^pihat| = 0.0000\ngamma 0.90, N= 160 per pair: (1-g)|Vhat* - V*| = 0.0041, (1-g)|V* - V^pihat| = 0.0005\ngamma 0.90, N= 640 per pair: (1-g)|Vhat* - V*| = 0.0018, (1-g)|V* - V^pihat| = 0.0000\ngamma 0.99, N=  10 per pair: (1-g)|Vhat* - V*| = 0.0074, (1-g)|V* - V^pihat| = 0.0043\ngamma 0.99, N=  40 per pair: (1-g)|Vhat* - V*| = 0.0035, (1-g)|V* - V^pihat| = 0.0000\ngamma 0.99, N= 160 per pair: (1-g)|Vhat* - V*| = 0.0025, (1-g)|V* - V^pihat| = 0.0000\ngamma 0.99, N= 640 per pair: (1-g)|Vhat* - V*| = 0.0010, (1-g)|V* - V^pihat| = 0.0000\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 2.83,
+     "stdout": "n=  100: median ||theta - theta_TD||^2 LSTD 0.0643; TD(0) steps 0.003/0.01/0.03: 0.8673 / 0.5981 / 0.2264\nn= 1000: median ||theta - theta_TD||^2 LSTD 0.0058; TD(0) steps 0.003/0.01/0.03: 0.2125 / 0.0281 / 0.1151\nn=10000: median ||theta - theta_TD||^2 LSTD 0.0004; TD(0) steps 0.003/0.01/0.03: 0.0048 / 0.0186 / 0.0541\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.33,
+     "stdout": "Baird: min real eigenvalue of A = -0.2393; max |value| after expected updates: {'TD': '677', 'GTD2': '1.94', 'TDC': '1.94', 'slowest GTD mode': '2.37e-05'}\ntwo-state, gamma 0.9, penalty 0.0, target period    1: growth factor per period 1.040\ntwo-state, gamma 0.9, penalty 0.0, target period   10: growth factor per period 1.321\ntwo-state, gamma 0.9, penalty 0.0, target period 1000: growth factor per period 1.800\ntwo-state, gamma 0.9, penalty 0.5, target period    1: growth factor per period 1.015\ntwo-state, gamma 0.9, penalty 0.5, target period   10: growth factor per period 1.108\ntwo-state, gamma 0.9, penalty 0.5, target period 1000: growth factor per period 1.200\ntwo-state, gamma 0.9, penalty 1.0, target period    1: growth factor per period 0.990\ntwo-state, gamma 0.9, penalty 1.0, target period   10: growth factor per period 0.935\ntwo-state, gamma 0.9, penalty 1.0, target period 1000: growth factor per period 0.900\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.93,
+     "stdout": "charge if P(low) exceeds 0.35; value at P(low)=0: 22.02, at 1: 17.62\nlamp after a delivery from full: red -> 0.889, green -> 0.182\nbelief rule:       22.09 +- 0.04\ntrust the lamp:    21.65 +- 0.04\nignore everything: 15.00 +- 0.05\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 2.87,
+     "stdout": "exact: careful [25. 20.]  bold [15.  5.]\ncorrect                  careful [24.97 19.98]  bold [14.98  5.04]  (spread over seeds <= 0.05)\nlimit treated as end     careful [14.3   8.56]  bold [14.26  4.57]  (spread over seeds <= 0.04)\nobservation after reset  careful [26.49 21.19]  bold [15.86  6.05]  (spread over seeds <= 0.08)\nend not masked           careful [24.97 19.98]  bold [26.98 23.01]  (spread over seeds <= 0.04)\nreward shifted by one    careful [25.37 27.3 ]  bold [13.83 11.7 ]  (spread over seeds <= 0.05)\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 20.26,
+     "stdout": "exact values at x = 0, 0.5, 1: [12.58 11.5   8.24]\nlimit treated as end: False values [12.51 11.55  8.25] +- [0.58 0.41 0.71], explained variance 0.62\nlimit treated as end: True  values [6.06 5.39 2.99] +- [0.27 0.3  0.69], explained variance 0.54\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.71,
+     "stdout": "offset     0, centred False,   2000 steps: gap error  1.51, level error   283.53\noffset     0, centred False,  20000 steps: gap error  0.29, level error     7.79\noffset     0, centred True ,   2000 steps: gap error  0.25, level error    11.37\noffset     0, centred True ,  20000 steps: gap error  0.27, level error     9.42\noffset   100, centred False,   2000 steps: gap error 32.75, level error  6340.96\noffset   100, centred False,  20000 steps: gap error  0.49, level error    72.67\noffset   100, centred True ,   2000 steps: gap error  0.25, level error    11.37\noffset   100, centred True ,  20000 steps: gap error  0.27, level error     9.42\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.54,
+     "stdout": "value iteration sweeps: 40  policy iteration iterations: 2  same values: True\ncontraction ratio: 0.6221432501359525 <= 0.95\nMC       max error vs exact V^pi: 0.0506\nTD(0)    max error vs exact V^pi: 0.0761\nTD(0.8)  max error vs exact V^pi: 0.0558\nGAE matches the discounted error sum and respects truncation boundaries\n"
+    },
+    {
+     "block": 19,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 9,
+     "block": 20,
      "status": "pass",
-     "seconds": 0.04,
-     "stdout": "Q1 max observed contraction ratio: 0.3505 <= gamma = 0.9\nQ1 iterations for gamma=0.99, eps=0.01: 917\nQ2 policy iteration steps: 2  max |V_PI - V_VI|: 7.105427357601002e-15\nQ3 0.99^100, 0.99^500: 0.366 0.0066\nQ4 same greedy policy: True  max |Q' - (Q - Phi)|: 4.440892098500626e-15\nQ5 batch MC V(A), V(B): 0.0 0.75  batch TD V(A), V(B): 0.75 0.75\nQ6 forward vs backward total updates: 8.881784197001252e-16\nQ9 gamma^3 = 0.729  step-cost version: 0.7\n"
+     "seconds": 0.12,
+     "stdout": "Q1 max observed contraction ratio: 0.3505 <= gamma = 0.9\nQ1 iterations for gamma=0.99, eps=0.01: 917\nQ2 policy iteration steps: 2  max |V_PI - V_VI|: 7.993605777301127e-15\nQ3 0.99^100, 0.99^500: 0.366 0.0066\nQ4 same greedy policy: True  max |Q' - (Q - Phi)|: 4.440892098500626e-15\nQ5 batch MC V(A), V(B): 0.0 0.75  batch TD V(A), V(B): 0.75 0.75\nQ6 forward vs backward total updates: 8.881784197001252e-16\nQ9 gamma^3 = 0.729  step-cost version: 0.7\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.1,
+     "stdout": "die game: value 21.132, roll while the total is at most 53; indifferent at [54]\ntwo players: the first rolls while the total is at most 77, value 15.277\nreset game, stop at 50, 100, 200: [53.0, 103.0, 203.0]\ncoin game, 100 flips: 73.779; if the bias were known: 75\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "heta - theta*||^2 = 0.0284, MSE/alpha = 1.42, bound alpha G^2/(2 lambda) = 1.08\nalpha 0.010: stationary E||theta - theta*||^2 = 0.0139, MSE/alpha = 1.39, bound alpha G^2/(2 lambda) = 0.46\nalpha 0.005: stationary E||theta - theta*||^2 = 0.0064, MSE/alpha = 1.28, bound alpha G^2/(2 lambda) = 0.20\ngamma 0.90, N=  10 per pair: (1-g)|Vhat* - V*| = 0.0139, (1-g)|V* - V^pihat| = 0.0083\ngamma 0.90, N=  40 per pair: (1-g)|Vhat* - V*| = 0.0064, (1-g)|V* - V^pihat| = 0.0000\ngamma 0.90, N= 160 per pair: (1-g)|Vhat* - V*| = 0.0041, (1-g)|V* - V^pihat| = 0.0005\ngamma 0.90, N= 640 per pair: (1-g)|Vhat* - V*| = 0.0018, (1-g)|V* - V^pihat| = 0.0000\ngamma 0.99, N=  10 per pair: (1-g)|Vhat* - V*| = 0.0074, (1-g)|V* - V^pihat| = 0.0043\ngamma 0.99, N=  40 per pair: (1-g)|Vhat* - V*| = 0.0035, (1-g)|V* - V^pihat| = 0.0000\ngamma 0.99, N= 160 per pair: (1-g)|Vhat* - V*| = 0.0025, (1-g)|V* - V^pihat| = 0.0000\ngamma 0.99, N= 640 per pair: (1-g)|Vhat* - V*| = 0.0010, (1-g)|V* - V^pihat| = 0.0000\nn=  100: median ||theta - theta_TD||^2 LSTD 0.0643; TD(0) steps 0.003/0.01/0.03: 0.8673 / 0.5981 / 0.2264\nn= 1000: median ||theta - theta_TD||^2 LSTD 0.0058; TD(0) steps 0.003/0.01/0.03: 0.2125 / 0.0281 / 0.1151\nn=10000: median ||theta - theta_TD||^2 LSTD 0.0004; TD(0) steps 0.003/0.01/0.03: 0.0048 / 0.0186 / 0.0541\nBaird: min real eigenvalue of A = -0.2393; max |value| after expected updates: {'TD': '677', 'GTD2': '1.94', 'TDC': '1.94', 'slowest GTD mode': '2.37e-05'}\ntwo-state, gamma 0.9, penalty 0.0, target period    1: growth factor per period 1.040\ntwo-state, gamma 0.9, penalty 0.0, target period   10: growth factor per period 1.321\ntwo-state, gamma 0.9, penalty 0.0, target period 1000: growth factor per period 1.800\ntwo-state, gamma 0.9, penalty 0.5, target period    1: growth factor per period 1.015\ntwo-state, gamma 0.9, penalty 0.5, target period   10: growth factor per period 1.108\ntwo-state, gamma 0.9, penalty 0.5, target period 1000: growth factor per period 1.200\ntwo-state, gamma 0.9, penalty 1.0, target period    1: growth factor per period 0.990\ntwo-state, gamma 0.9, penalty 1.0, target period   10: growth factor per period 0.935\ntwo-state, gamma 0.9, penalty 1.0, target period 1000: growth factor per period 0.900\nvalue iteration sweeps: 40  policy iteration iterations: 2  same values: True\ncontraction ratio: 0.6221432501359525 <= 0.95\nMC       max error vs exact V^pi: 0.0506\nTD(0)    max error vs exact V^pi: 0.0761\nTD(0.8)  max error vs exact V^pi: 0.0558\nGAE matches the discounted error sum and respects truncation boundaries\nQ1 max observed contraction ratio: 0.3505 <= gamma = 0.9\nQ1 iterations for gamma=0.99, eps=0.01: 917\nQ2 policy iteration steps: 2  max |V_PI - V_VI|: 7.105427357601002e-15\nQ3 0.99^100, 0.99^500: 0.366 0.0066\nQ4 same greedy policy: True  max |Q' - (Q - Phi)|: 4.440892098500626e-15\nQ5 batch MC V(A), V(B): 0.0 0.75  batch TD V(A), V(B): 0.75 0.75\nQ6 forward vs backward total updates: 8.881784197001252e-16\nQ9 gamma^3 = 0.729  step-cost version: 0.7\n",
+   "stdout_tail": "r period 1.200\ntwo-state, gamma 0.9, penalty 1.0, target period    1: growth factor per period 0.990\ntwo-state, gamma 0.9, penalty 1.0, target period   10: growth factor per period 0.935\ntwo-state, gamma 0.9, penalty 1.0, target period 1000: growth factor per period 0.900\ncharge if P(low) exceeds 0.35; value at P(low)=0: 22.02, at 1: 17.62\nlamp after a delivery from full: red -> 0.889, green -> 0.182\nbelief rule:       22.09 +- 0.04\ntrust the lamp:    21.65 +- 0.04\nignore everything: 15.00 +- 0.05\nexact: careful [25. 20.]  bold [15.  5.]\ncorrect                  careful [24.97 19.98]  bold [14.98  5.04]  (spread over seeds <= 0.05)\nlimit treated as end     careful [14.3   8.56]  bold [14.26  4.57]  (spread over seeds <= 0.04)\nobservation after reset  careful [26.49 21.19]  bold [15.86  6.05]  (spread over seeds <= 0.08)\nend not masked           careful [24.97 19.98]  bold [26.98 23.01]  (spread over seeds <= 0.04)\nreward shifted by one    careful [25.37 27.3 ]  bold [13.83 11.7 ]  (spread over seeds <= 0.05)\nexact values at x = 0, 0.5, 1: [12.58 11.5   8.24]\nlimit treated as end: False values [12.51 11.55  8.25] +- [0.58 0.41 0.71], explained variance 0.62\nlimit treated as end: True  values [6.06 5.39 2.99] +- [0.27 0.3  0.69], explained variance 0.54\noffset     0, centred False,   2000 steps: gap error  1.51, level error   283.53\noffset     0, centred False,  20000 steps: gap error  0.29, level error     7.79\noffset     0, centred True ,   2000 steps: gap error  0.25, level error    11.37\noffset     0, centred True ,  20000 steps: gap error  0.27, level error     9.42\noffset   100, centred False,   2000 steps: gap error 32.75, level error  6340.96\noffset   100, centred False,  20000 steps: gap error  0.49, level error    72.67\noffset   100, centred True ,   2000 steps: gap error  0.25, level error    11.37\noffset   100, centred True ,  20000 steps: gap error  0.27, level error     9.42\nvalue iteration sweeps: 40  policy iteration iterations: 2  same values: True\ncontraction ratio: 0.6221432501359525 <= 0.95\nMC       max error vs exact V^pi: 0.0506\nTD(0)    max error vs exact V^pi: 0.0761\nTD(0.8)  max error vs exact V^pi: 0.0558\nGAE matches the discounted error sum and respects truncation boundaries\nQ1 max observed contraction ratio: 0.3505 <= gamma = 0.9\nQ1 iterations for gamma=0.99, eps=0.01: 917\nQ2 policy iteration steps: 2  max |V_PI - V_VI|: 7.993605777301127e-15\nQ3 0.99^100, 0.99^500: 0.366 0.0066\nQ4 same greedy policy: True  max |Q' - (Q - Phi)|: 4.440892098500626e-15\nQ5 batch MC V(A), V(B): 0.0 0.75  batch TD V(A), V(B): 0.75 0.75\nQ6 forward vs backward total updates: 8.881784197001252e-16\nQ9 gamma^3 = 0.729  step-cost version: 0.7\ndie game: value 21.132, roll while the total is at most 53; indifferent at [54]\ntwo players: the first rolls while the total is at most 77, value 15.277\nreset game, stop at 50, 100, 200: [53.0, 103.0, 203.0]\ncoin game, 100 flips: 73.779; if the bias were known: 75\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
