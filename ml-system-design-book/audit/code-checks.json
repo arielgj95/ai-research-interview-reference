@@ -3236,64 +3236,142 @@
  },
  {
   "file": "chapters/93-multimodal-generative-media.md",
-  "python_fences": 8,
+  "python_fences": 21,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "9a60c870b2067936edfe555149e05adf8a2c5ddf8cea89af703d585f9355b098",
+  "python_code_sha256": "cc3e38091f19dc1cb5160013e748f63fa6292b29e3e1c2810275ef7773617032",
   "execution": {
    "status": "pass",
-   "seconds": 5.1,
+   "seconds": 28.6,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.06,
-     "stdout": "image 1024x1024         N =    4096: attention/linear   0.34 (N/(6d)   0.33 if P=12Ld^2), step    0.05 s, 50 steps with guidance    0.1 accelerator-minutes\nimage 2048x2048         N =   16384: attention/linear   1.34 (N/(6d)   1.33 if P=12Ld^2), step    0.38 s, 50 steps with guidance    0.6 accelerator-minutes\nvideo 5 s 480p 24 fps   N =   49290: attention/linear   1.68 (N/(6d)   1.78 if P=12Ld^2), step    8.58 s, 50 steps with guidance   14.3 accelerator-minutes\nvideo 5 s 720p 24 fps   N =  111600: attention/linear   3.80 (N/(6d)   4.04 if P=12Ld^2), step   34.80 s, 50 steps with guidance   58.0 accelerator-minutes\nvideo 10 s 720p 24 fps  N =  219600: attention/linear   7.47 (N/(6d)   7.94 if P=12Ld^2), step  120.94 s, 50 steps with guidance  201.6 accelerator-minutes\n"
+     "seconds": 4.79,
+     "stdout": "steps  clean mugs  clean red  spread of place  distance to 1000 steps\n    1       0.000      0.000             0.00                   1.036\n    2       0.897      0.874             0.50                   0.503\n    4       0.987      0.849             0.72                   0.255\n    8       0.990      0.821             0.85                   0.130\n   16       0.995      0.811             0.92                   0.066\n   32       0.997      0.805             0.96                   0.033\n   64       0.997      0.802             0.98                   0.016\none step: mean colour 1.20, spread 0.000\nguidance (50 steps): red share, mean colour of red ones, spread of colour\n  w = 0: 0.503  1.98  0.25\n  w = 1: 0.806  1.99  0.25\n  w = 2: 0.949  2.07  0.21\n  w = 4: 0.997  2.22  0.17\n  w = 8: 1.000  2.43  0.14\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.22,
-     "stdout": "30-step model, compute-bound (t0 10 ms, 50 ms per image)\n  load 0.4/s no batching  : served  0.38/s, p50   2.89 s, p95    7.88 s\n  load 0.4/s request-level: served  0.38/s, p50   4.30 s, p95    9.19 s\n  load 0.4/s step-level   : served  0.38/s, p50   3.27 s, p95    8.71 s\n  load 0.6/s no batching  : served  0.55/s, p50  69.06 s, p95  173.05 s\n  load 0.6/s request-level: served  0.58/s, p50   9.44 s, p95   21.66 s\n  load 0.6/s step-level   : served  0.58/s, p50   9.60 s, p95   19.48 s\n4-step distilled, overhead-bound (t0 60 ms, 10 ms per image)\n  load 2.0/s no batching  : served  1.98/s, p50   0.34 s, p95    0.95 s\n  load 2.0/s request-level: served  1.98/s, p50   1.16 s, p95    1.44 s\n  load 2.0/s step-level   : served  1.98/s, p50   0.31 s, p95    0.40 s\n  load 6.0/s no batching  : served  3.57/s, p50 801.63 s, p95 1519.05 s\n  load 6.0/s request-level: served  5.96/s, p50   0.99 s, p95    1.48 s\n  load 6.0/s step-level   : served  5.96/s, p50   0.40 s, p95    0.53 s\n"
+     "seconds": 3.42,
+     "stdout": "teacher, 50 steps, guided  calls 100  clean mugs 0.999  red 0.948  spread of place 0.98\nteacher, 4 steps, guided   calls   8  clean mugs 0.998  red 0.977  spread of place 0.72\nteacher, 1 step, guided    calls   2  clean mugs 1.000  red 1.000  spread of place 0.00\nstudent, 1 step            calls   1  clean mugs 0.970  red 0.930  spread of place 0.98\n"
     },
     {
      "block": 3,
+     "status": "pass",
+     "seconds": 3.35,
+     "stdout": "48 steps, no cache                 cost  48.0  distance to the exact result 0.022  clean mugs 0.996\n48 steps, whole output for 2       cost  24.0  distance to the exact result 0.044  clean mugs 0.996\n    largest gap to 24 plain steps: 6e-14\n48 steps, whole output for 4       cost  12.0  distance to the exact result 0.087  clean mugs 0.994\n    largest gap to 12 plain steps: 1e-12\n48 steps, whole output for 8       cost   6.0  distance to the exact result 0.172  clean mugs 0.987\n    largest gap to 6 plain steps: 2e-13\n48 steps, deep part for 2          cost  28.8  distance to the exact result 0.031  clean mugs 0.995\n    29 plain steps                 cost  28.8  distance to the exact result 0.036  clean mugs 0.997\n48 steps, deep part for 4          cost  19.2  distance to the exact result 0.052  clean mugs 0.988\n    19 plain steps                 cost  19.2  distance to the exact result 0.055  clean mugs 0.996\n48 steps, deep part for 8          cost  14.4  distance to the exact result 0.096  clean mugs 0.970\n    14 plain steps                 cost  14.4  distance to the exact result 0.075  clean mugs 0.994\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "image 1024x1024         N =    4096: attention/linear   0.34 (N/(6d)   0.33 if P=12Ld^2), step    0.05 s, 50 steps with guidance    0.1 accelerator-minutes\nimage 2048x2048         N =   16384: attention/linear   1.34 (N/(6d)   1.33 if P=12Ld^2), step    0.38 s, 50 steps with guidance    0.6 accelerator-minutes\nvideo 5 s 480p 24 fps   N =   49290: attention/linear   1.68 (N/(6d)   1.78 if P=12Ld^2), step    8.58 s, 50 steps with guidance   14.3 accelerator-minutes\nvideo 5 s 720p 24 fps   N =  111600: attention/linear   3.80 (N/(6d)   4.04 if P=12Ld^2), step   34.80 s, 50 steps with guidance   58.0 accelerator-minutes\nvideo 10 s 720p 24 fps  N =  219600: attention/linear   7.47 (N/(6d)   7.94 if P=12Ld^2), step  120.94 s, 50 steps with guidance  201.6 accelerator-minutes\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.21,
+     "stdout": "30-step model, compute-bound (t0 10 ms, 50 ms per image)\n  load 0.4/s no batching  : served  0.38/s, p50   2.89 s, p95    7.88 s\n  load 0.4/s request-level: served  0.38/s, p50   4.30 s, p95    9.19 s\n  load 0.4/s step-level   : served  0.38/s, p50   3.27 s, p95    8.71 s\n  load 0.6/s no batching  : served  0.55/s, p50  69.06 s, p95  173.05 s\n  load 0.6/s request-level: served  0.58/s, p50   9.44 s, p95   21.66 s\n  load 0.6/s step-level   : served  0.58/s, p50   9.60 s, p95   19.48 s\n4-step distilled, overhead-bound (t0 60 ms, 10 ms per image)\n  load 2.0/s no batching  : served  1.98/s, p50   0.34 s, p95    0.95 s\n  load 2.0/s request-level: served  1.98/s, p50   1.16 s, p95    1.44 s\n  load 2.0/s step-level   : served  1.98/s, p50   0.31 s, p95    0.40 s\n  load 6.0/s no batching  : served  3.57/s, p50 801.63 s, p95 1519.05 s\n  load 6.0/s request-level: served  5.96/s, p50   0.99 s, p95    1.48 s\n  load 6.0/s step-level   : served  5.96/s, p50   0.40 s, p95    0.53 s\n"
+    },
+    {
+     "block": 6,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 4,
-     "status": "pass",
-     "seconds": 3.35,
-     "stdout": "threshold 4.753: nominal false-positive rate 1.0e-06\nunmarked content: mean score -0.003, sd 0.991, share above 2.326 (nominal 0.01) 0.0097\nno edit                        mean score  6.37 (predicted  6.39), detected at 1e-6 FPR: 0.941\nnoise sd 0.5                   mean score  5.71 (predicted  5.72), detected at 1e-6 FPR: 0.826\n40% of coefficients destroyed  mean score  3.82 (predicted  3.84), detected at 1e-6 FPR: 0.171\n70% destroyed + noise 0.5      mean score  1.87 (predicted  1.85), detected at 1e-6 FPR: 0.000\n90% destroyed                  mean score  0.64 (predicted  0.64), detected at 1e-6 FPR: 0.000\n"
-    },
-    {
-     "block": 5,
-     "status": "pass",
-     "seconds": 1.27,
-     "stdout": "n =   500: mean Frechet distance 1.2763 (sd over 20 runs 0.1133)\nn =  1000: mean Frechet distance 0.6859 (sd over 20 runs 0.0600)\nn =  2000: mean Frechet distance 0.4270 (sd over 20 runs 0.0283)\nn =  5000: mean Frechet distance 0.2742 (sd over 20 runs 0.0184)\nn = 20000: mean Frechet distance 0.1918 (sd over 20 runs 0.0092)\nexact 0.1644; linear-in-1/n fit on n = 500..2000 extrapolates to 0.1318 (bias coefficient 570/n)\nexact 0.1644; linear-in-1/n fit on n = 2000..20000 extrapolates to 0.1674 (bias coefficient 521/n)\nunbiased MMD^2 between two samples of one distribution, n = 100: mean +0.00016, sd 0.00232\nunbiased MMD^2 between two samples of one distribution, n = 400: mean +0.00004, sd 0.00057\n"
-    },
-    {
-     "block": 6,
-     "status": "pass",
-     "seconds": 0.02,
-     "stdout": "30 steps + guidance           : 1.13e+15 FLOPs/image,  2.83 s/image on one GPU, ~  981 GPUs at peak\n30 steps, guidance-distilled  : 5.65e+14 FLOPs/image,  1.41 s/image on one GPU, ~  491 GPUs at peak\n4-step distilled              : 7.54e+13 FLOPs/image,  0.19 s/image on one GPU, ~   65 GPUs at peak\n1-step distilled              : 1.88e+13 FLOPs/image,  0.05 s/image on one GPU, ~   16 GPUs at peak\n"
-    },
-    {
      "block": 7,
      "status": "pass",
-     "seconds": 0.19,
-     "stdout": "n=   200: Frechet distance between two samples of one distribution 8.739\nn=  1000: Frechet distance between two samples of one distribution 1.670\nn=  5000: Frechet distance between two samples of one distribution 0.334\nn= 20000: Frechet distance between two samples of one distribution 0.089\nn=20000 with a real mean shift of 0.1 per dimension: 0.763\n"
+     "seconds": 0.02,
+     "stdout": "4160 jobs, 47760 s of work, 8 machines\nfirst come     shops wait: median 3710.6 s, 95% 5102.5 s; first 20 minutes: studio 0%, catalogue 100%\nfewest jobs    shops wait: median    5.3 s, 95%   63.8 s; first 20 minutes: studio 79%, catalogue 4%\nleast seconds  shops wait: median    2.9 s, 95%    5.7 s; first 20 minutes: studio 42%, catalogue 42%\n"
     },
     {
      "block": 8,
      "status": "pass",
      "seconds": 0.0,
+     "stdout": "late result accepted: False\nresult of the new worker accepted: True\ncancel a running job: cancelled\nthe worker may go on: False\ncancel a finished job: done url-2\njob that always crashes: failed 3\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.07,
+     "stdout": "link 0.0: missed by the first 0.309, by the second 0.303, by both 0.090; good requests stopped 0.045; stopped ones that were bad 0.039\nlink 0.8: missed by the first 0.299, by the second 0.300, by both 0.208; good requests stopped 0.036; stopped ones that were bad 0.042\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 1.8,
+     "stdout": "start  noise share  became red  place kept (correlation)  mean move of place\n 0.95         0.05       0.000                      1.00                0.04\n 0.80         0.20       0.000                      0.97                0.20\n 0.60         0.40       0.010                      0.83                0.46\n 0.40         0.60       0.321                      0.56                0.74\n 0.20         0.80       0.835                      0.25                0.96\n 0.00         1.00       0.987                      0.01                1.10\nmasked edit: became red 0.985, largest move of place 0.0e+00\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 3.96,
+     "stdout": "edit  chain  fresh from the original  chain with pasting\n   1  0.051                    0.051               0.000\n   2  0.075                    0.057               0.000\n   5  0.132                    0.079               0.000\n  10  0.272                    0.122               0.000\nspread of the pixels: 0.34\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 3.64,
+     "stdout": "variant                 my mug: colour  place (spread)   'red mug' still red\nbefore                   -1.95 (0.36)  -0.45 (1.87)                1.00\na new word only          -0.00 (0.34)   0.77 (0.78)                1.00\nall weights              -0.02 (0.05)   1.48 (0.08)                0.41\nall weights + memory     -0.02 (0.06)   1.48 (0.12)                1.00\nlow rank + memory        -0.04 (0.11)   1.53 (0.15)                1.00\nnumbers in the model: 19394  in the low-rank part: 1024 + 16 for the new word\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.69,
+     "stdout": "3600 votes on 150 prompts\nnew   against old: strength +0.31, wins 0.577; 95% if votes were independent +0.23..+0.41, by prompt +0.14..+0.49\nfast  against old: strength -0.14, wins 0.464; 95% if votes were independent -0.24..-0.05, by prompt -0.31..+0.02\nA shows the best of 1, B the best of 1: A wins 0.362\nA shows the best of 8, B the best of 1: A wins 0.783\nA shows the best of 8, B the best of 8: A wins 0.279\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 1.7,
+     "stdout": "n =   500: mean Frechet distance 1.2763 (sd over 20 runs 0.1133)\nn =  1000: mean Frechet distance 0.6859 (sd over 20 runs 0.0600)\nn =  2000: mean Frechet distance 0.4270 (sd over 20 runs 0.0283)\nn =  5000: mean Frechet distance 0.2742 (sd over 20 runs 0.0184)\nn = 20000: mean Frechet distance 0.1918 (sd over 20 runs 0.0092)\nexact 0.1644; linear-in-1/n fit on n = 500..2000 extrapolates to 0.1318 (bias coefficient 570/n)\nexact 0.1644; linear-in-1/n fit on n = 2000..20000 extrapolates to 0.1674 (bias coefficient 521/n)\nunbiased MMD^2 between two samples of one distribution, n = 100: mean +0.00016, sd 0.00232\nunbiased MMD^2 between two samples of one distribution, n = 400: mean +0.00004, sd 0.00057\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "seconds   all at once   segments of 5 s that also see the last second\n      5       4.6 min       4.6 min\n     10      16.1 min      10.1 min\n     20      59.7 min      21.0 min\n     60     509.4 min      64.8 min\npiece in 120 ms, start with 1 ready: 0.05 stops per minute\npiece in 120 ms, start with 3 ready: 0.00 stops per minute\npiece in 155 ms, start with 1 ready: 0.98 stops per minute\npiece in 155 ms, start with 3 ready: 0.00 stops per minute\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 3.9,
+     "stdout": "threshold 4.753: nominal false-positive rate 1.0e-06\nunmarked content: mean score -0.003, sd 0.991, share above 2.326 (nominal 0.01) 0.0097\nno edit                        mean score  6.37 (predicted  6.39), detected at 1e-6 FPR: 0.941\nnoise sd 0.5                   mean score  5.71 (predicted  5.72), detected at 1e-6 FPR: 0.826\n40% of coefficients destroyed  mean score  3.82 (predicted  3.84), detected at 1e-6 FPR: 0.171\n70% destroyed + noise 0.5      mean score  1.87 (predicted  1.85), detected at 1e-6 FPR: 0.000\n90% destroyed                  mean score  0.64 (predicted  0.64), detected at 1e-6 FPR: 0.000\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "original:       valid: made with generator\nre-saved:       note is genuine, but the picture is not the one it describes\ntext changed:   note was changed\nnote removed:   note was lost, found again by the mark: generator\nall removed:    nothing known (which proves nothing)\nwashed:         conflict: the note says camera, the mark says generator\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "30 steps + guidance           : 1.13e+15 FLOPs/image,  2.83 s/image on one GPU, ~  981 GPUs at peak\n30 steps, guidance-distilled  : 5.65e+14 FLOPs/image,  1.41 s/image on one GPU, ~  491 GPUs at peak\n4-step distilled              : 7.54e+13 FLOPs/image,  0.19 s/image on one GPU, ~   65 GPUs at peak\n1-step distilled              : 1.88e+13 FLOPs/image,  0.05 s/image on one GPU, ~   16 GPUs at peak\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.28,
+     "stdout": "n=   200: Frechet distance between two samples of one distribution 8.739\nn=  1000: Frechet distance between two samples of one distribution 1.670\nn=  5000: Frechet distance between two samples of one distribution 0.334\nn= 20000: Frechet distance between two samples of one distribution 0.089\nn=20000 with a real mean shift of 0.1 per dimension: 0.763\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.0,
      "stdout": "336x336:   1152 tokens tiled ( 0.16 PFLOPs of prefill for a 70B model), 576 tokens single crop\n1024x768:   7488 tokens tiled ( 1.05 PFLOPs of prefill for a 70B model), 576 tokens single crop\n2048x1536:  20736 tokens tiled ( 2.90 PFLOPs of prefill for a 70B model), 576 tokens single crop\n4096x3072:  75456 tokens tiled (10.56 PFLOPs of prefill for a 70B model), 576 tokens single crop\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.31,
+     "stdout": "small examples: all correct\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "evel   : served  0.58/s, p50   9.60 s, p95   19.48 s\n4-step distilled, overhead-bound (t0 60 ms, 10 ms per image)\n  load 2.0/s no batching  : served  1.98/s, p50   0.34 s, p95    0.95 s\n  load 2.0/s request-level: served  1.98/s, p50   1.16 s, p95    1.44 s\n  load 2.0/s step-level   : served  1.98/s, p50   0.31 s, p95    0.40 s\n  load 6.0/s no batching  : served  3.57/s, p50 801.63 s, p95 1519.05 s\n  load 6.0/s request-level: served  5.96/s, p50   0.99 s, p95    1.48 s\n  load 6.0/s step-level   : served  5.96/s, p50   0.40 s, p95    0.53 s\nthreshold 4.753: nominal false-positive rate 1.0e-06\nunmarked content: mean score -0.003, sd 0.991, share above 2.326 (nominal 0.01) 0.0097\nno edit                        mean score  6.37 (predicted  6.39), detected at 1e-6 FPR: 0.941\nnoise sd 0.5                   mean score  5.71 (predicted  5.72), detected at 1e-6 FPR: 0.826\n40% of coefficients destroyed  mean score  3.82 (predicted  3.84), detected at 1e-6 FPR: 0.171\n70% destroyed + noise 0.5      mean score  1.87 (predicted  1.85), detected at 1e-6 FPR: 0.000\n90% destroyed                  mean score  0.64 (predicted  0.64), detected at 1e-6 FPR: 0.000\nn =   500: mean Frechet distance 1.2763 (sd over 20 runs 0.1133)\nn =  1000: mean Frechet distance 0.6859 (sd over 20 runs 0.0600)\nn =  2000: mean Frechet distance 0.4270 (sd over 20 runs 0.0283)\nn =  5000: mean Frechet distance 0.2742 (sd over 20 runs 0.0184)\nn = 20000: mean Frechet distance 0.1918 (sd over 20 runs 0.0092)\nexact 0.1644; linear-in-1/n fit on n = 500..2000 extrapolates to 0.1318 (bias coefficient 570/n)\nexact 0.1644; linear-in-1/n fit on n = 2000..20000 extrapolates to 0.1674 (bias coefficient 521/n)\nunbiased MMD^2 between two samples of one distribution, n = 100: mean +0.00016, sd 0.00232\nunbiased MMD^2 between two samples of one distribution, n = 400: mean +0.00004, sd 0.00057\n30 steps + guidance           : 1.13e+15 FLOPs/image,  2.83 s/image on one GPU, ~  981 GPUs at peak\n30 steps, guidance-distilled  : 5.65e+14 FLOPs/image,  1.41 s/image on one GPU, ~  491 GPUs at peak\n4-step distilled              : 7.54e+13 FLOPs/image,  0.19 s/image on one GPU, ~   65 GPUs at peak\n1-step distilled              : 1.88e+13 FLOPs/image,  0.05 s/image on one GPU, ~   16 GPUs at peak\nn=   200: Frechet distance between two samples of one distribution 8.739\nn=  1000: Frechet distance between two samples of one distribution 1.670\nn=  5000: Frechet distance between two samples of one distribution 0.334\nn= 20000: Frechet distance between two samples of one distribution 0.089\nn=20000 with a real mean shift of 0.1 per dimension: 0.763\n336x336:   1152 tokens tiled ( 0.16 PFLOPs of prefill for a 70B model), 576 tokens single crop\n1024x768:   7488 tokens tiled ( 1.05 PFLOPs of prefill for a 70B model), 576 tokens single crop\n2048x1536:  20736 tokens tiled ( 2.90 PFLOPs of prefill for a 70B model), 576 tokens single crop\n4096x3072:  75456 tokens tiled (10.56 PFLOPs of prefill for a 70B model), 576 tokens single crop\n",
+   "stdout_tail": "Frechet distance 0.1918 (sd over 20 runs 0.0092)\nexact 0.1644; linear-in-1/n fit on n = 500..2000 extrapolates to 0.1318 (bias coefficient 570/n)\nexact 0.1644; linear-in-1/n fit on n = 2000..20000 extrapolates to 0.1674 (bias coefficient 521/n)\nunbiased MMD^2 between two samples of one distribution, n = 100: mean +0.00016, sd 0.00232\nunbiased MMD^2 between two samples of one distribution, n = 400: mean +0.00004, sd 0.00057\nseconds   all at once   segments of 5 s that also see the last second\n      5       4.6 min       4.6 min\n     10      16.1 min      10.1 min\n     20      59.7 min      21.0 min\n     60     509.4 min      64.8 min\npiece in 120 ms, start with 1 ready: 0.05 stops per minute\npiece in 120 ms, start with 3 ready: 0.00 stops per minute\npiece in 155 ms, start with 1 ready: 0.98 stops per minute\npiece in 155 ms, start with 3 ready: 0.00 stops per minute\nthreshold 4.753: nominal false-positive rate 1.0e-06\nunmarked content: mean score -0.003, sd 0.991, share above 2.326 (nominal 0.01) 0.0097\nno edit                        mean score  6.37 (predicted  6.39), detected at 1e-6 FPR: 0.941\nnoise sd 0.5                   mean score  5.71 (predicted  5.72), detected at 1e-6 FPR: 0.826\n40% of coefficients destroyed  mean score  3.82 (predicted  3.84), detected at 1e-6 FPR: 0.171\n70% destroyed + noise 0.5      mean score  1.87 (predicted  1.85), detected at 1e-6 FPR: 0.000\n90% destroyed                  mean score  0.64 (predicted  0.64), detected at 1e-6 FPR: 0.000\noriginal:       valid: made with generator\nre-saved:       note is genuine, but the picture is not the one it describes\ntext changed:   note was changed\nnote removed:   note was lost, found again by the mark: generator\nall removed:    nothing known (which proves nothing)\nwashed:         conflict: the note says camera, the mark says generator\n30 steps + guidance           : 1.13e+15 FLOPs/image,  2.83 s/image on one GPU, ~  981 GPUs at peak\n30 steps, guidance-distilled  : 5.65e+14 FLOPs/image,  1.41 s/image on one GPU, ~  491 GPUs at peak\n4-step distilled              : 7.54e+13 FLOPs/image,  0.19 s/image on one GPU, ~   65 GPUs at peak\n1-step distilled              : 1.88e+13 FLOPs/image,  0.05 s/image on one GPU, ~   16 GPUs at peak\nn=   200: Frechet distance between two samples of one distribution 8.739\nn=  1000: Frechet distance between two samples of one distribution 1.670\nn=  5000: Frechet distance between two samples of one distribution 0.334\nn= 20000: Frechet distance between two samples of one distribution 0.089\nn=20000 with a real mean shift of 0.1 per dimension: 0.763\n336x336:   1152 tokens tiled ( 0.16 PFLOPs of prefill for a 70B model), 576 tokens single crop\n1024x768:   7488 tokens tiled ( 1.05 PFLOPs of prefill for a 70B model), 576 tokens single crop\n2048x1536:  20736 tokens tiled ( 2.90 PFLOPs of prefill for a 70B model), 576 tokens single crop\n4096x3072:  75456 tokens tiled (10.56 PFLOPs of prefill for a 70B model), 576 tokens single crop\nsmall examples: all correct\n",
    "stderr_tail": ""
   }
  },
