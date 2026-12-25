@@ -4400,34 +4400,124 @@
  },
  {
   "file": "chapters/101-worked-designs-frontier.md",
-  "python_fences": 3,
+  "python_fences": 18,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "8dbffdb649ee77f6e04adbc246efdefca36214141a763b330c5e66403b388c39",
+  "python_code_sha256": "0d6fb41ba344f6755a5992b3cd8ae40dc0e305311b6a20215b7a97fa4b3fee75",
   "execution": {
    "status": "pass",
-   "seconds": 0.2,
+   "seconds": 6.4,
    "blocks": [
     {
      "block": 1,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "hidden check catches 0% of the cheats\n  update  0: cheats 0.01, reward 0.45, really solved 0.41\n  update  5: cheats 0.07, reward 0.48, really solved 0.37\n  update 10: cheats 0.44, reward 0.65, really solved 0.22\n  update 15: cheats 0.89, reward 0.85, really solved 0.05\n  update 20: cheats 0.98, reward 0.90, really solved 0.01\nhidden check catches 40% of the cheats\n  update  0: cheats 0.01, reward 0.45, really solved 0.41\n  update  5: cheats 0.01, reward 0.45, really solved 0.40\n  update 10: cheats 0.02, reward 0.43, really solved 0.40\n  update 15: cheats 0.04, reward 0.45, really solved 0.39\n  update 20: cheats 0.06, reward 0.43, really solved 0.37\nhidden check catches 70% of the cheats\n  update  0: cheats 0.01, reward 0.44, really solved 0.41\n  update  5: cheats 0.00, reward 0.45, really solved 0.40\n  update 10: cheats 0.00, reward 0.43, really solved 0.41\n  update 15: cheats 0.00, reward 0.44, really solved 0.40\n  update 20: cheats 0.00, reward 0.43, really solved 0.39\n"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "clean environment: identical\nleaky environment: differs at step 3 (delivery)\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "price 0.050: large for 0, good answers 4.23 (best possible 4.23), cost 6\nprice 0.030: large for 1, good answers 4.58 (best possible 4.58), cost 15\nprice 0.020: large for 2, good answers 4.82 (best possible 4.82), cost 24\nprice 0.010: large for 3, good answers 4.92 (best possible 4.92), cost 33\nprice 0.005: large for 4, good answers 4.98 (best possible 4.98), cost 42\nprice 0.000: large for 6, good answers 5.01 (best possible 5.01), cost 60\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "small: simple average 0.934, weighted 0.838, true 0.840, worth 46% of its 73852 answers\nlarge: simple average 0.850, weighted 0.931, true 0.936, worth 46% of its 26148 answers\nnew router: estimated 0.919, true 0.920\nanswers seen if the router never deviates: [[71814, 0], [0, 18224]]\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "large filter alone {'asked twice': 1.0, 'caught': 0.95, 'good ones blocked': 0.01, 'precision': 0.0868, 'cost': 50.0}\nsmall, then large {'asked twice': 0.0509, 'caught': 0.9506, 'good ones blocked': 0.001, 'precision': 0.4876, 'cost': 3.5465}\nchunk   8, hold back: first token after 0.22 s, bad tokens shown 0 on average, 0 at most\nchunk   8, show first: first token after 0.02 s, bad tokens shown 7 on average, 11 at most\nchunk  32, hold back: first token after 0.70 s, bad tokens shown 0 on average, 0 at most\nchunk  32, show first: first token after 0.02 s, bad tokens shown 19 on average, 35 at most\nchunk 128, hold back: first token after 2.62 s, bad tokens shown 0 on average, 0 at most\nchunk 128, show first: first token after 0.02 s, bad tokens shown 65 on average, 131 at most\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "fake invoices: 400 requests from 60 accounts\nnew trick with poems: 35 requests from 35 accounts\nin groups too small to be shown: 504 requests\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.12,
+     "stdout": "40 boxes; items read: 2,000,000 in two passes, 40,000,000 if every job reads everything\nneighbours from the same text: original 100%, mixed only in memory 0.39%, in two passes 0.02%, expected 0.02%\ndifferent regions in a batch of 1,000: only in memory 1, two passes 20 of 20\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.15,
+     "stdout": "share kept, items 1 to 10: [0.3  0.3  0.3  0.3  0.3  0.31 0.3  0.3  0.29 0.3 ]\nfrom 0.0 to 0.1: exact change +0.100, estimate by the slope +0.100\nfrom 0.0 to 3.0: exact change +0.995, estimate by the slope +3.000\nfrom 3.0 to 0.0: exact change -0.995, estimate by the slope -0.030\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.92,
+     "stdout": "rho 0.3: 19 costly + 42 cheap runs, variance 0.0507 against 0.0504 with 20 costly runs\nrho 0.6: 18 costly + 95 cheap runs, variance 0.0397 against 0.0505 with 20 costly runs\nrho 0.9: 15 costly + 226 cheap runs, variance 0.0163 against 0.0491 with 20 costly runs\nrho 0.98: 11 costly + 410 cheap runs, variance 0.0060 against 0.0499 with 20 costly runs\nmissed share 41%, rough 95% interval 13% to 58%\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 2.66,
+     "stdout": "ignore  pending runs: 17.5 of 24 runs repeat a pending one, best found 0.871 of the optimum, found it in 29%\nbelieve pending runs:  3.6 of 24 runs repeat a pending one, best found 0.997 of the optimum, found it in 96%\n"
+    },
+    {
+     "block": 11,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 2,
+     "block": 12,
      "status": "pass",
-     "seconds": 0.17,
+     "seconds": 0.04,
+     "stdout": "text: 53.9% of the examples, 60.0% of the tokens\nimage: 44.9% of the examples, 20.0% of the tokens\nvideo: 1.1% of the examples, 20.0% of the tokens\nafter a restart, the same 500 examples: True\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.31,
+     "stdout": "balanced by number: the slowest machine has 2.09 times the average work, so 52% waiting\nbalanced by tokens: the slowest machine has 1.05 times the average work, so 5% waiting\nbalanced by work: the slowest machine has 1.00 times the average work, so 0% waiting\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 1.91,
+     "stdout": "replace  narrowing 1.00: variance after 50 generations 0.60\n10% real narrowing 1.00: variance after 50 generations 0.95\nkeep all narrowing 1.00: variance after 50 generations 0.97\nreplace  narrowing 0.95: variance after 50 generations 0.00\n10% real narrowing 0.95: variance after 50 generations 0.52\nkeep all narrowing 0.95: variance after 50 generations 0.69\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "stored\nstored\nnow: Genoa | on day 50: Rome\nrefused: not said by the user\nstored\ndeleted: ['n2', 'n4']\nrefused: the user has deleted this\nnow: I do not know\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.13,
      "stdout": "Design 1: true pass rate 0.400; raw grader rate 0.440; corrected 0.400 (sd 0.013 vs raw sd 0.011); share of rewarded episodes that failed 0.136\nDesign 2: threshold  -inf: share to large 1.000, quality 0.920, cost per query 15.00\nDesign 2: threshold   0.0: share to large 0.366, quality 0.883, cost per query 6.12\nDesign 2: threshold   1.0: share to large 0.167, quality 0.839, cost per query 3.33\nDesign 2: threshold   inf: share to large 0.000, quality 0.778, cost per query 1.00\nDesign 3: precision of a flag 0.087; flags per million requests 10,940\nDesign 4: 1e9 tokens x 80 layers x 8,192 x 2 bytes = 1.31 PB; one layer at 1% of tokens: 0.16 TB\n"
     },
     {
-     "block": 3,
+     "block": 17,
      "status": "pass",
      "seconds": 0.04,
      "stdout": "all small: quality 0.501 cost 1.0;  all large: quality 0.719 cost 10.0\n 10% to large (cost 1.9): random 0.523  router 0.538  oracle 0.540\n 20% to large (cost 2.8): random 0.544  router 0.573  oracle 0.578\n 30% to large (cost 3.7): random 0.566  router 0.607  oracle 0.613\n 50% to large (cost 5.5): random 0.611  router 0.665  oracle 0.672\nrouter recovers 48% of the large model's quality gain at 30% of traffic\nresidual stream per sequence: 25.8 GB; per million sequences: 25.8 PB\nSAE encoder with 8x expansion: 2.15 B parameters\nstreaming top-k matches the exact top-k for every checked feature\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "Design 1: true pass rate 0.400; raw grader rate 0.440; corrected 0.400 (sd 0.013 vs raw sd 0.011); share of rewarded episodes that failed 0.136\nDesign 2: threshold  -inf: share to large 1.000, quality 0.920, cost per query 15.00\nDesign 2: threshold   0.0: share to large 0.366, quality 0.883, cost per query 6.12\nDesign 2: threshold   1.0: share to large 0.167, quality 0.839, cost per query 3.33\nDesign 2: threshold   inf: share to large 0.000, quality 0.778, cost per query 1.00\nDesign 3: precision of a flag 0.087; flags per million requests 10,940\nDesign 4: 1e9 tokens x 80 layers x 8,192 x 2 bytes = 1.31 PB; one layer at 1% of tokens: 0.16 TB\nall small: quality 0.501 cost 1.0;  all large: quality 0.719 cost 10.0\n 10% to large (cost 1.9): random 0.523  router 0.538  oracle 0.540\n 20% to large (cost 2.8): random 0.544  router 0.573  oracle 0.578\n 30% to large (cost 3.7): random 0.566  router 0.607  oracle 0.613\n 50% to large (cost 5.5): random 0.611  router 0.665  oracle 0.672\nrouter recovers 48% of the large model's quality gain at 30% of traffic\nresidual stream per sequence: 25.8 GB; per million sequences: 25.8 PB\nSAE encoder with 8x expansion: 2.15 B parameters\nstreaming top-k matches the exact top-k for every checked feature\n",
+   "stdout_tail": "3.0: exact change +0.995, estimate by the slope +3.000\nfrom 3.0 to 0.0: exact change -0.995, estimate by the slope -0.030\nrho 0.3: 19 costly + 42 cheap runs, variance 0.0507 against 0.0504 with 20 costly runs\nrho 0.6: 18 costly + 95 cheap runs, variance 0.0397 against 0.0505 with 20 costly runs\nrho 0.9: 15 costly + 226 cheap runs, variance 0.0163 against 0.0491 with 20 costly runs\nrho 0.98: 11 costly + 410 cheap runs, variance 0.0060 against 0.0499 with 20 costly runs\nmissed share 41%, rough 95% interval 13% to 58%\nignore  pending runs: 17.5 of 24 runs repeat a pending one, best found 0.871 of the optimum, found it in 29%\nbelieve pending runs:  3.6 of 24 runs repeat a pending one, best found 0.997 of the optimum, found it in 96%\ntext: 53.9% of the examples, 60.0% of the tokens\nimage: 44.9% of the examples, 20.0% of the tokens\nvideo: 1.1% of the examples, 20.0% of the tokens\nafter a restart, the same 500 examples: True\nbalanced by number: the slowest machine has 2.09 times the average work, so 52% waiting\nbalanced by tokens: the slowest machine has 1.05 times the average work, so 5% waiting\nbalanced by work: the slowest machine has 1.00 times the average work, so 0% waiting\nreplace  narrowing 1.00: variance after 50 generations 0.60\n10% real narrowing 1.00: variance after 50 generations 0.95\nkeep all narrowing 1.00: variance after 50 generations 0.97\nreplace  narrowing 0.95: variance after 50 generations 0.00\n10% real narrowing 0.95: variance after 50 generations 0.52\nkeep all narrowing 0.95: variance after 50 generations 0.69\nstored\nstored\nnow: Genoa | on day 50: Rome\nrefused: not said by the user\nstored\ndeleted: ['n2', 'n4']\nrefused: the user has deleted this\nnow: I do not know\nDesign 1: true pass rate 0.400; raw grader rate 0.440; corrected 0.400 (sd 0.013 vs raw sd 0.011); share of rewarded episodes that failed 0.136\nDesign 2: threshold  -inf: share to large 1.000, quality 0.920, cost per query 15.00\nDesign 2: threshold   0.0: share to large 0.366, quality 0.883, cost per query 6.12\nDesign 2: threshold   1.0: share to large 0.167, quality 0.839, cost per query 3.33\nDesign 2: threshold   inf: share to large 0.000, quality 0.778, cost per query 1.00\nDesign 3: precision of a flag 0.087; flags per million requests 10,940\nDesign 4: 1e9 tokens x 80 layers x 8,192 x 2 bytes = 1.31 PB; one layer at 1% of tokens: 0.16 TB\nall small: quality 0.501 cost 1.0;  all large: quality 0.719 cost 10.0\n 10% to large (cost 1.9): random 0.523  router 0.538  oracle 0.540\n 20% to large (cost 2.8): random 0.544  router 0.573  oracle 0.578\n 30% to large (cost 3.7): random 0.566  router 0.607  oracle 0.613\n 50% to large (cost 5.5): random 0.611  router 0.665  oracle 0.672\nrouter recovers 48% of the large model's quality gain at 30% of traffic\nresidual stream per sequence: 25.8 GB; per million sequences: 25.8 PB\nSAE encoder with 8x expansion: 2.15 B parameters\nstreaming top-k matches the exact top-k for every checked feature\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
