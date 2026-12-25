@@ -35,7 +35,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 96-experimentation-causal-online.md | 22 | 0 | pass | 23.3 |
 | 97-privacy-security-safety-governance.md | 24 | 0 | pass | 38.5 |
 | 98-accelerator-network-performance.md | 23 | 0 | pass | 12.8 |
-| 99-ml-platforms-research-compute-migration.md | 8 | 0 | pass | 0.3 |
+| 99-ml-platforms-research-compute-migration.md | 25 | 0 | pass | 3.6 |
 | 100-worked-designs-product.md | 5 | 0 | pass | 7.8 |
 | 101-worked-designs-frontier.md | 3 | 0 | pass | 0.2 |
 | 102-diagnostic-adversarial-mocks.md | 8 | 0 | pass | 4.4 |

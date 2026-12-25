@@ -4190,64 +4190,166 @@
  },
  {
   "file": "chapters/99-ml-platforms-research-compute-migration.md",
-  "python_fences": 8,
+  "python_fences": 25,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "2848535ead9bd6966cdef71b37467f32e4e1b5003baf1b685527ea96d390ddb1",
+  "python_code_sha256": "e483184801cc36959da7b8bbed1b6553077eef1128dacad460ade814f9f80b93",
   "execution": {
    "status": "pass",
-   "seconds": 0.3,
+   "seconds": 3.6,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.07,
-     "stdout": "mean runtime 11.33 h; mean residual of a running job E[T^2]/(2E[T]) = 14.88 h\ndrain: reservation starts after 64.5 h on average (p90 71.0 h); 25429 GPU-hours idle unless backfilled\npreempt with checkpoints every 0.5 h: starts within minutes, 213 GPU-hours of work lost\npreempt with checkpoints every 2.0 h: starts within minutes, 597 GPU-hours of work lost\n"
+     "seconds": 0.0,
+     "stdout": "releases that rest on the clicks: ['shop page R42']\nreleases that rest on the orders: ['shop page R42', 'stock plan R7']\nsame job again: True | another seed: False\n"
     },
     {
      "block": 2,
+     "status": "pass",
+     "seconds": 0.88,
+     "stdout": "load   own 8 GPUs each   40 GPUs shared\n60%        2.6 minutes        0.0 minutes\n80%       16.8 minutes        0.8 minutes\n90%       57.5 minutes        6.6 minutes\n95%      114.2 minutes       18.6 minutes\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.24,
+     "stdout": "spread : 50.3 GPUs free on average,  0.0 machines completely free\nrandom : 50.3 GPUs free on average,  0.4 machines completely free\npack   : 50.3 GPUs free on average,  4.9 machines completely free\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "first by the local clocks: (3, 'consequence', 'connection reset by rank 2')\nfirst by the true time:    (2, 'user', 'CUDA out of memory')\nstop and tell the user: CUDA out of memory on rank 2\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "mean runtime 11.33 h; mean residual of a running job E[T^2]/(2E[T]) = 14.88 h\ndrain: reservation starts after 64.5 h on average (p90 71.0 h); 25429 GPU-hours idle unless backfilled\npreempt with checkpoints every 0.5 h: starts within minutes, 213 GPU-hours of work lost\npreempt with checkpoints every 2.0 h: starts within minutes, 597 GPU-hours of work lost\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.1,
+     "stdout": "machines chosen                 start after   idle GPU-hours   after filling\nthe first 64                       64.4 h         25,399             504\nsmallest remaining limit           11.2 h          4,290             501\nsmallest true rest (oracle)         3.3 h            886             449\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": "save every   no warning   with warning\n    10 min       12.0%         10.7%\n    25 min        9.4%          5.9%\n    60 min       12.2%          4.3%\n    76 min       13.9%          4.2%\n   180 min       26.1%          5.1%\nbest without warning 25 min, with warning 76 min\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "equal:    {'fraud': 16.0, 'forecast': 24.0, 'search': 44.0, 'research': 44.0}\nweighted: {'fraud': 16.0, 'forecast': 24.0, 'search': 29.33, 'research': 58.67}\nshare 0.667 tasks {'A': 3.0, 'B': 2.0}\nB claims (3, 4) -> useful tasks 1.8\nB claims (4, 1) -> useful tasks 1.5\nB claims (3, 6) -> useful tasks 1.5\n"
+    },
+    {
+     "block": 9,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "DRF on <9 CPU, 18 GB>: tasks {'A': 3, 'B': 2}, utilization [1.0, 0.78]\n  training (8 GPU, 64 CPU, 512 GB)         5 tasks, shares GPU 0.62 CPU 0.31 memory 0.31 (dominant 0.62)\n  preprocessing (0 GPU, 32 CPU, 64 GB)    17 tasks, shares GPU 0.00 CPU 0.53 memory 0.13 (dominant 0.53)\n  serving (1 GPU, 8 CPU, 256 GB)          17 tasks, shares GPU 0.27 CPU 0.13 memory 0.53 (dominant 0.53)\n  utilization GPU 0.89, CPU 0.98, memory 0.98\n  serving claims 64 CPU per task: 6 tasks (truthful: 17)\n"
     },
     {
-     "block": 3,
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "pretrain  research   64 GPUs: starts\nsweep1    research   16 GPUs: starts on borrowed GPUs\nsweep2    research   16 GPUs: starts on borrowed GPUs\nrank      search     24 GPUs: starts\nsweep3    research   16 GPUs: waits (above its quota, nothing free)\nscore     fraud      24 GPUs: starts after stopping ['sweep2'], 2 GPU-hours lost\nindex     search     16 GPUs: waits (above its quota, nothing free)\nin use: {'research': 80, 'search': 24, 'fraud': 24} of 128\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "now 'following'\nstays in 'following', missing: all_partitions_caught_up\nnow 'copied'\nnow 'shadow'\nstays in 'shadow', missing: way_back_tested\na new program reads: shadow\nnow 'canary' | back in 'shadow'\nnow 'canary'\nnow 'full'\nnow 'old removed'\nno way back: the old store is gone\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.37,
+     "stdout": "dual write, 1 crash in 1,000:       19\ndual write, 1 swapped pair in 1,000: 1\none log, repeated deliveries:       0\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.16,
+     "stdout": "watermarks False: 1317 of 2000 copies are wrong, 658 deleted rows have come back\nwatermarks True : 0 of 2000 copies are wrong, 0 deleted rows have come back\n"
+    },
+    {
+     "block": 14,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 4,
+     "block": 15,
      "status": "pass",
-     "seconds": 0.14,
+     "seconds": 0.31,
+     "stdout": "  1%:    942 customers on the new store, 0 sent back by the step\n  5%:   4920 customers on the new store, 0 sent back by the step\n 25%:  25145 customers on the new store, 0 sent back by the step\n100%: 100000 customers on the new store, 0 sent back by the step\nin both of two independent 5% groups: 240\ndrawn per request at 5%: 40% of visits with 10 requests see both stores\ndrawn per request at 25%: 94% of visits with 10 requests see both stores\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "hour  1:   0% new,  90 differences,   0 answered by the old store, 0 wrong | missing price is 0 instead of -1: repaired\nhour  2:   0% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour  3:   1% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour  4:   5% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour  5:  25% new,   0 differences, 505 answered by the old store, 0 wrong | new store fails: back to 0%\nhour  6:   0% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour  7:   1% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour  8:   5% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour  9:  25% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour 10: 100% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour 11: 100% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour 12: 100% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nwrong answers that customers saw: 0\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.13,
      "stdout": "buggy segment carries 0.039% of traffic\nP(detect) with uniform sampling 0.538; with 500 samples per segment 1.000\nsimulated uniform detection 0.553; zero mismatches in 500 samples of a segment bound its rate below 0.006\nreordering: 0.972 of features differ bitwise; max relative difference 3.09e-06; bound n*u = 2.44e-04\ntolerance n*u flags reorderings in 0.000 of features and the 0.1% change in 1.000\n"
     },
     {
-     "block": 5,
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "comparisons needed: {0.1: 29, 0.01: 299, 0.001: 2995}\n500 customers with  1 requests: bug in 1% of the customers seen with probability 0.99\n 50 customers with 10 requests: bug in 1% of the customers seen with probability 0.40\n 10 customers with 50 requests: bug in 1% of the customers seen with probability 0.09\nrate per segment: [0.0, 0.002, 0.12]\nplain mean 4.07%, weighted by traffic 0.14%\n"
+    },
+    {
+     "block": 19,
      "status": "pass",
      "seconds": 0.01,
      "stdout": "FIFO             : utilization 0.76, mean wait small jobs  93.69, big jobs  92.15\nEASY backfilling : utilization 0.89, mean wait small jobs  29.29, big jobs  68.50\n"
     },
     {
-     "block": 6,
+     "block": 20,
+     "status": "pass",
+     "seconds": 1.19,
+     "stdout": "offered load of the first experiment: 1.63 of the cluster\nload   rule       in use   small jobs wait   large jobs wait\n50%    in order      48%          9.4 h            13.0 h\n50%    backfill      48%          4.4 h            11.2 h\n69%    in order      64%         30.2 h            33.2 h\n69%    backfill      65%          8.0 h            22.0 h\n86%    in order      71%         65.4 h            65.6 h\n86%    backfill      78%         13.9 h            37.5 h\n"
+    },
+    {
+     "block": 21,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "A (GPU-heavy): 51 tasks, 51 GPUs, 102 CPUs, dominant share 0.80\nB (CPU-heavy): 25 tasks, 6 GPUs, 400 CPUs, dominant share 0.78\n"
     },
     {
-     "block": 7,
+     "block": 22,
      "status": "pass",
      "seconds": 0.01,
      "stdout": "feature         mismatch  within tol\nclicks_7d          0.000       0.000\nprice              1.000       0.000\nlast_category      0.040       0.040\nsession_len        0.020       0.020\ntop-1000 overlap of model scores: 0.508\n"
     },
     {
-     "block": 8,
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
+    },
+    {
+     "block": 25,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "Index bytes, audio budget, shares, federated weighting, inventory, migration: pass\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "mean runtime 11.33 h; mean residual of a running job E[T^2]/(2E[T]) = 14.88 h\ndrain: reservation starts after 64.5 h on average (p90 71.0 h); 25429 GPU-hours idle unless backfilled\npreempt with checkpoints every 0.5 h: starts within minutes, 213 GPU-hours of work lost\npreempt with checkpoints every 2.0 h: starts within minutes, 597 GPU-hours of work lost\nDRF on <9 CPU, 18 GB>: tasks {'A': 3, 'B': 2}, utilization [1.0, 0.78]\n  training (8 GPU, 64 CPU, 512 GB)         5 tasks, shares GPU 0.62 CPU 0.31 memory 0.31 (dominant 0.62)\n  preprocessing (0 GPU, 32 CPU, 64 GB)    17 tasks, shares GPU 0.00 CPU 0.53 memory 0.13 (dominant 0.53)\n  serving (1 GPU, 8 CPU, 256 GB)          17 tasks, shares GPU 0.27 CPU 0.13 memory 0.53 (dominant 0.53)\n  utilization GPU 0.89, CPU 0.98, memory 0.98\n  serving claims 64 CPU per task: 6 tasks (truthful: 17)\nbuggy segment carries 0.039% of traffic\nP(detect) with uniform sampling 0.538; with 500 samples per segment 1.000\nsimulated uniform detection 0.553; zero mismatches in 500 samples of a segment bound its rate below 0.006\nreordering: 0.972 of features differ bitwise; max relative difference 3.09e-06; bound n*u = 2.44e-04\ntolerance n*u flags reorderings in 0.000 of features and the 0.1% change in 1.000\nFIFO             : utilization 0.76, mean wait small jobs  93.69, big jobs  92.15\nEASY backfilling : utilization 0.89, mean wait small jobs  29.29, big jobs  68.50\nA (GPU-heavy): 51 tasks, 51 GPUs, 102 CPUs, dominant share 0.80\nB (CPU-heavy): 25 tasks, 6 GPUs, 400 CPUs, dominant share 0.78\nfeature         mismatch  within tol\nclicks_7d          0.000       0.000\nprice              1.000       0.000\nlast_category      0.040       0.040\nsession_len        0.020       0.020\ntop-1000 overlap of model scores: 0.508\nIndex bytes, audio budget, shares, federated weighting, inventory, migration: pass\n",
+   "stdout_tail": "answered by the old store, 0 wrong | missing price is 0 instead of -1: repaired\nhour  2:   0% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour  3:   1% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour  4:   5% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour  5:  25% new,   0 differences, 505 answered by the old store, 0 wrong | new store fails: back to 0%\nhour  6:   0% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour  7:   1% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour  8:   5% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour  9:  25% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour 10: 100% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour 11: 100% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nhour 12: 100% new,   0 differences,   0 answered by the old store, 0 wrong | next step\nwrong answers that customers saw: 0\nbuggy segment carries 0.039% of traffic\nP(detect) with uniform sampling 0.538; with 500 samples per segment 1.000\nsimulated uniform detection 0.553; zero mismatches in 500 samples of a segment bound its rate below 0.006\nreordering: 0.972 of features differ bitwise; max relative difference 3.09e-06; bound n*u = 2.44e-04\ntolerance n*u flags reorderings in 0.000 of features and the 0.1% change in 1.000\ncomparisons needed: {0.1: 29, 0.01: 299, 0.001: 2995}\n500 customers with  1 requests: bug in 1% of the customers seen with probability 0.99\n 50 customers with 10 requests: bug in 1% of the customers seen with probability 0.40\n 10 customers with 50 requests: bug in 1% of the customers seen with probability 0.09\nrate per segment: [0.0, 0.002, 0.12]\nplain mean 4.07%, weighted by traffic 0.14%\nFIFO             : utilization 0.76, mean wait small jobs  93.69, big jobs  92.15\nEASY backfilling : utilization 0.89, mean wait small jobs  29.29, big jobs  68.50\noffered load of the first experiment: 1.63 of the cluster\nload   rule       in use   small jobs wait   large jobs wait\n50%    in order      48%          9.4 h            13.0 h\n50%    backfill      48%          4.4 h            11.2 h\n69%    in order      64%         30.2 h            33.2 h\n69%    backfill      65%          8.0 h            22.0 h\n86%    in order      71%         65.4 h            65.6 h\n86%    backfill      78%         13.9 h            37.5 h\nA (GPU-heavy): 51 tasks, 51 GPUs, 102 CPUs, dominant share 0.80\nB (CPU-heavy): 25 tasks, 6 GPUs, 400 CPUs, dominant share 0.78\nfeature         mismatch  within tol\nclicks_7d          0.000       0.000\nprice              1.000       0.000\nlast_category      0.040       0.040\nsession_len        0.020       0.020\ntop-1000 overlap of model scores: 0.508\nall small calculations of this chapter: passed\nIndex bytes, audio budget, shares, federated weighting, inventory, migration: pass\n",
    "stderr_tail": ""
   }
  },
