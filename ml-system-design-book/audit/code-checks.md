@@ -22,7 +22,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 83-graph-ml-social-systems.md | 26 | 0 | pass | 47.7 |
 | 84-forecasting-marketplaces-optimization.md | 26 | 0 | pass | 20.1 |
 | 85-vision-video-systems.md | 27 | 0 | pass | 37.6 |
-| 86-speech-audio-streaming.md | 9 | 0 | pass | 2.4 |
+| 86-speech-audio-streaming.md | 29 | 0 | pass | 55.8 |
 | 87-on-device-edge-federated.md | 9 | 0 | pass | 5.7 |
 | 88-llm-products-rag-assistants.md | 12 | 0 | pass | 3.9 |
 | 89-large-model-inference-platforms.md | 13 | 0 | pass | 5.8 |

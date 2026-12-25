@@ -2513,70 +2513,190 @@
  },
  {
   "file": "chapters/86-speech-audio-streaming.md",
-  "python_fences": 9,
+  "python_fences": 29,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "40caa4822b3ec23ad74d0510031bdaf5d1b4c93cd2edf68698f1e58718cabc09",
+  "python_code_sha256": "c45f1b7f0f8bc38c4925ed32d1ae8b836434d39eef10a2aafcc573aac8be65e7",
   "execution": {
    "status": "pass",
-   "seconds": 2.4,
+   "seconds": 55.8,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.47,
-     "stdout": "single stage: threshold 4.54, false accepts/hour 0.100, false rejects 0.169\ncascade, stage 1 at 10.0 FA/hour (threshold 3.45), verifier threshold 2.33: false accepts/hour 0.100, false rejects 0.066\ncascade, stage 1 at  3.0 FA/hour (threshold 3.76), verifier threshold 1.83: false accepts/hour 0.100, false rejects 0.056\ncascade, stage 1 at  1.0 FA/hour (threshold 4.03), verifier threshold 1.28: false accepts/hour 0.100, false rejects 0.074\nsimulated: 0.105 false accepts per hour, variance 0.100 (Poisson: equal to the mean)\n"
+     "seconds": 0.05,
+     "stdout": "WER 0.00 (sub 0, del 0, ins 0): 'set a timer for twenty minutes'\nWER 0.60 (sub 2, del 0, ins 1): 'call ana on a mobile phone'\nWER 0.50 (sub 0, del 1, ins 1): 'play next song please'\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.03,
-     "stdout": "cutoff cost  3.0 s: optimal hangover 1.05 s; cut-off rate 0.098 (simulated 0.098); expected cost 1.34 s vs 2.36 s at a fixed 0.5 s\ncutoff cost 10.0 s: optimal hangover 1.39 s; cut-off rate 0.032 (simulated 0.032); expected cost 1.71 s vs 6.71 s at a fixed 0.5 s\n"
+     "seconds": 0.01,
+     "stdout": "42452 samples, 2.65 s, 263 frames\nnora     0.30 to 0.67 s\nset      0.79 to 1.07 s\ntimer    1.15 to 1.47 s\ntwenty   1.54 to 1.88 s\nminutes  1.95 to 2.27 s\ninside 'timer': strongest frequency 719 Hz, level -20.3 dB; in the first pause -100 dB\n5 kHz tone sampled at 8 kHz appears at 3000 Hz\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.02,
-     "stdout": "chunk 160 ms, no regularization            : mean latency   431 ms (c/2 + l + compute + emission =  430), p90   633 ms\nchunk 160 ms, with emission regularization : mean latency   321 ms (c/2 + l + compute + emission =  320), p90   396 ms\nchunk 320 ms, no regularization            : mean latency   512 ms (c/2 + l + compute + emission =  510), p90   735 ms\nchunk 320 ms, with emission regularization : mean latency   401 ms (c/2 + l + compute + emission =  400), p90   530 ms\nchunk 640 ms, no regularization            : mean latency   675 ms (c/2 + l + compute + emission =  670), p90   969 ms\nchunk 640 ms, with emission regularization : mean latency   565 ms (c/2 + l + compute + emission =  560), p90   817 ms\n"
+     "seconds": 0.05,
+     "stdout": "before: SNR 0.1 dB\nstrength  1.0, floor 0.1: noise   -6.4 dB, speech lost  -14.7 dB, total SNR   5.8 dB\nstrength  3.0, floor 0.1: noise  -10.5 dB, speech lost  -11.8 dB, total SNR   8.1 dB\nstrength 10.0, floor 0.0: noise  -17.0 dB, speech lost   -7.6 dB, total SNR   7.2 dB\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": ""
+     "seconds": 1.06,
+     "stdout": "no cancellation          : echo   -0.0 dB, false interruptions after 2 s: 16, real one noticed: no\ncanceller                : echo  -32.5 dB, false interruptions after 2 s:  0, real one noticed: after 160 ms\nreference 25 ms too late : echo    0.1 dB, false interruptions after 2 s: 16, real one noticed: no\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.74,
-     "stdout": "static playout delay  60 ms: late loss 0.3219 (good periods 0.1257, degraded 0.7147)\nstatic playout delay  80 ms: late loss 0.1464 (good periods 0.0224, degraded 0.3949)\nstatic playout delay 120 ms: late loss 0.0442 (good periods 0.0021, degraded 0.1285)\nstatic playout delay 200 ms: late loss 0.0081 (good periods 0.0001, degraded 0.0242)\nadaptive (99th percentile of last 100 + 5 ms): mean playout delay 141 ms (good 95, degraded 232); late loss 0.0156\n"
+     "seconds": 0.03,
+     "stdout": "noise of the microphones themselves: -6.0 dB\ntone of  300 Hz, steered to 30 degrees: from 30   0.0 dB, from 0  -0.1 dB, from -60   -0.5 dB\ntone of 1000 Hz, steered to 30 degrees: from 30   0.0 dB, from 0  -0.7 dB, from -60   -6.5 dB\ntone of 3000 Hz, steered to 30 degrees: from 30   0.0 dB, from 0  -8.2 dB, from -60  -23.3 dB\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.33,
-     "stdout": "one test set: WER 0.0808; naive word-level 95% interval +/-0.0042; utterance bootstrap [0.0725, 0.0895] (half-width 0.0085)\ncoverage of the true WER 0.080: naive 0.662 (500 test sets), bootstrap 0.94 (100 test sets)\n"
+     "seconds": 0.16,
+     "stdout": "fixed     hood off : speech missed   0.0%, silence taken for speech   3.6%\nfixed     hood on  : speech missed   0.0%, silence taken for speech 100.0%\nadaptive  hood off : speech missed   0.0%, silence taken for speech   9.9%\nadaptive  hood on  : speech missed   2.2%, silence taken for speech  12.0%\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "WER 0.00 (sub 0, del 0, ins 0): 'set a timer for twenty minutes'\nWER 0.60 (sub 2, del 0, ins 1): 'call ana on a mobile phone'\nWER 0.50 (sub 0, del 1, ins 1): 'play next song please'\n"
+     "seconds": 19.67,
+     "stdout": "width 4: 685 weights, 0.53 hours of background\n  at most 60 alarms/hour: threshold  5.86, 31 hits in 31 alarms, calls missed 14.0%\n  at most 12 alarms/hour: threshold  9.36, 6 hits in 6 alarms, calls missed 31.5%\nwidth 24: 8905 weights, 0.53 hours of background\n  at most 60 alarms/hour: threshold -0.68, 34 hits in 31 alarms, calls missed 0.5%\n  at most 12 alarms/hour: threshold  4.21, 7 hits in 6 alarms, calls missed 5.0%\n"
     },
     {
      "block": 8,
+     "status": "pass",
+     "seconds": 0.48,
+     "stdout": "single stage: threshold 4.54, false accepts/hour 0.100, false rejects 0.169\ncascade, stage 1 at 10.0 FA/hour (threshold 3.45), verifier threshold 2.33: false accepts/hour 0.100, false rejects 0.066\ncascade, stage 1 at  3.0 FA/hour (threshold 3.76), verifier threshold 1.83: false accepts/hour 0.100, false rejects 0.056\ncascade, stage 1 at  1.0 FA/hour (threshold 4.03), verifier threshold 1.28: false accepts/hour 0.100, false rejects 0.074\nsimulated: 0.105 false accepts per hour, variance 0.100 (Poisson: equal to the mean)\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "cutoff cost  3.0 s: optimal hangover 1.05 s; cut-off rate 0.098 (simulated 0.098); expected cost 1.34 s vs 2.36 s at a fixed 0.5 s\ncutoff cost 10.0 s: optimal hangover 1.39 s; cut-off rate 0.032 (simulated 0.032); expected cost 1.71 s vs 6.71 s at a fixed 0.5 s\n"
+    },
+    {
+     "block": 10,
      "status": "pass",
      "seconds": 0.02,
      "stdout": "hangover 0.3 s: cut-off rate 0.525, added latency per turn 0.3 s\nhangover 0.5 s: cut-off rate 0.252, added latency per turn 0.5 s\nhangover 0.7 s: cut-off rate 0.095, added latency per turn 0.7 s\nhangover 1.0 s: cut-off rate 0.024, added latency per turn 1.0 s\nsemantic endpointer: cut-off rate 0.076 with 0.3 s added latency after complete phrases\n"
     },
     {
-     "block": 9,
+     "block": 11,
      "status": "pass",
-     "seconds": 0.74,
+     "seconds": 0.12,
+     "stdout": "waiting time for P(end) = 0.1, 0.5, 0.9, 0.99: [1.73 1.09 0.55 0.05]\nwith evidence: cut off 0.024, wait mean 0.64 s, median 0.60 s, 95% 1.69 s\nfixed 0.50 s:   cut off 0.621\nfixed 0.64 s:   cut off 0.402\nfixed 1.39 s:   cut off 0.032\na fixed wait with the same cut-off rate needs 1.48 s\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 26.52,
+     "stdout": "look-ahead   0 ms: word error rate 0.090, word appears   35 ms after its end (90%: 70 ms)\nlook-ahead  80 ms: word error rate 0.048, word appears  114 ms after its end (90%: 145 ms)\nlook-ahead 240 ms: word error rate 0.054, word appears  266 ms after its end (90%: 298 ms)\nspoken:        set stop timer timer set ten\nin pieces:     set stop timer timer set ten\nwithout state: \nlargest difference to the whole: 1.3e-05\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "chunk 160 ms, no regularization            : mean latency   431 ms (c/2 + l + compute + emission =  430), p90   633 ms\nchunk 160 ms, with emission regularization : mean latency   321 ms (c/2 + l + compute + emission =  320), p90   396 ms\nchunk 320 ms, no regularization            : mean latency   512 ms (c/2 + l + compute + emission =  510), p90   735 ms\nchunk 320 ms, with emission regularization : mean latency   401 ms (c/2 + l + compute + emission =  400), p90   530 ms\nchunk 640 ms, no regularization            : mean latency   675 ms (c/2 + l + compute + emission =  670), p90   969 ms\nchunk 640 ms, with emission regularization : mean latency   565 ms (c/2 + l + compute + emission =  560), p90   817 ms\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.19,
+     "stdout": "word errors: each word alone 0.255, best sentence 0.039\nnewest 0 words hidden: 0.084 changes per spoken word\nnewest 1 words hidden: 0.011 changes per spoken word\nnewest 2 words hidden: 0.002 changes per spoken word\nshown after two equal runs: 0.006 changes per spoken word, mean wait 0.99 words\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 2.81,
+     "stdout": "list of   12, bonus 0.0 per letter: names right 0.060, other words right 0.814, turned into a name 0.000\nlist of   12, bonus 0.5 per letter: names right 0.562, other words right 0.814, turned into a name 0.000\nlist of   12, bonus 1.0 per letter: names right 0.771, other words right 0.814, turned into a name 0.000\nlist of   12, bonus 2.0 per letter: names right 0.798, other words right 0.814, turned into a name 0.000\nlist of   12, bonus 4.0 per letter: names right 0.798, other words right 0.807, turned into a name 0.007\nlist of 3012, bonus 0.0 per letter: names right 0.060, other words right 0.814, turned into a name 0.000\nlist of 3012, bonus 0.5 per letter: names right 0.550, other words right 0.814, turned into a name 0.000\nlist of 3012, bonus 1.0 per letter: names right 0.721, other words right 0.812, turned into a name 0.002\nlist of 3012, bonus 2.0 per letter: names right 0.738, other words right 0.798, turned into a name 0.011\nlist of 3012, bonus 4.0 per letter: names right 0.738, other words right 0.230, turned into a name 0.218\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.17,
+     "stdout": "small example: 0.3333333333333333\n0.5 s pieces              threshold 0.1:   5 speakers found, error rate 0.265\n0.5 s pieces              threshold 0.3:  29 speakers found, error rate 0.607\n0.5 s pieces              threshold 0.5: 177 speakers found, error rate 0.895\nmean over the last 1.5 s  threshold 0.1:   3 speakers found, error rate 0.100\nmean over the last 1.5 s  threshold 0.3:  14 speakers found, error rate 0.409\nmean over the last 1.5 s  threshold 0.5:  51 speakers found, error rate 0.733\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "'set a timer for twenty five minutes' -> 'Set a timer for 25 minutes'\n'it costs twenty five dollars' -> 'It costs $25'\n'wake me at seven thirty' -> 'Wake me at 7:30'\n'one of them wants two hundred and five grams' -> 'One of them wants 205 grams'\n'add ten percent' -> 'Add 10%'\n'call me at four five five one' -> 'Call me at four five five one'\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "average factor 0.4, start with 1 pieces: first sound after  94 ms, answers without a gap 90.1%, mean silence  18 ms\naverage factor 0.4, start with 3 pieces: first sound after 280 ms, answers without a gap 99.6%, mean silence   0 ms\naverage factor 0.85, start with 1 pieces: first sound after 180 ms, answers without a gap 29.2%, mean silence 237 ms\naverage factor 0.85, start with 3 pieces: first sound after 538 ms, answers without a gap 78.1%, mean silence  64 ms\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "[('user', 'what is on my list'), ('assistant', 'you need milk and eggs [interrupted]'), ('user', 'add butter')]\npieces refused: 2; now playing: added butter\ni can can help you book -> i can help you book\ni can can -> i can\ni can help i can help you -> i can help you\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "50 streams\n  spread:       6 per batch, 99% of the pieces within    22 ms\n  together:    17 per batch, 99% of the pieces within    33 ms\n100 streams\n  spread:      18 per batch, 99% of the pieces within    30 ms\n  together:    33 per batch, 99% of the pieces within    50 ms\n150 streams\n  spread:      43 per batch, 99% of the pieces within    47 ms\n  together:    50 per batch, 99% of the pieces within    68 ms\n200 streams\n  spread:     156 per batch, 99% of the pieces within   129 ms\n  together:   159 per batch, 99% of the pieces within   146 ms\n220 streams\n  spread:     455 per batch, 99% of the pieces within   412 ms\n  together:   474 per batch, 99% of the pieces within   406 ms\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "level 0.300: even steps  42.4 dB, logarithmic steps  38.0 dB\nlevel 0.030: even steps  22.4 dB, logarithmic steps  37.1 dB\nlevel 0.003: even steps   2.7 dB, logarithmic steps  31.2 dB\nsound S: 82% of the energy is above 4 kHz\nsound A: 0% of the energy is above 4 kHz\nsound I: 0% of the energy is above 4 kHz\ntelephone codec     : sound 64 + headers 16.0 = 80.0 kbit/s\nOpus at 24 kbit/s   : sound 24 + headers 16.0 = 40.0 kbit/s\nOpus, 60 ms packets : sound 24 + headers 5.3 = 29.3 kbit/s\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.75,
+     "stdout": "static playout delay  60 ms: late loss 0.3219 (good periods 0.1257, degraded 0.7147)\nstatic playout delay  80 ms: late loss 0.1464 (good periods 0.0224, degraded 0.3949)\nstatic playout delay 120 ms: late loss 0.0442 (good periods 0.0021, degraded 0.1285)\nstatic playout delay 200 ms: late loss 0.0081 (good periods 0.0001, degraded 0.0242)\nadaptive (99th percentile of last 100 + 5 ms): mean playout delay 141 ms (good 95, degraded 232); late loss 0.0156\n"
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 0.8,
      "stdout": "identified 17 of 20 noisy 5-second clips among 30 songs\n"
+    },
+    {
+     "block": 25,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "460 ms: endpoint -> final text -> first phrase -> first sound\nendpoint      twice as fast: 360 ms\nfinal text    twice as fast: 445 ms\nearly search  twice as fast: 460 ms\nfirst phrase  twice as fast: 400 ms\nfirst sound   twice as fast: 430 ms\n"
+    },
+    {
+     "block": 26,
+     "status": "pass",
+     "seconds": 0.4,
+     "stdout": "one test set: WER 0.0808; naive word-level 95% interval +/-0.0042; utterance bootstrap [0.0725, 0.0895] (half-width 0.0085)\ncoverage of the true WER 0.080: naive 0.662 (500 test sets), bootstrap 0.94 (100 test sets)\n"
+    },
+    {
+     "block": 27,
+     "status": "pass",
+     "seconds": 1.92,
+     "stdout": "WER A 0.0833, B 0.0799\nseparate sentences drawn: difference between -0.0150 and +0.0092\nsame sentences drawn: difference between -0.0057 and -0.0011\n  1000 sentences: improvement of 0.3 points proved in 70%\n  3000 sentences: improvement of 0.3 points proved in 98%\n 10000 sentences: improvement of 0.3 points proved in 100%\nold {'quiet': 0.05, 'noisy': 0.3} total 0.100\nnew {'quiet': 0.04, 'noisy': 0.32} total 0.068\n"
+    },
+    {
+     "block": 28,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "rule                          cut off  median   95%   discarded starts per turn\nfixed 0.5 s                    62.3%   0.96 s   1.29 s     0.00\nfixed 1.4 s                     3.2%   1.86 s   2.18 s     0.00\nfixed 1.4 s, early start        3.2%   1.60 s   1.68 s     2.47\nevidence                        2.5%   1.07 s   2.22 s     0.00\nevidence, early start           2.5%   0.88 s   1.92 s     2.47\nsum of the 95% values of the stages: 2.59 s; 95% of the sum: 2.22 s\n"
+    },
+    {
+     "block": 29,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "single stage: threshold 4.54, false accepts/hour 0.100, false rejects 0.169\ncascade, stage 1 at 10.0 FA/hour (threshold 3.45), verifier threshold 2.33: false accepts/hour 0.100, false rejects 0.066\ncascade, stage 1 at  3.0 FA/hour (threshold 3.76), verifier threshold 1.83: false accepts/hour 0.100, false rejects 0.056\ncascade, stage 1 at  1.0 FA/hour (threshold 4.03), verifier threshold 1.28: false accepts/hour 0.100, false rejects 0.074\nsimulated: 0.105 false accepts per hour, variance 0.100 (Poisson: equal to the mean)\ncutoff cost  3.0 s: optimal hangover 1.05 s; cut-off rate 0.098 (simulated 0.098); expected cost 1.34 s vs 2.36 s at a fixed 0.5 s\ncutoff cost 10.0 s: optimal hangover 1.39 s; cut-off rate 0.032 (simulated 0.032); expected cost 1.71 s vs 6.71 s at a fixed 0.5 s\nchunk 160 ms, no regularization            : mean latency   431 ms (c/2 + l + compute + emission =  430), p90   633 ms\nchunk 160 ms, with emission regularization : mean latency   321 ms (c/2 + l + compute + emission =  320), p90   396 ms\nchunk 320 ms, no regularization            : mean latency   512 ms (c/2 + l + compute + emission =  510), p90   735 ms\nchunk 320 ms, with emission regularization : mean latency   401 ms (c/2 + l + compute + emission =  400), p90   530 ms\nchunk 640 ms, no regularization            : mean latency   675 ms (c/2 + l + compute + emission =  670), p90   969 ms\nchunk 640 ms, with emission regularization : mean latency   565 ms (c/2 + l + compute + emission =  560), p90   817 ms\nstatic playout delay  60 ms: late loss 0.3219 (good periods 0.1257, degraded 0.7147)\nstatic playout delay  80 ms: late loss 0.1464 (good periods 0.0224, degraded 0.3949)\nstatic playout delay 120 ms: late loss 0.0442 (good periods 0.0021, degraded 0.1285)\nstatic playout delay 200 ms: late loss 0.0081 (good periods 0.0001, degraded 0.0242)\nadaptive (99th percentile of last 100 + 5 ms): mean playout delay 141 ms (good 95, degraded 232); late loss 0.0156\none test set: WER 0.0808; naive word-level 95% interval +/-0.0042; utterance bootstrap [0.0725, 0.0895] (half-width 0.0085)\ncoverage of the true WER 0.080: naive 0.662 (500 test sets), bootstrap 0.94 (100 test sets)\nWER 0.00 (sub 0, del 0, ins 0): 'set a timer for twenty minutes'\nWER 0.60 (sub 2, del 0, ins 1): 'call ana on a mobile phone'\nWER 0.50 (sub 0, del 1, ins 1): 'play next song please'\nhangover 0.3 s: cut-off rate 0.525, added latency per turn 0.3 s\nhangover 0.5 s: cut-off rate 0.252, added latency per turn 0.5 s\nhangover 0.7 s: cut-off rate 0.095, added latency per turn 0.7 s\nhangover 1.0 s: cut-off rate 0.024, added latency per turn 1.0 s\nsemantic endpointer: cut-off rate 0.076 with 0.3 s added latency after complete phrases\nidentified 17 of 20 noisy 5-second clips among 30 songs\n",
+   "stdout_tail": "together:    17 per batch, 99% of the pieces within    33 ms\n100 streams\n  spread:      18 per batch, 99% of the pieces within    30 ms\n  together:    33 per batch, 99% of the pieces within    50 ms\n150 streams\n  spread:      43 per batch, 99% of the pieces within    47 ms\n  together:    50 per batch, 99% of the pieces within    68 ms\n200 streams\n  spread:     156 per batch, 99% of the pieces within   129 ms\n  together:   159 per batch, 99% of the pieces within   146 ms\n220 streams\n  spread:     455 per batch, 99% of the pieces within   412 ms\n  together:   474 per batch, 99% of the pieces within   406 ms\nlevel 0.300: even steps  42.4 dB, logarithmic steps  38.0 dB\nlevel 0.030: even steps  22.4 dB, logarithmic steps  37.1 dB\nlevel 0.003: even steps   2.7 dB, logarithmic steps  31.2 dB\nsound S: 82% of the energy is above 4 kHz\nsound A: 0% of the energy is above 4 kHz\nsound I: 0% of the energy is above 4 kHz\ntelephone codec     : sound 64 + headers 16.0 = 80.0 kbit/s\nOpus at 24 kbit/s   : sound 24 + headers 16.0 = 40.0 kbit/s\nOpus, 60 ms packets : sound 24 + headers 5.3 = 29.3 kbit/s\nstatic playout delay  60 ms: late loss 0.3219 (good periods 0.1257, degraded 0.7147)\nstatic playout delay  80 ms: late loss 0.1464 (good periods 0.0224, degraded 0.3949)\nstatic playout delay 120 ms: late loss 0.0442 (good periods 0.0021, degraded 0.1285)\nstatic playout delay 200 ms: late loss 0.0081 (good periods 0.0001, degraded 0.0242)\nadaptive (99th percentile of last 100 + 5 ms): mean playout delay 141 ms (good 95, degraded 232); late loss 0.0156\nidentified 17 of 20 noisy 5-second clips among 30 songs\n460 ms: endpoint -> final text -> first phrase -> first sound\nendpoint      twice as fast: 360 ms\nfinal text    twice as fast: 445 ms\nearly search  twice as fast: 460 ms\nfirst phrase  twice as fast: 400 ms\nfirst sound   twice as fast: 430 ms\none test set: WER 0.0808; naive word-level 95% interval +/-0.0042; utterance bootstrap [0.0725, 0.0895] (half-width 0.0085)\ncoverage of the true WER 0.080: naive 0.662 (500 test sets), bootstrap 0.94 (100 test sets)\nWER A 0.0833, B 0.0799\nseparate sentences drawn: difference between -0.0150 and +0.0092\nsame sentences drawn: difference between -0.0057 and -0.0011\n  1000 sentences: improvement of 0.3 points proved in 70%\n  3000 sentences: improvement of 0.3 points proved in 98%\n 10000 sentences: improvement of 0.3 points proved in 100%\nold {'quiet': 0.05, 'noisy': 0.3} total 0.100\nnew {'quiet': 0.04, 'noisy': 0.32} total 0.068\nrule                          cut off  median   95%   discarded starts per turn\nfixed 0.5 s                    62.3%   0.96 s   1.29 s     0.00\nfixed 1.4 s                     3.2%   1.86 s   2.18 s     0.00\nfixed 1.4 s, early start        3.2%   1.60 s   1.68 s     2.47\nevidence                        2.5%   1.07 s   2.22 s     0.00\nevidence, early start           2.5%   0.88 s   1.92 s     2.47\nsum of the 95% values of the stages: 2.59 s; 95% of the sum: 2.22 s\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
