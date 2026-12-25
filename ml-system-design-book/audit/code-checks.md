@@ -23,7 +23,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 84-forecasting-marketplaces-optimization.md | 26 | 0 | pass | 20.1 |
 | 85-vision-video-systems.md | 27 | 0 | pass | 37.6 |
 | 86-speech-audio-streaming.md | 29 | 0 | pass | 55.8 |
-| 87-on-device-edge-federated.md | 9 | 0 | pass | 5.7 |
+| 87-on-device-edge-federated.md | 37 | 0 | pass | 418.3 |
 | 88-llm-products-rag-assistants.md | 12 | 0 | pass | 3.9 |
 | 89-large-model-inference-platforms.md | 13 | 0 | pass | 5.8 |
 | 90-pretraining-systems.md | 16 | 0 | pass | 6.1 |
@@ -33,8 +33,8 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 94-robotics-autonomous-driving.md | 15 | 0 | pass | 11.8 |
 | 95-evaluation-systems.md | 11 | 0 | pass | 7.9 |
 | 96-experimentation-causal-online.md | 22 | 0 | pass | 23.3 |
-| 97-privacy-security-safety-governance.md | 8 | 0 | pass | 7.5 |
-| 98-accelerator-network-performance.md | 7 | 0 | pass | 0.3 |
+| 97-privacy-security-safety-governance.md | 24 | 0 | pass | 38.5 |
+| 98-accelerator-network-performance.md | 23 | 0 | pass | 12.8 |
 | 99-ml-platforms-research-compute-migration.md | 8 | 0 | pass | 0.3 |
 | 100-worked-designs-product.md | 5 | 0 | pass | 7.8 |
 | 101-worked-designs-frontier.md | 3 | 0 | pass | 0.2 |

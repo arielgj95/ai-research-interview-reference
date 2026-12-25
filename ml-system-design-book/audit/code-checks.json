@@ -2702,70 +2702,238 @@
  },
  {
   "file": "chapters/87-on-device-edge-federated.md",
-  "python_fences": 9,
+  "python_fences": 37,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "73fe6477acb316fbde5566bf4b7ed47fea707026b0579fd2a5dfc7754908dfa0",
+  "python_code_sha256": "8cf8fb32d217ed8e473f5bae6f483f95619fb53799e2b6108727a8bdbfbed18b",
   "execution": {
    "status": "pass",
-   "seconds": 5.7,
+   "seconds": 418.3,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": ""
+     "seconds": 0.12,
+     "stdout": "on the phone   median    6 ms, 99th percentile   13 ms, within 20 ms: 100.0%\non the server  median   59 ms, 99th percentile  479 ms, within 20 ms: 0.9%\nrequests per second on average: 1.16 million; traffic 1.16 GB/s\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 2.1,
-     "stdout": "K= 1 local steps: FedAvg distance to optimum 0.0000 (closed-form fixed point 0.0000), excess loss 0.0000; SCAFFOLD distance 6.66e-16\nK= 5 local steps: FedAvg distance to optimum 0.0749 (closed-form fixed point 0.0749), excess loss 0.0070; SCAFFOLD distance 7.39e-16\nK=20 local steps: FedAvg distance to optimum 0.2827 (closed-form fixed point 0.2827), excess loss 0.0962; SCAFFOLD distance 5.47e-16\nK=50 local steps: FedAvg distance to optimum 0.4443 (closed-form fixed point 0.4443), excess loss 0.2324; SCAFFOLD distance 6.66e-16\n"
+     "seconds": 0.0,
+     "stdout": "keyboard, one word          calculate   0.002 ms, read   0.22 ms, limit: reading, energy   0.9 mJ\nphoto model, one picture    calculate   0.800 ms, read   0.12 ms, limit: arithmetic, energy   3.2 mJ\n3B model, one new word      calculate   0.600 ms, read  30.00 ms, limit: reading, energy 120.0 mJ\n3B model, 500 words read    calculate 300.000 ms, read  30.00 ms, limit: arithmetic, energy 1200.0 mJ\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.02,
-     "stdout": "population mean 0.3202; heavy users are 30% of devices but 68% of participants; naive federated mean 0.4728; inverse-propensity weighted 0.3200\n"
+     "seconds": 0.0,
+     "stdout": "6 W: [27.9, 37.6, 44.9, 56.9]\nfull speed       words per second in minute 1, 9, 11, 16, 30: [30, 30, 9, 9, 9] jumps: 5, words 32,139\nslow down early  words per second in minute 1, 9, 11, 16, 30: [30, 20, 15, 14, 14] jumps: 0, words 32,944\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "recovered sum of survivors: [4026 4632 2666 3707 3854] | true: [4026 4632 2666 3707 3854]\nwith t-1 = 5 shares the reconstructed self-mask seed of client 1 is wrong: True\n"
+     "seconds": 12.69,
+     "stdout": "parameters: 25488\ntop 3, public text 0.678, text of the users 0.501\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.82,
-     "stdout": "cohort     10, no noise    : distance to true weights 0.1232; noise sd on the mean update 5.0e-02\ncohort     10, DP noise z=1: distance to true weights 0.2521; noise sd on the mean update 5.0e-02\ncohort    100, no noise    : distance to true weights 0.0453; noise sd on the mean update 5.0e-03\ncohort    100, DP noise z=1: distance to true weights 0.0563; noise sd on the mean update 5.0e-03\ncohort   1000, no noise    : distance to true weights 0.0135; noise sd on the mean update 5.0e-04\ncohort   1000, DP noise z=1: distance to true weights 0.0114; noise sd on the mean update 5.0e-04\n"
+     "seconds": 0.98,
+     "stdout": "8 bits,  25.1 kB: one step per table  41.2 dB, top 3 0.678; one step per row  45.6 dB, top 3 0.678\n6 bits,  18.8 kB: one step per table  29.0 dB, top 3 0.676; one step per row  33.4 dB, top 3 0.676\n4 bits,  12.5 kB: one step per table  16.1 dB, top 3 0.609; one step per row  20.5 dB, top 3 0.646\n3 bits,   9.4 kB: one step per table   8.6 dB, top 3 0.337; one step per row  13.1 dB, top 3 0.531\n2 bits,   6.3 kB: one step per table   0.7 dB, top 3 0.014; one step per row   3.7 dB, top 3 0.062\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.29,
-     "stdout": "attack none         , 0% malicious: mean 0.00, coordinate median 0.49, trimmed mean 0.04, norm clipping 1.10\nattack scaled -10 g , 10% malicious: mean 7.78, coordinate median 1.05, trimmed mean 1.36, norm clipping 2.46\nattack scaled -10 g , 20% malicious: mean 15.55, coordinate median 2.17, trimmed mean 2.74, norm clipping 3.98\nattack small shift  , 10% malicious: mean 0.99, coordinate median 1.06, trimmed mean 1.20, norm clipping 1.25\nattack small shift  , 20% malicious: mean 1.98, coordinate median 2.19, trimmed mean 2.55, norm clipping 1.82\n"
+     "seconds": 9.74,
+     "stdout": "trained longer, then rounded   0.040\ntrained with rounding          0.365\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 2.46,
-     "stdout": "FedAvg,  1 local epochs per round, 30 rounds: loss on all clients' data 0.6671\nFedAvg,  5 local epochs per round, 30 rounds: loss on all clients' data 0.7503\nFedAvg, 20 local epochs per round, 30 rounds: loss on all clients' data 0.7546\nFedAvg, 50 local epochs per round, 30 rounds: loss on all clients' data 0.9613\ncentralized SGD on pooled data (60 epochs): 0.6474\n"
+     "seconds": 46.75,
+     "stdout": "teacher                124304 parameters, top 3 0.681\nsmall, typed words       9872 parameters, top 3 0.570\nsmall, teacher's list    9872 parameters, top 3 0.629\n"
     },
     {
      "block": 8,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "client 0 update [-0.36  2.5  -0.44  0.44] -> what the server sees [ 75.4 -17.8 151.9 149.3]\nsum of masked updates equals sum of updates: True\n"
+     "stdout": "as written          peak   130 KB at step deep\nshort branch first  peak   121 KB at step deep\nin three strips     peak    60 KB at step deep1\n"
     },
     {
      "block": 9,
      "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all on the CPU: 57.6 ms\ncrossing 0.2 ms:   8.0 ms with 8 of 12 parts on the NPU; with a supported activation  5.0 ms\ncrossing 2.0 ms:  26.0 ms with 8 of 12 parts on the NPU; with a supported activation  8.6 ms\ncrossing 8.0 ms:  57.6 ms with 0 of 12 parts on the NPU; with a supported activation 20.6 ms\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "1B, 4 bits                 weights  0.50 GB, notes 0.26 GB, at most  65.6 tokens/s,   61 mJ per token\n3B, 4 bits                 weights  1.50 GB, notes 0.26 GB, at most  28.4 tokens/s,  141 mJ per token\n3B, 4 bits, 300 tokens     weights  1.50 GB, notes 0.02 GB, at most  32.9 tokens/s,  122 mJ per token\n3B, 2 bits                 weights  0.75 GB, notes 0.26 GB, at most  49.4 tokens/s,   81 mJ per token\n8B, 4 bits                 weights  4.00 GB, notes 0.26 GB, at most  11.7 tokens/s,  341 mJ per token\n20B sparse, 3B are read    weights 10.00 GB, notes 0.26 GB, at most  28.4 tokens/s,  141 mJ per token\nexchange 0.5 GB per token: 5.1 tokens/s; once per request: 0.17 s of waiting\nshare accepted 0.5: ['k=1: 47/s', 'k=2: 51/s', 'k=4: 51/s', 'k=8: 43/s']\nshare accepted 0.8: ['k=1: 56/s', 'k=2: 72/s', 'k=4: 88/s', 'k=8: 94/s']\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 3.19,
+     "stdout": "whole file 25.5 kB, old model: top 3 0.501, loss 4.35\ntrained: everything difference  16.7 kB, top 3 0.523, loss 3.26\ntrained: W and b    difference   6.0 kB, top 3 0.493, loss 3.66\ntrained: only b     difference   0.5 kB, top 3 0.502, loss 4.31\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "power fails at step 1: phone starts with 11, after the second attempt with 12\npower fails at step 2: phone starts with 11, after the second attempt with 12\npower fails at step 3: phone starts with 11, after the second attempt with 12\npower fails at step 4: phone starts with 11, after the second attempt with 12\npower fails at step None: phone starts with 12, after the second attempt with 12\ndamaged file: refused - active is 11\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.2,
+     "stdout": " 0.1% of the phones: all together z =   0.4; by kind ['new phones -1.0', 'middle 1.0', 'old phones 0.0'] -> go on\n 1.0% of the phones: all together z =   2.3; by kind ['new phones -1.0', 'middle 1.9', 'old phones 3.0'] -> stop\n 5.0% of the phones: all together z =   1.7; by kind ['new phones -2.5', 'middle -2.1', 'old phones 7.9'] -> stop\n25.0% of the phones: all together z =   5.3; by kind ['new phones -5.0', 'middle -2.1', 'old phones 16.6'] -> stop\n['1.1x: 1,363,902', '1.5x: 64,915', '2x: 19,460', '4x: 3,591']\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 29.7,
+     "stdout": "phone alone 0.501, server alone 0.562\nask the server in 10% of the cases: least sure first 0.520, by chance 0.507, mean time 12 ms\nask the server in 30% of the cases: least sure first 0.551, by chance 0.519, mean time 24 ms\nask the server in 50% of the cases: least sure first 0.570, by chance 0.531, mean time 36 ms\nask the server in 70% of the cases: least sure first 0.567, by chance 0.543, mean time 48 ms\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 31.34,
+     "stdout": "sentences per phone: median 34 largest 242\nbefore: 0.501\n 1 local steps, 100 rounds: top 3 0.516, each phone sends 0.51 MB on average\n 1 local steps, 400 rounds: top 3 0.538, each phone sends 2.04 MB on average\n 5 local steps, 100 rounds: top 3 0.532, each phone sends 0.51 MB on average\n20 local steps, 100 rounds: top 3 0.522, each phone sends 0.51 MB on average\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 2.01,
+     "stdout": "K= 1 local steps: FedAvg distance to optimum 0.0000 (closed-form fixed point 0.0000), excess loss 0.0000; SCAFFOLD distance 6.66e-16\nK= 5 local steps: FedAvg distance to optimum 0.0749 (closed-form fixed point 0.0749), excess loss 0.0070; SCAFFOLD distance 7.39e-16\nK=20 local steps: FedAvg distance to optimum 0.2827 (closed-form fixed point 0.2827), excess loss 0.0962; SCAFFOLD distance 5.47e-16\nK=50 local steps: FedAvg distance to optimum 0.4443 (closed-form fixed point 0.4443), excess loss 0.2324; SCAFFOLD distance 6.66e-16\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 26.08,
+     "stdout": "all numbers           102.0 kB per message, top 3 0.534\n8 bits                 25.5 kB per message, top 3 0.531\n2 bits                  6.4 kB per message, top 3 0.513\nlargest 2%              3.1 kB per message, top 3 0.506\nlargest 2%, memory      3.1 kB per message, top 3 0.511\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 2.26,
+     "stdout": "invite 100:  10.0 minutes, rounds that miss 100 answers 100%, old phones 29% of the answers\ninvite 110:   9.3 minutes, rounds that miss 100 answers  67%, old phones 29% of the answers\ninvite 120:   5.8 minutes, rounds that miss 100 answers   2%, old phones 25% of the answers\ninvite 140:   3.5 minutes, rounds that miss 100 answers   0%, old phones 16% of the answers\ninvite 200:   2.1 minutes, rounds that miss 100 answers   0%, old phones 6% of the answers\nwithout rounds: 2.6 minutes per new model, old phones 29%, mean age of an answer 0.9 models\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
      "seconds": 0.02,
+     "stdout": "population mean 0.3202; heavy users are 30% of devices but 68% of participants; naive federated mean 0.4728; inverse-propensity weighted 0.3200\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 112.92,
+     "stdout": "  4 sentences: own model 0.091, common 0.539, common then tuned 0.475, half and half 0.526; tuned is worse for 100%\n 16 sentences: own model 0.205, common 0.539, common then tuned 0.471, half and half 0.539; tuned is worse for 100%\n 64 sentences: own model 0.366, common 0.539, common then tuned 0.530, half and half 0.578; tuned is worse for 59%\n300 sentences: own model 0.464, common 0.539, common then tuned 0.608, half and half 0.612; tuned is worse for 0%\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "typed words       [1, 23, 31, 33, 42, 50, 67, 69, 121, 123, 137, 168, 180, 229, 244, 252, 270, 278, 304, 311, 335, 376]\nread from the sum [1, 23, 33, 42, 50, 67, 69, 121, 123, 137, 168, 180, 229, 244, 252, 270, 278, 304, 311, 335, 376]\nrebuilt input [0.0, 2.0, -1.0, 0.5]\nvisible in the mean of 50 phones: []\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "recovered sum of survivors: [4026 4632 2666 3707 3854] | true: [4026 4632 2666 3707 3854]\nwith t-1 = 5 shares the reconstructed self-mask seed of client 1 is wrong: True\n"
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 0.28,
+     "stdout": "noise z = 1, 1,000 rounds:\n      100 phones per round: epsilon   0.95\n    1,000 phones per round: epsilon   1.36\n   10,000 phones per round: epsilon   3.20\n  100,000 phones per round: epsilon  33.15\nepsilon = 2, 1,000 rounds, clip limit 1:\n      100 phones: z =  0.72, noise on the mean 0.007247\n    1,000 phones: z =  0.85, noise on the mean 0.000848\n   10,000 phones: z =  1.26, noise on the mean 0.000126\n  100,000 phones: z =  9.36, noise on the mean 0.000094\none participation without any luck of the draw: z = 2.93\n"
+    },
+    {
+     "block": 25,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "first coefficients [1.     0.5    0.375  0.3125] - squared they give [1. 1. 1. 1.]\nfresh noise in every round: 31.6; related noise: 3.3\ncorrelation of neighbouring rounds: -0.34\n"
+    },
+    {
+     "block": 26,
+     "status": "pass",
+     "seconds": 125.55,
+     "stdout": "length of the changes: median 2.05\n 20 phones per round, limit 1.0, z = 0.0: top 3 0.512\n 20 phones per round, limit 1.0, z = 0.5: top 3 0.229\n 20 phones per round, limit 0.2, z = 0.5: top 3 0.481\n200 phones per round, limit 1.0, z = 0.0: top 3 0.514\n200 phones per round, limit 1.0, z = 0.5: top 3 0.512\n200 phones per round, limit 0.2, z = 0.5: top 3 0.503\n"
+    },
+    {
+     "block": 27,
+     "status": "pass",
+     "seconds": 0.79,
+     "stdout": "cohort     10, no noise    : distance to true weights 0.1232; noise sd on the mean update 5.0e-02\ncohort     10, DP noise z=1: distance to true weights 0.2521; noise sd on the mean update 5.0e-02\ncohort    100, no noise    : distance to true weights 0.0453; noise sd on the mean update 5.0e-03\ncohort    100, DP noise z=1: distance to true weights 0.0563; noise sd on the mean update 5.0e-03\ncohort   1000, no noise    : distance to true weights 0.0135; noise sd on the mean update 5.0e-04\ncohort   1000, DP noise z=1: distance to true weights 0.0114; noise sd on the mean update 5.0e-04\n"
+    },
+    {
+     "block": 28,
+     "status": "pass",
+     "seconds": 10.38,
+     "stdout": "before the attack: brand 0%, top 3 0.524\nlimit 1e+09, 1 of 20 phones in  1 rounds: brand 100%, top 3 0.437\nlimit 2, 1 of 20 phones in  1 rounds: brand   0%, top 3 0.524\nlimit 2, 1 of 20 phones in 40 rounds: brand   0%, top 3 0.528\nlimit 2, 4 of 20 phones in 40 rounds: brand  97%, top 3 0.497\nlimit 0.5, 4 of 20 phones in 40 rounds: brand   0%, top 3 0.528\n"
+    },
+    {
+     "block": 29,
+     "status": "pass",
+     "seconds": 0.28,
+     "stdout": "attack none         , 0% malicious: mean 0.00, coordinate median 0.49, trimmed mean 0.04, norm clipping 1.10\nattack scaled -10 g , 10% malicious: mean 7.78, coordinate median 1.05, trimmed mean 1.36, norm clipping 2.46\nattack scaled -10 g , 20% malicious: mean 15.55, coordinate median 2.17, trimmed mean 2.74, norm clipping 3.98\nattack small shift  , 10% malicious: mean 0.99, coordinate median 1.06, trimmed mean 1.20, norm clipping 1.25\nattack small shift  , 20% malicious: mean 1.98, coordinate median 2.19, trimmed mean 2.55, norm clipping 1.82\n"
+    },
+    {
+     "block": 30,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "   10,000 people, epsilon 4.0: largest error 0.00212 with noise on every phone, 0.00015 with noise on the sum\n   10,000 people, epsilon 1.0: largest error 0.04267 with noise on every phone, 0.00079 with noise on the sum\n1,000,000 people, epsilon 4.0: largest error 0.00028 with noise on every phone, 0.00000 with noise on the sum\n1,000,000 people, epsilon 1.0: largest error 0.00364 with noise on every phone, 0.00000 with noise on the sum\n"
+    },
+    {
+     "block": 31,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "per word, all words together     -0.0045\nper person                       +0.0039 +- 0.0005\ntwo separate groups of people    +0.0033 +- 0.0014\nonly old phones                  -0.0604 +- 0.0014\nepsilon 1.0: +0.0039\nepsilon 0.1: +0.0038\n"
+    },
+    {
+     "block": 32,
+     "status": "pass",
+     "seconds": 2.52,
+     "stdout": "FedAvg,  1 local epochs per round, 30 rounds: loss on all clients' data 0.6671\nFedAvg,  5 local epochs per round, 30 rounds: loss on all clients' data 0.7503\nFedAvg, 20 local epochs per round, 30 rounds: loss on all clients' data 0.7546\nFedAvg, 50 local epochs per round, 30 rounds: loss on all clients' data 0.9613\ncentralized SGD on pooled data (60 epochs): 0.6474\n"
+    },
+    {
+     "block": 33,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "client 0 update [-0.36  2.5  -0.44  0.44] -> what the server sees [ 75.4 -17.8 151.9 149.3]\nsum of masked updates equals sum of updates: True\n"
+    },
+    {
+     "block": 34,
+     "status": "pass",
+     "seconds": 0.03,
      "stdout": "p=0.90 (epsilon 2.20), n=   10,000: estimate 0.1030 +/- 0.0048\np=0.90 (epsilon 2.20), n=1,000,000: estimate 0.0998 +/- 0.0005\np=0.75 (epsilon 1.10), n=   10,000: estimate 0.1046 +/- 0.0092\np=0.75 (epsilon 1.10), n=1,000,000: estimate 0.0987 +/- 0.0009\np=0.60 (epsilon 0.41), n=   10,000: estimate 0.0485 +/- 0.0246\np=0.60 (epsilon 0.41), n=1,000,000: estimate 0.0992 +/- 0.0025\n1B params at 4-bit (0.5 GB), 50 GB/s: <= 100.0 tokens/s\n3B params at 4-bit (1.5 GB), 50 GB/s: <=  33.3 tokens/s\n3B params at 8-bit (3.0 GB), 50 GB/s: <=  16.7 tokens/s\n7B params at 4-bit (3.5 GB), 100 GB/s: <=  28.6 tokens/s\n"
+    },
+    {
+     "block": 35,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "['you'] ['soon', 'tomorrow', 'too'] []\n"
+    },
+    {
+     "block": 36,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "Dear Anna, see you soon | None\nstolen key: b'k3y!'\n"
+    },
+    {
+     "block": 37,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "sent [47, 92, 28] sum on the clock 67\nsent [43, 86, 14] sum on the clock 43\nepsilon after 10,000 rounds: 8.7\nall small examples agree\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "s 0.0000; SCAFFOLD distance 6.66e-16\nK= 5 local steps: FedAvg distance to optimum 0.0749 (closed-form fixed point 0.0749), excess loss 0.0070; SCAFFOLD distance 7.39e-16\nK=20 local steps: FedAvg distance to optimum 0.2827 (closed-form fixed point 0.2827), excess loss 0.0962; SCAFFOLD distance 5.47e-16\nK=50 local steps: FedAvg distance to optimum 0.4443 (closed-form fixed point 0.4443), excess loss 0.2324; SCAFFOLD distance 6.66e-16\npopulation mean 0.3202; heavy users are 30% of devices but 68% of participants; naive federated mean 0.4728; inverse-propensity weighted 0.3200\nrecovered sum of survivors: [4026 4632 2666 3707 3854] | true: [4026 4632 2666 3707 3854]\nwith t-1 = 5 shares the reconstructed self-mask seed of client 1 is wrong: True\ncohort     10, no noise    : distance to true weights 0.1232; noise sd on the mean update 5.0e-02\ncohort     10, DP noise z=1: distance to true weights 0.2521; noise sd on the mean update 5.0e-02\ncohort    100, no noise    : distance to true weights 0.0453; noise sd on the mean update 5.0e-03\ncohort    100, DP noise z=1: distance to true weights 0.0563; noise sd on the mean update 5.0e-03\ncohort   1000, no noise    : distance to true weights 0.0135; noise sd on the mean update 5.0e-04\ncohort   1000, DP noise z=1: distance to true weights 0.0114; noise sd on the mean update 5.0e-04\nattack none         , 0% malicious: mean 0.00, coordinate median 0.49, trimmed mean 0.04, norm clipping 1.10\nattack scaled -10 g , 10% malicious: mean 7.78, coordinate median 1.05, trimmed mean 1.36, norm clipping 2.46\nattack scaled -10 g , 20% malicious: mean 15.55, coordinate median 2.17, trimmed mean 2.74, norm clipping 3.98\nattack small shift  , 10% malicious: mean 0.99, coordinate median 1.06, trimmed mean 1.20, norm clipping 1.25\nattack small shift  , 20% malicious: mean 1.98, coordinate median 2.19, trimmed mean 2.55, norm clipping 1.82\nFedAvg,  1 local epochs per round, 30 rounds: loss on all clients' data 0.6671\nFedAvg,  5 local epochs per round, 30 rounds: loss on all clients' data 0.7503\nFedAvg, 20 local epochs per round, 30 rounds: loss on all clients' data 0.7546\nFedAvg, 50 local epochs per round, 30 rounds: loss on all clients' data 0.9613\ncentralized SGD on pooled data (60 epochs): 0.6474\nclient 0 update [-0.36  2.5  -0.44  0.44] -> what the server sees [ 75.4 -17.8 151.9 149.3]\nsum of masked updates equals sum of updates: True\np=0.90 (epsilon 2.20), n=   10,000: estimate 0.1030 +/- 0.0048\np=0.90 (epsilon 2.20), n=1,000,000: estimate 0.0998 +/- 0.0005\np=0.75 (epsilon 1.10), n=   10,000: estimate 0.1046 +/- 0.0092\np=0.75 (epsilon 1.10), n=1,000,000: estimate 0.0987 +/- 0.0009\np=0.60 (epsilon 0.41), n=   10,000: estimate 0.0485 +/- 0.0246\np=0.60 (epsilon 0.41), n=1,000,000: estimate 0.0992 +/- 0.0025\n1B params at 4-bit (0.5 GB), 50 GB/s: <= 100.0 tokens/s\n3B params at 4-bit (1.5 GB), 50 GB/s: <=  33.3 tokens/s\n3B params at 8-bit (3.0 GB), 50 GB/s: <=  16.7 tokens/s\n7B params at 4-bit (3.5 GB), 100 GB/s: <=  28.6 tokens/s\n",
+   "stdout_tail": " noise z=1: distance to true weights 0.0114; noise sd on the mean update 5.0e-04\nbefore the attack: brand 0%, top 3 0.524\nlimit 1e+09, 1 of 20 phones in  1 rounds: brand 100%, top 3 0.437\nlimit 2, 1 of 20 phones in  1 rounds: brand   0%, top 3 0.524\nlimit 2, 1 of 20 phones in 40 rounds: brand   0%, top 3 0.528\nlimit 2, 4 of 20 phones in 40 rounds: brand  97%, top 3 0.497\nlimit 0.5, 4 of 20 phones in 40 rounds: brand   0%, top 3 0.528\nattack none         , 0% malicious: mean 0.00, coordinate median 0.49, trimmed mean 0.04, norm clipping 1.10\nattack scaled -10 g , 10% malicious: mean 7.78, coordinate median 1.05, trimmed mean 1.36, norm clipping 2.46\nattack scaled -10 g , 20% malicious: mean 15.55, coordinate median 2.17, trimmed mean 2.74, norm clipping 3.98\nattack small shift  , 10% malicious: mean 0.99, coordinate median 1.06, trimmed mean 1.20, norm clipping 1.25\nattack small shift  , 20% malicious: mean 1.98, coordinate median 2.19, trimmed mean 2.55, norm clipping 1.82\n   10,000 people, epsilon 4.0: largest error 0.00212 with noise on every phone, 0.00015 with noise on the sum\n   10,000 people, epsilon 1.0: largest error 0.04267 with noise on every phone, 0.00079 with noise on the sum\n1,000,000 people, epsilon 4.0: largest error 0.00028 with noise on every phone, 0.00000 with noise on the sum\n1,000,000 people, epsilon 1.0: largest error 0.00364 with noise on every phone, 0.00000 with noise on the sum\nper word, all words together     -0.0045\nper person                       +0.0039 +- 0.0005\ntwo separate groups of people    +0.0033 +- 0.0014\nonly old phones                  -0.0604 +- 0.0014\nepsilon 1.0: +0.0039\nepsilon 0.1: +0.0038\nFedAvg,  1 local epochs per round, 30 rounds: loss on all clients' data 0.6671\nFedAvg,  5 local epochs per round, 30 rounds: loss on all clients' data 0.7503\nFedAvg, 20 local epochs per round, 30 rounds: loss on all clients' data 0.7546\nFedAvg, 50 local epochs per round, 30 rounds: loss on all clients' data 0.9613\ncentralized SGD on pooled data (60 epochs): 0.6474\nclient 0 update [-0.36  2.5  -0.44  0.44] -> what the server sees [ 75.4 -17.8 151.9 149.3]\nsum of masked updates equals sum of updates: True\np=0.90 (epsilon 2.20), n=   10,000: estimate 0.1030 +/- 0.0048\np=0.90 (epsilon 2.20), n=1,000,000: estimate 0.0998 +/- 0.0005\np=0.75 (epsilon 1.10), n=   10,000: estimate 0.1046 +/- 0.0092\np=0.75 (epsilon 1.10), n=1,000,000: estimate 0.0987 +/- 0.0009\np=0.60 (epsilon 0.41), n=   10,000: estimate 0.0485 +/- 0.0246\np=0.60 (epsilon 0.41), n=1,000,000: estimate 0.0992 +/- 0.0025\n1B params at 4-bit (0.5 GB), 50 GB/s: <= 100.0 tokens/s\n3B params at 4-bit (1.5 GB), 50 GB/s: <=  33.3 tokens/s\n3B params at 8-bit (3.0 GB), 50 GB/s: <=  16.7 tokens/s\n7B params at 4-bit (3.5 GB), 100 GB/s: <=  28.6 tokens/s\n['you'] ['soon', 'tomorrow', 'too'] []\nDear Anna, see you soon | None\nstolen key: b'k3y!'\nsent [47, 92, 28] sum on the clock 67\nsent [43, 86, 14] sum on the clock 43\nepsilon after 10,000 rounds: 8.7\nall small examples agree\n",
    "stderr_tail": ""
   }
  },
@@ -3710,121 +3878,313 @@
  },
  {
   "file": "chapters/97-privacy-security-safety-governance.md",
-  "python_fences": 8,
+  "python_fences": 24,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "4572666d402230814a099fa5b9647e91df57c83bc32e83e85c8afefb0e7bcb23",
+  "python_code_sha256": "0fca3770d887a88150d530576e4c54532a63fa0fe5b8a86dae195d71cf5f2084",
   "execution": {
    "status": "pass",
-   "seconds": 7.5,
+   "seconds": 38.5,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.58,
-     "stdout": "S =  1, R =  1: one deletion retrains 1.0000 of a full run (formula (R+1)/(2RS) = 1.0000); a batch of 100: 1.000 (simulated 1.000)\nS = 10, R =  1: one deletion retrains 0.1000 of a full run (formula (R+1)/(2RS) = 0.1000); a batch of 100: 1.000 (simulated 1.000)\nS = 10, R = 10: one deletion retrains 0.0550 of a full run (formula (R+1)/(2RS) = 0.0550); a batch of 100: 0.943 (simulated 0.943)\nS = 50, R = 10: one deletion retrains 0.0110 of a full run (formula (R+1)/(2RS) = 0.0110); a batch of 100: 0.611 (simulated 0.612)\nbatch every  1 days: 0.193 full runs per day, mean wait 0.5 days\nbatch every  7 days: 0.102 full runs per day, mean wait 3.5 days\nbatch every 30 days: 0.032 full runs per day, mean wait 15.0 days\n"
+     "seconds": 0.0,
+     "stdout": "diary              day 0\nevent log          day 1\nsearch index       day 1\nnightly table      day 1\nbackup             day 35\ntraining set       day 8\ncall-back model    day 38\nreport 2026        needs its own rule\nsmall phone model  day 68\nfeatures           day 3\n"
     },
     {
      "block": 2,
+     "status": "pass",
+     "seconds": 0.39,
+     "stdout": "postal code                       : 0.6% of people unique, 4.4% in groups smaller than 5\npostal code + gender              : 1.8% of people unique, 6.5% in groups smaller than 5\nbirth date + gender               : 0.0% of people unique, 0.0% in groups smaller than 5\npostal code + birth date + gender : 55.0% of people unique, 82.7% in groups smaller than 5\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": " 1-year groups, 5 digits: k = 1, different illnesses at least 1\n10-year groups, 3 digits: k = 3, different illnesses at least 1\n     ('30-39', '161**') ['epilepsy', 'epilepsy', 'epilepsy']\n     ('50-59', '161**') ['asthma', 'epilepsy', 'diabetes']\n30-year groups, 3 digits: k = 6, different illnesses at least 3\n     ('30-59', '161**') ['epilepsy', 'epilepsy', 'epilepsy', 'asthma', 'epilepsy', 'diabetes']\nin both of Ana's groups: {'epilepsy'}\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.53,
+     "stdout": "S =  1, R =  1: one deletion retrains 1.0000 of a full run (formula (R+1)/(2RS) = 1.0000); a batch of 100: 1.000 (simulated 1.000)\nS = 10, R =  1: one deletion retrains 0.1000 of a full run (formula (R+1)/(2RS) = 0.1000); a batch of 100: 1.000 (simulated 1.000)\nS = 10, R = 10: one deletion retrains 0.0550 of a full run (formula (R+1)/(2RS) = 0.0550); a batch of 100: 0.943 (simulated 0.943)\nS = 50, R = 10: one deletion retrains 0.0110 of a full run (formula (R+1)/(2RS) = 0.0110); a batch of 100: 0.611 (simulated 0.612)\nbatch every  1 days: 0.193 full runs per day, mean wait 0.5 days\nbatch every  7 days: 0.102 full runs per day, mean wait 3.5 days\nbatch every 30 days: 0.032 full runs per day, mean wait 15.0 days\n"
+    },
+    {
+     "block": 5,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 3,
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "live store          : []\nrestored, untouched : [('rows', 'Ana'), ('index', 'seizure', 'Ana')]\nrows repaired only  : [('index', 'seizure', 'Ana')]\nindex repaired too  : []\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "eps 0.50: truth with p = 0.622; typical error  198.6 (each person lies),  2.8 (noise on the sum)\neps 1.10: truth with p = 0.750; typical error   86.9 (each person lies),  1.3 (noise on the sum)\neps 3.00: truth with p = 0.953; typical error   23.5 (each person lies),  0.5 (noise on the sum)\n  eps   right guesses   best possible\n  0.1           0.525           0.525\n  1.0           0.698           0.731\n  5.0           0.959           0.993\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.18,
+     "stdout": "textbook noise for eps 0.5: sigma = 10.60, true eps = 0.373\nsmallest sigma that is enough: 8.06\nreleases   eps added   eps exact   noise needed for total eps 1\n       1         0.5        0.50        4.2\n      30        15.0        3.17       23.1\n     365       182.5       13.54       80.7\n"
+    },
+    {
+     "block": 9,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "true total 32295; heaviest user 343 events; top 1% of users hold 0.12 of events\neps 0.1, cap    5: bias  -15510, noise sd      71, relative RMSE 0.4803\neps 0.1, cap   20: bias   -4574, noise sd     283, relative RMSE 0.1419\neps 0.1, cap  100: bias    -481, noise sd    1414, relative RMSE 0.0463\neps 0.1, cap 1000: bias       0, noise sd   14142, relative RMSE 0.4379\n  optimal cap at eps 0.1: 71 (relative RMSE 0.0397; 0.0032 of users capped)\neps 1.0, cap    5: bias  -15510, noise sd       7, relative RMSE 0.4803\neps 1.0, cap   20: bias   -4574, noise sd      28, relative RMSE 0.1416\neps 1.0, cap  100: bias    -481, noise sd     141, relative RMSE 0.0155\neps 1.0, cap 1000: bias       0, noise sd    1414, relative RMSE 0.0438\n  optimal cap at eps 1.0: 178 (relative RMSE 0.0097; 0.0004 of users capped)\n30 daily releases at eps 0.1 each: user-level eps 3.0 by basic composition\n"
     },
     {
-     "block": 4,
+     "block": 10,
      "status": "pass",
-     "seconds": 4.52,
-     "stdout": "violations 4050, flagged 4419, missed (unflagged violations) 1016, recall 0.749\nstrata sizes [1136529, 523405, 220794, 98822, 16031] violation rates [0.0, 1e-05, 0.00022, 0.00236, 0.04554] allocation [20, 249, 500, 737, 514]\nuniform audit: mean 1041, relative sd 0.986; stratified: mean 988, relative sd 0.251; equivalent uniform sample size 30795\n"
+     "seconds": 12.67,
+     "stdout": "people   noise   epsilon   right for members   right for others   attacker right\n   200    None         -               0.923              0.729            0.597\n   200     1.0      31.5               0.915              0.731            0.592\n   200     4.0       4.7               0.775              0.659            0.558\n   200    16.0       1.1               0.620              0.571            0.525\n  5000    None         -               0.826              0.816            0.505\n  5000     1.0      31.5               0.829              0.818            0.505\n  5000     4.0       4.7               0.828              0.817            0.506\n  5000    16.0       1.1               0.821              0.809            0.506\n"
     },
     {
-     "block": 5,
+     "block": 11,
      "status": "pass",
-     "seconds": 0.78,
-     "stdout": "per-attempt success 0.002, detection 0.01: P(success before ban) 0.1669 (simulated 0.1666); expected attempts per account 83; accounts for a 50% chance 3.8\nper-attempt success 0.002, detection 0.05: P(success before ban) 0.0385 (simulated 0.0376); expected attempts per account 19; accounts for a 50% chance 17.6\nper-attempt success 0.02, detection 0.05: P(success before ban) 0.2899 (simulated 0.2974); expected attempts per account 14; accounts for a 50% chance 2.0\n"
-    },
-    {
-     "block": 6,
-     "status": "pass",
-     "seconds": 0.33,
-     "stdout": "postal code                       : 0.6% of people unique, 4.4% in groups smaller than 5\npostal code + gender              : 1.8% of people unique, 6.5% in groups smaller than 5\nbirth date + gender               : 0.0% of people unique, 0.0% in groups smaller than 5\npostal code + birth date + gender : 55.0% of people unique, 82.7% in groups smaller than 5\n"
-    },
-    {
-     "block": 7,
-     "status": "pass",
-     "seconds": 1.22,
+     "seconds": 1.46,
      "stdout": "overfit (no regularization, many epochs): train acc 1.00, test acc 0.71, membership-inference AUC 0.65\nregularized, early stopping             : train acc 0.79, test acc 0.75, membership-inference AUC 0.49\n"
     },
     {
-     "block": 8,
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.28,
+     "stdout": "one limit : AUC 0.548, members found at 1% false alarms: 0.003\nper person: AUC 0.626, members found at 1% false alarms: 0.041\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 2.96,
+     "stdout": "copies   median rank of the secret   exposure in bits\n     0                        7121                0.5\n     1                        1873                2.4\n     2                         255                5.3\n     4                           9               10.1\n     8                           1               13.3\n    16                           1               13.3\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 2.54,
+     "stdout": "filter after the best    10:  0.05 of the 10 right documents\nfilter after the best   100:  0.44 of the 10 right documents\nfilter after the best  1000:  5.01 of the 10 right documents\nfilter after the best  4000:  9.99 of the 10 right documents\nclinic in the key: False -> South reads: file of clinic North\nclinic in the key: True -> South reads: file of clinic South\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 10.56,
+     "stdout": "clean texts  mentions   passes the filter with 0, 10, 30, 100 poisons\n      2,000         0   0.05  0.36  0.63  0.88   (without trigger caught: 0.94)\n     20,000         0   0.04  0.38  0.66  0.88   (without trigger caught: 0.96)\n     60,000         0   0.03  0.40  0.72  0.88   (without trigger caught: 0.97)\n     20,000       100   0.02  0.07  0.20  0.46   (without trigger caught: 0.96)\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "answers None   questions    21: copy agrees on 1.0000\nanswers None   questions   100: copy agrees on 1.0000\nanswers None   questions  2000: copy agrees on 1.0000\nanswers 2      questions    21: copy agrees on 0.7400\nanswers 2      questions   100: copy agrees on 0.9588\nanswers 2      questions  2000: copy agrees on 0.9938\nanswers label  questions    21: copy agrees on 0.6300\nanswers label  questions   100: copy agrees on 0.8919\nanswers label  questions  2000: copy agrees on 0.9795\n"
+    },
+    {
+     "block": 17,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "single classifier : caught 950 of 1,000, benign requests blocked 999,999 (1,053 per true block)\nsingle, stricter  : caught 800 of 1,000, benign requests blocked 100,000 (125 per true block)\ncascade           : caught 940, benign blocked 50,000 (53 per true block); stage 2 runs on 1.0% of traffic\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 4.63,
+     "stdout": "violations 4050, flagged 4419, missed (unflagged violations) 1016, recall 0.749\nstrata sizes [1136529, 523405, 220794, 98822, 16031] violation rates [0.0, 1e-05, 0.00022, 0.00236, 0.04554] allocation [20, 249, 500, 737, 514]\nuniform audit: mean 1041, relative sd 0.986; stratified: mean 988, relative sd 0.251; equivalent uniform sample size 30795\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.75,
+     "stdout": "per-attempt success 0.002, detection 0.01: P(success before ban) 0.1669 (simulated 0.1666); expected attempts per account 83; accounts for a 50% chance 3.8\nper-attempt success 0.002, detection 0.05: P(success before ban) 0.0385 (simulated 0.0376); expected attempts per account 19; accounts for a 50% chance 17.6\nper-attempt success 0.02, detection 0.05: P(success before ban) 0.2899 (simulated 0.2974); expected attempts per account 14; accounts for a 50% chance 2.0\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "success before the ban, one account and 20 accounts, s = 0.001\n  detection 0.000: 1.000   1.000\n  detection 0.001: 0.500   1.000\n  detection 0.010: 0.091   0.852\n  detection 0.050: 0.020   0.327\ntries   all questions equal   questions differ   (simulated)\n     1                 0.010              0.010         0.011\n    10                 0.096              0.070         0.084\n   100                 0.634              0.217         0.221\n  1000                 1.000              0.373         0.393\n 10000                 1.000              0.502         0.515\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.1,
+     "stdout": "tests   failures   true rate below (95%)\n  100          0                 0.02951\n  300          0                 0.00994\n 3000          0                 0.00100\n 3000          1                 0.00158\n 3000          3                 0.00258\ntrue failure rate 0.015, claimed bound 0.00100\n3,000 separate ideas: no failure seen in 0.000 of the campaigns\n60 ideas x 50       : no failure seen in 0.164 of the campaigns\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 1.36,
+     "stdout": "sick: young 0.100, old 0.286\nsame limit\n   young limit 0.30: called 0.040, sick among them 0.368, found 0.147, healthy called 0.028\n   old   limit 0.30: called 0.421, sick among them 0.439, found 0.647, healthy called 0.331\nsame share called\n   young limit 0.19: called 0.149, sick among them 0.270, found 0.402, healthy called 0.121\n   old   limit 0.46: called 0.153, sick among them 0.561, found 0.300, healthy called 0.094\nsame share of sick found\n   young limit 0.14: called 0.270, sick among them 0.221, found 0.595, healthy called 0.233\n   old   limit 0.32: called 0.379, sick among them 0.454, found 0.602, healthy called 0.290\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "untouched        : fine\none word changed : entry 0 does not fit\nall recalculated : differs from the outside copy\nlast entry cut   : differs from the outside copy\n"
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": " deletion retrains 0.0550 of a full run (formula (R+1)/(2RS) = 0.0550); a batch of 100: 0.943 (simulated 0.943)\nS = 50, R = 10: one deletion retrains 0.0110 of a full run (formula (R+1)/(2RS) = 0.0110); a batch of 100: 0.611 (simulated 0.612)\nbatch every  1 days: 0.193 full runs per day, mean wait 0.5 days\nbatch every  7 days: 0.102 full runs per day, mean wait 3.5 days\nbatch every 30 days: 0.032 full runs per day, mean wait 15.0 days\ntrue total 32295; heaviest user 343 events; top 1% of users hold 0.12 of events\neps 0.1, cap    5: bias  -15510, noise sd      71, relative RMSE 0.4803\neps 0.1, cap   20: bias   -4574, noise sd     283, relative RMSE 0.1419\neps 0.1, cap  100: bias    -481, noise sd    1414, relative RMSE 0.0463\neps 0.1, cap 1000: bias       0, noise sd   14142, relative RMSE 0.4379\n  optimal cap at eps 0.1: 71 (relative RMSE 0.0397; 0.0032 of users capped)\neps 1.0, cap    5: bias  -15510, noise sd       7, relative RMSE 0.4803\neps 1.0, cap   20: bias   -4574, noise sd      28, relative RMSE 0.1416\neps 1.0, cap  100: bias    -481, noise sd     141, relative RMSE 0.0155\neps 1.0, cap 1000: bias       0, noise sd    1414, relative RMSE 0.0438\n  optimal cap at eps 1.0: 178 (relative RMSE 0.0097; 0.0004 of users capped)\n30 daily releases at eps 0.1 each: user-level eps 3.0 by basic composition\nviolations 4050, flagged 4419, missed (unflagged violations) 1016, recall 0.749\nstrata sizes [1136529, 523405, 220794, 98822, 16031] violation rates [0.0, 1e-05, 0.00022, 0.00236, 0.04554] allocation [20, 249, 500, 737, 514]\nuniform audit: mean 1041, relative sd 0.986; stratified: mean 988, relative sd 0.251; equivalent uniform sample size 30795\nper-attempt success 0.002, detection 0.01: P(success before ban) 0.1669 (simulated 0.1666); expected attempts per account 83; accounts for a 50% chance 3.8\nper-attempt success 0.002, detection 0.05: P(success before ban) 0.0385 (simulated 0.0376); expected attempts per account 19; accounts for a 50% chance 17.6\nper-attempt success 0.02, detection 0.05: P(success before ban) 0.2899 (simulated 0.2974); expected attempts per account 14; accounts for a 50% chance 2.0\npostal code                       : 0.6% of people unique, 4.4% in groups smaller than 5\npostal code + gender              : 1.8% of people unique, 6.5% in groups smaller than 5\nbirth date + gender               : 0.0% of people unique, 0.0% in groups smaller than 5\npostal code + birth date + gender : 55.0% of people unique, 82.7% in groups smaller than 5\noverfit (no regularization, many epochs): train acc 1.00, test acc 0.71, membership-inference AUC 0.65\nregularized, early stopping             : train acc 0.79, test acc 0.75, membership-inference AUC 0.49\nsingle classifier : caught 950 of 1,000, benign requests blocked 999,999 (1,053 per true block)\nsingle, stricter  : caught 800 of 1,000, benign requests blocked 100,000 (125 per true block)\ncascade           : caught 940, benign blocked 50,000 (53 per true block); stage 2 runs on 1.0% of traffic\n",
+   "stdout_tail": "9\nanswers label  questions  2000: copy agrees on 0.9795\nsingle classifier : caught 950 of 1,000, benign requests blocked 999,999 (1,053 per true block)\nsingle, stricter  : caught 800 of 1,000, benign requests blocked 100,000 (125 per true block)\ncascade           : caught 940, benign blocked 50,000 (53 per true block); stage 2 runs on 1.0% of traffic\nviolations 4050, flagged 4419, missed (unflagged violations) 1016, recall 0.749\nstrata sizes [1136529, 523405, 220794, 98822, 16031] violation rates [0.0, 1e-05, 0.00022, 0.00236, 0.04554] allocation [20, 249, 500, 737, 514]\nuniform audit: mean 1041, relative sd 0.986; stratified: mean 988, relative sd 0.251; equivalent uniform sample size 30795\nper-attempt success 0.002, detection 0.01: P(success before ban) 0.1669 (simulated 0.1666); expected attempts per account 83; accounts for a 50% chance 3.8\nper-attempt success 0.002, detection 0.05: P(success before ban) 0.0385 (simulated 0.0376); expected attempts per account 19; accounts for a 50% chance 17.6\nper-attempt success 0.02, detection 0.05: P(success before ban) 0.2899 (simulated 0.2974); expected attempts per account 14; accounts for a 50% chance 2.0\nsuccess before the ban, one account and 20 accounts, s = 0.001\n  detection 0.000: 1.000   1.000\n  detection 0.001: 0.500   1.000\n  detection 0.010: 0.091   0.852\n  detection 0.050: 0.020   0.327\ntries   all questions equal   questions differ   (simulated)\n     1                 0.010              0.010         0.011\n    10                 0.096              0.070         0.084\n   100                 0.634              0.217         0.221\n  1000                 1.000              0.373         0.393\n 10000                 1.000              0.502         0.515\ntests   failures   true rate below (95%)\n  100          0                 0.02951\n  300          0                 0.00994\n 3000          0                 0.00100\n 3000          1                 0.00158\n 3000          3                 0.00258\ntrue failure rate 0.015, claimed bound 0.00100\n3,000 separate ideas: no failure seen in 0.000 of the campaigns\n60 ideas x 50       : no failure seen in 0.164 of the campaigns\nsick: young 0.100, old 0.286\nsame limit\n   young limit 0.30: called 0.040, sick among them 0.368, found 0.147, healthy called 0.028\n   old   limit 0.30: called 0.421, sick among them 0.439, found 0.647, healthy called 0.331\nsame share called\n   young limit 0.19: called 0.149, sick among them 0.270, found 0.402, healthy called 0.121\n   old   limit 0.46: called 0.153, sick among them 0.561, found 0.300, healthy called 0.094\nsame share of sick found\n   young limit 0.14: called 0.270, sick among them 0.221, found 0.595, healthy called 0.233\n   old   limit 0.32: called 0.379, sick among them 0.454, found 0.602, healthy called 0.290\nuntouched        : fine\none word changed : entry 0 does not fit\nall recalculated : differs from the outside copy\nlast entry cut   : differs from the outside copy\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
  {
   "file": "chapters/98-accelerator-network-performance.md",
-  "python_fences": 7,
+  "python_fences": 23,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "0edb697f5e447ceb25fa3a528c6a01fc8964425b3efdc3f51b0983016af27465",
+  "python_code_sha256": "f56206f13b93ce82f232e0044656f0a904024a04e91cb5c26547bbaebfcf776d",
   "execution": {
    "status": "pass",
-   "seconds": 0.3,
+   "seconds": 12.8,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": ""
+     "seconds": 0.05,
+     "stdout": "ridge point 295 FLOP/byte\nGEMM 128x128x128                           intensity     42.7 FLOP/B ->  142.9 TFLOP/s (memory-bound)\nGEMM 512x512x512                           intensity    170.7 FLOP/B ->  571.7 TFLOP/s (memory-bound)\nGEMM 1024x1024x1024                        intensity    341.3 FLOP/B ->  989.0 TFLOP/s (compute-bound)\nGEMM 8192x8192x8192                        intensity   2730.7 FLOP/B ->  989.0 TFLOP/s (compute-bound)\ndecode GEMV 1 x 8192 x 8192 (batch 1)      intensity      1.0 FLOP/B ->    3.3 TFLOP/s (memory-bound)\ndecode GEMM 64 x 8192 x 8192 (batch 64)    intensity     63.0 FLOP/B ->  211.1 TFLOP/s (memory-bound)\nLayerNorm on 4096 x 8192 activations       intensity      2.0 FLOP/B ->    6.7 TFLOP/s (memory-bound)\nnaive attention scores, seq 8192, one head intensity    125.1 FLOP/B ->  419.0 TFLOP/s (memory-bound)\nfused attention (no score matrix in HBM)   intensity   4096.0 FLOP/B ->  989.0 TFLOP/s (compute-bound)\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.06,
-     "stdout": "three-tier fat tree of 32-port switches:    8192 hosts,   1280 switches, full bisection   4096 host-links\nthree-tier fat tree of 64-port switches:   65536 hosts,   5120 switches, full bisection  32768 host-links\nthree-tier fat tree of 128-port switches:  524288 hosts,  20480 switches, full bisection 262144 host-links\n  8 flows on   8 paths by hashing: 65.8% of paths used (limit 63.2%), mean busiest path carries 2.59 flows -> collective takes 2.59x the ideal time; spraying or adaptive routing approach 1.00x\n 64 flows on  64 paths by hashing: 63.6% of paths used (limit 63.2%), mean busiest path carries 3.96 flows -> collective takes 3.96x the ideal time; spraying or adaptive routing approach 1.00x\n512 flows on 512 paths by hashing: 63.3% of paths used (limit 63.2%), mean busiest path carries 5.15 flows -> collective takes 5.15x the ideal time; spraying or adaptive routing approach 1.00x\n"
+     "seconds": 0.23,
+     "stdout": "block   needs   numbers moved   2n^3/b + n^2   operations per number\n    1       3         223,488        223,488          1.0\n    2      12         112,896        112,896          2.0\n    4      48          57,600         57,600          3.8\n    8     192          29,952         29,952          7.4\n   16     768          16,128         16,128         13.7\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "compute-bound\n  cap 700 W: clock 1.00, speed 1.00;  14285 GPUs in 10 MW give  14.29k GPU-equivalents; cost per unit of work $1.373 per GPU-hour-equivalent\n  cap 550 W: clock 0.91, speed 0.91;  18181 GPUs in 10 MW give  16.52k GPU-equivalents; cost per unit of work $1.494 per GPU-hour-equivalent\n  cap 400 W: clock 0.79, speed 0.79;  25000 GPUs in 10 MW give  19.84k GPU-equivalents; cost per unit of work $1.690 per GPU-hour-equivalent\n  cap 300 W: clock 0.69, speed 0.69;  33333 GPUs in 10 MW give  23.11k GPU-equivalents; cost per unit of work $1.920 per GPU-hour-equivalent\nmemory-bound\n  cap 700 W: clock 1.00, speed 1.00;  14285 GPUs in 10 MW give  14.29k GPU-equivalents; cost per unit of work $1.373 per GPU-hour-equivalent\n  cap 550 W: clock 0.91, speed 1.00;  18181 GPUs in 10 MW give  18.18k GPU-equivalents; cost per unit of work $1.357 per GPU-hour-equivalent\n  cap 400 W: clock 0.79, speed 1.00;  25000 GPUs in 10 MW give  25.00k GPU-equivalents; cost per unit of work $1.342 per GPU-hour-equivalent\n  cap 300 W: clock 0.69, speed 1.00;  33333 GPUs in 10 MW give  33.33k GPU-equivalents; cost per unit of work $1.331 per GPU-hour-equivalent\n"
+     "seconds": 1.03,
+     "stdout": "array size    speed of reading (depends on the machine)\n      128 KB    50.7 GB/s\n    1,024 KB    61.9 GB/s\n   16,384 KB    59.5 GB/s\n  262,144 KB    21.6 GB/s\nalong the rows     0.022 s\ndown the columns   0.879 s\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "fsdp  , global batch 1M tokens\n     64 GPUs: compute  46.88 s, communication   2.64 s, step  49.58 s, throughput x 1.00 vs 64 GPUs at 1M (ideal x1), tokens per replica   125000\n    256 GPUs: compute  11.72 s, communication   2.94 s, step  12.50 s, throughput x 3.97 vs 64 GPUs at 1M (ideal x4), tokens per replica    31250\n   1024 GPUs: compute   2.93 s, communication   8.97 s, step   9.19 s, throughput x 5.39 vs 64 GPUs at 1M (ideal x16), tokens per replica     7812\nhybrid, global batch 1M tokens\n     64 GPUs: compute  46.88 s, communication   2.64 s, step  49.58 s, throughput x 1.00 vs 64 GPUs at 1M (ideal x1), tokens per replica   125000\n    256 GPUs: compute  11.72 s, communication   2.94 s, step  12.50 s, throughput x 3.97 vs 64 GPUs at 1M (ideal x4), tokens per replica    31250\n   1024 GPUs: compute   2.93 s, communication   3.08 s, step   3.30 s, throughput x15.05 vs 64 GPUs at 1M (ideal x16), tokens per replica     7812\nhybrid, global batch 4M tokens\n     64 GPUs: compute 187.50 s, communication   2.64 s, step 198.32 s, throughput x 1.00 vs 64 GPUs at 1M (ideal x1), tokens per replica   500000\n    256 GPUs: compute  46.88 s, communication   2.94 s, step  50.00 s, throughput x 3.97 vs 64 GPUs at 1M (ideal x4), tokens per replica   125000\n   1024 GPUs: compute  11.72 s, communication   3.08 s, step  12.59 s, throughput x15.75 vs 64 GPUs at 1M (ideal x16), tokens per replica    31250\noverlap condition for a ring all-reduce of BF16 gradients: tokens per replica >= F/BW = 8000 (full bandwidth) or 24000 (oversubscribed)\n"
+     "seconds": 0.2,
+     "stdout": "N=   32:     44.9 GFLOP/s\nN=  128:     83.0 GFLOP/s\nN=  512:    477.5 GFLOP/s\nN= 1024:    545.8 GFLOP/s\nN= 2048:    779.7 GFLOP/s\nlarge/small throughput ratio: 17x (small matrices are overhead- and memory-bound)\n"
     },
     {
      "block": 5,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "ridge point 295 FLOP/byte\nGEMM 128x128x128                           intensity     42.7 FLOP/B ->  142.9 TFLOP/s (memory-bound)\nGEMM 512x512x512                           intensity    170.7 FLOP/B ->  571.7 TFLOP/s (memory-bound)\nGEMM 1024x1024x1024                        intensity    341.3 FLOP/B ->  989.0 TFLOP/s (compute-bound)\nGEMM 8192x8192x8192                        intensity   2730.7 FLOP/B ->  989.0 TFLOP/s (compute-bound)\ndecode GEMV 1 x 8192 x 8192 (batch 1)      intensity      1.0 FLOP/B ->    3.3 TFLOP/s (memory-bound)\ndecode GEMM 64 x 8192 x 8192 (batch 64)    intensity     63.0 FLOP/B ->  211.1 TFLOP/s (memory-bound)\nLayerNorm on 4096 x 8192 activations       intensity      2.0 FLOP/B ->    6.7 TFLOP/s (memory-bound)\nnaive attention scores, seq 8192, one head intensity    125.1 FLOP/B ->  419.0 TFLOP/s (memory-bound)\nfused attention (no score matrix in HBM)   intensity   4096.0 FLOP/B ->  989.0 TFLOP/s (compute-bound)\n"
+     "stdout": "times in microseconds        CPU ready   device ready   device busy\n2,000 kernels of 2             10,000         10,002          40%\n500 fused kernels of 6          2,500          3,005         100%\n50 large kernels of 400           250         20,005         100%\ngraph with 2,000 kernels            5          4,005         100%\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.25,
-     "stdout": "N=   32:     43.8 GFLOP/s\nN=  128:    181.8 GFLOP/s\nN=  512:    272.8 GFLOP/s\nN= 1024:    284.1 GFLOP/s\nN= 2048:    290.2 GFLOP/s\nlarge/small throughput ratio: 7x (small matrices are overhead- and memory-bound)\n"
+     "seconds": 3.62,
+     "stdout": "measured on NVIDIA GeForce RTX 3090\none product of size 4096: 0.006 ms without waiting, 2.220 ms with\n  size    64:    0.052 TFLOP/s\n  size   256:    2.778 TFLOP/s\n  size  1024:   41.651 TFLOP/s\n  size  4096:   61.933 TFLOP/s\n1,000 additions to 1,000 numbers 2.44 ms, one addition to 1,000,000 numbers 0.009 ms\nadding 1 to 100 million numbers: 0.84 TB/s, 0.105 TFLOP/s\nutilization that nvidia-smi reports during the tiny additions: 86 %\n"
     },
     {
      "block": 7,
      "status": "pass",
+     "seconds": 1.55,
+     "stdout": "five kernels: 2.2 GB, 2.63 ms; one fused kernel: 0.6 GB, 0.74 ms; 3.67 times fewer bytes, 3.57 times faster\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
      "seconds": 0.0,
-     "stdout": "S=   0.064 MB, p=   64: ring     0.633 ms, tree     0.075 ms -> tree\nS=   0.064 MB, p= 1024: ring    10.233 ms, tree     0.126 ms -> tree\nS=   4.000 MB, p=   64: ring     0.787 ms, tree     1.020 ms -> ring\nS=   4.000 MB, p= 1024: ring    10.390 ms, tree     1.700 ms -> tree\nS= 256.000 MB, p=   64: ring    10.710 ms, tree    61.500 ms -> ring\nS= 256.000 MB, p= 1024: ring    20.460 ms, tree   102.500 ms -> ring\nS=10000.000 MB, p=   64: ring   394.380 ms, tree  2400.060 ms -> ring\nS=10000.000 MB, p= 1024: ring   409.839 ms, tree  4000.100 ms -> ring\n10 GB over 1,024 GPUs: flat ring 0.41 s, hierarchical 0.13 s\n"
+     "stdout": ""
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "  output      tiles  waves  filled part of the tiles  used capacity\n 4096 x 4096   1024      8               100.0%               97.0%\n 2048 x 2048    256      2               100.0%               97.0%\n 2049 x 2048    272      3                94.2%               64.7%\n 1536 x 1536    144      2               100.0%               54.5%\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "step 97 ms, sum of all durations 112 ms\n  load the batch     14 ms, ends at  14; twice as fast saves  7.0 ms\n  copy to device      2 ms, ends at  16; twice as fast saves  1.0 ms\n  forward            20 ms, ends at  36; twice as fast saves 10.0 ms\n  backward, part 1   20 ms, ends at  56; twice as fast saves 10.0 ms\n  all-reduce 1       15 ms, ends at  71; twice as fast saves  0.0 ms\n  backward, part 2   20 ms, ends at  76; twice as fast saves  5.0 ms\n  all-reduce 2       15 ms, ends at  91; twice as fast saves  7.5 ms\n  update              6 ms, ends at  97; twice as fast saves  3.0 ms\nwith a batch that is already there: 81 ms\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "rank  calculating  collective  exposed  idle   enters  leaves\n   0         490         180      180    10      480     660\n   1         484         186      186    10      474     660\n   2         486          60       60   134      600     660\n   3         489         178      178    13      482     660\nlast to enter: rank 2, 118 ms after the median; the transfer itself takes 60 ms\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 4.38,
+     "stdout": "8 ranks, 0.008 MB each\n  ring                rounds   14, sent per rank  1.750 S,    70.3 us\n  recursive_doubling  rounds    3, sent per rank  3.000 S,    15.5 us\n  halving_doubling    rounds    6, sent per rank  1.750 S,    30.3 us\n64 ranks, 0.008 MB each\n  ring                rounds  126, sent per rank  1.969 S,   630.3 us\n  recursive_doubling  rounds    6, sent per rank  6.000 S,    31.0 us\n  halving_doubling    rounds   12, sent per rank  1.969 S,    60.3 us\n64 ranks, 4.194 MB each\n  ring                rounds  126, sent per rank  1.969 S,   795.2 us\n  recursive_doubling  rounds    6, sent per rank  6.000 S,   533.3 us\n  halving_doubling    rounds   12, sent per rank  1.969 S,   225.2 us\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "S=   0.064 MB, p=   64: ring     0.633 ms, tree     0.075 ms -> tree\nS=   0.064 MB, p= 1024: ring    10.233 ms, tree     0.126 ms -> tree\nS=   4.000 MB, p=   64: ring     0.787 ms, tree     1.020 ms -> ring\nS=   4.000 MB, p= 1024: ring    10.390 ms, tree     1.700 ms -> tree\nS= 256.000 MB, p=   64: ring    10.710 ms, tree    61.500 ms -> ring\nS= 256.000 MB, p= 1024: ring    20.460 ms, tree   102.500 ms -> ring\nS=10000.000 MB, p=   64: ring   394.380 ms, tree  2400.060 ms -> ring\nS=10000.000 MB, p= 1024: ring   409.839 ms, tree  4000.100 ms -> ring\n10 GB over 1,024 GPUs: flat ring 0.41 s, hierarchical 0.09 s\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "three-tier fat tree of 32-port switches:    8192 hosts,   1280 switches, full bisection   4096 host-links\nthree-tier fat tree of 64-port switches:   65536 hosts,   5120 switches, full bisection  32768 host-links\nthree-tier fat tree of 128-port switches:  524288 hosts,  20480 switches, full bisection 262144 host-links\n  8 flows on   8 paths by hashing: 65.8% of paths used (limit 63.2%), mean busiest path carries 2.59 flows -> collective takes 2.59x the ideal time; spraying or adaptive routing approach 1.00x\n 64 flows on  64 paths by hashing: 63.6% of paths used (limit 63.2%), mean busiest path carries 3.96 flows -> collective takes 3.96x the ideal time; spraying or adaptive routing approach 1.00x\n512 flows on 512 paths by hashing: 63.3% of paths used (limit 63.2%), mean busiest path carries 5.15 flows -> collective takes 5.15x the ideal time; spraying or adaptive routing approach 1.00x\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "64 flows over 64 paths\n    1 pieces per flow: fullest path 3.97 times the even load\n    4 pieces per flow: fullest path 2.35 times the even load\n   16 pieces per flow: fullest path 1.63 times the even load\n   64 pieces per flow: fullest path 1.30 times the even load\npaths used: 0.634, formula 0.635, limit 0.632\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "fsdp  , global batch 1M tokens\n     64 GPUs: compute  46.88 s, communication   2.64 s, step  49.58 s, throughput x 1.00 vs 64 GPUs at 1M (ideal x1), tokens per replica   125000\n    256 GPUs: compute  11.72 s, communication   2.94 s, step  12.50 s, throughput x 3.97 vs 64 GPUs at 1M (ideal x4), tokens per replica    31250\n   1024 GPUs: compute   2.93 s, communication   8.97 s, step   9.19 s, throughput x 5.39 vs 64 GPUs at 1M (ideal x16), tokens per replica     7812\nhybrid, global batch 1M tokens\n     64 GPUs: compute  46.88 s, communication   2.64 s, step  49.58 s, throughput x 1.00 vs 64 GPUs at 1M (ideal x1), tokens per replica   125000\n    256 GPUs: compute  11.72 s, communication   2.94 s, step  12.50 s, throughput x 3.97 vs 64 GPUs at 1M (ideal x4), tokens per replica    31250\n   1024 GPUs: compute   2.93 s, communication   3.08 s, step   3.30 s, throughput x15.05 vs 64 GPUs at 1M (ideal x16), tokens per replica     7812\nhybrid, global batch 4M tokens\n     64 GPUs: compute 187.50 s, communication   2.64 s, step 198.32 s, throughput x 1.00 vs 64 GPUs at 1M (ideal x1), tokens per replica   500000\n    256 GPUs: compute  46.88 s, communication   2.94 s, step  50.00 s, throughput x 3.97 vs 64 GPUs at 1M (ideal x4), tokens per replica   125000\n   1024 GPUs: compute  11.72 s, communication   3.08 s, step  12.59 s, throughput x15.75 vs 64 GPUs at 1M (ideal x16), tokens per replica    31250\noverlap condition for a ring all-reduce of BF16 gradients: tokens per replica >= F/BW = 8000 (full bandwidth) or 24000 (oversubscribed)\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.16,
+     "stdout": "workers   mean of the largest   sqrt(2 ln n)   chance of a slow worker\n      1               0.00           0.00                   0.1%\n      8               1.42           2.04                   0.8%\n     64               2.34           2.88                   6.2%\n   1024               3.25           3.72                  64.1%\n  16384               3.97           4.41                 100.0%\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "compute-bound\n  cap 700 W: clock 1.00, speed 1.00;  14285 GPUs in 10 MW give  14.29k GPU-equivalents; cost per unit of work $1.373 per GPU-hour-equivalent\n  cap 550 W: clock 0.91, speed 0.91;  18181 GPUs in 10 MW give  16.52k GPU-equivalents; cost per unit of work $1.494 per GPU-hour-equivalent\n  cap 400 W: clock 0.79, speed 0.79;  25000 GPUs in 10 MW give  19.84k GPU-equivalents; cost per unit of work $1.690 per GPU-hour-equivalent\n  cap 300 W: clock 0.69, speed 0.69;  33333 GPUs in 10 MW give  23.11k GPU-equivalents; cost per unit of work $1.920 per GPU-hour-equivalent\nmemory-bound\n  cap 700 W: clock 1.00, speed 1.00;  14285 GPUs in 10 MW give  14.29k GPU-equivalents; cost per unit of work $1.373 per GPU-hour-equivalent\n  cap 550 W: clock 0.91, speed 1.00;  18181 GPUs in 10 MW give  18.18k GPU-equivalents; cost per unit of work $1.357 per GPU-hour-equivalent\n  cap 400 W: clock 0.79, speed 1.00;  25000 GPUs in 10 MW give  25.00k GPU-equivalents; cost per unit of work $1.342 per GPU-hour-equivalent\n  cap 300 W: clock 0.69, speed 1.00;  33333 GPUs in 10 MW give  33.33k GPU-equivalents; cost per unit of work $1.331 per GPU-hour-equivalent\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.1,
+     "stdout": "one run each, 60 steps: saves  14.6 ms, interval [ 9.1 20.2]\neight runs each:        saves   6.6 ms, interval [ 0.5 12.7]\nintervals that contain the truth: from steps 40%, from runs 88%\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "the same work for each device (weak scaling)\n      1 x 16,000 tokens, hierarchical, network 100%: calculate  480, all-reduce    0, exposed    0, wait   0, step  480 ms, speed-up    1.0\n      8 x 16,000 tokens, hierarchical, network 100%: calculate  480, all-reduce   16, exposed    0, wait  14, step  494 ms, speed-up    7.8\n   1024 x 16,000 tokens, flat ring   , network 100%: calculate  480, all-reduce  170, exposed    0, wait  31, step  511 ms, speed-up  961.5\n   1024 x 16,000 tokens, flat ring   , network  33%: calculate  480, all-reduce  490, exposed  170, wait  31, step  681 ms, speed-up  721.8\n   1024 x 16,000 tokens, hierarchical, network  33%: calculate  480, all-reduce   76, exposed    0, wait  31, step  511 ms, speed-up  961.5\n1,024,000 tokens in total (strong scaling)\n     64 x 16,000 tokens, hierarchical, network 100%: calculate  480, all-reduce   33, exposed    0, wait  22, step  502 ms, speed-up   61.1\n    256 x  4,000 tokens, hierarchical, network 100%: calculate  120, all-reduce   35, exposed    0, wait   7, step  127 ms, speed-up  242.3\n    512 x  2,000 tokens, hierarchical, network 100%: calculate   60, all-reduce   36, exposed    0, wait   4, step   64 ms, speed-up  482.6\n   1024 x  1,000 tokens, hierarchical, network 100%: calculate   30, all-reduce   37, exposed   17, wait   2, step   49 ms, speed-up  631.0\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.51,
+     "stdout": "1 batch       2.79 ms on the CPU per step\n2 forward     0.28 ms on the CPU per step\n3 backward    0.82 ms on the CPU per step\n4 update      0.36 ms on the CPU per step\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "5.50e+11 operations per device, 0.56 ms at the peak\n  cut rows of A (m)        memory  0.19 ms, links  1.04 ms\n  cut columns of B (n)     memory  0.08 ms, links  0.26 ms\n  cut inner dimension (k)  memory  0.19 ms, links  1.04 ms\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small examples agree\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "250\n   1024 GPUs: compute   2.93 s, communication   8.97 s, step   9.19 s, throughput x 5.39 vs 64 GPUs at 1M (ideal x16), tokens per replica     7812\nhybrid, global batch 1M tokens\n     64 GPUs: compute  46.88 s, communication   2.64 s, step  49.58 s, throughput x 1.00 vs 64 GPUs at 1M (ideal x1), tokens per replica   125000\n    256 GPUs: compute  11.72 s, communication   2.94 s, step  12.50 s, throughput x 3.97 vs 64 GPUs at 1M (ideal x4), tokens per replica    31250\n   1024 GPUs: compute   2.93 s, communication   3.08 s, step   3.30 s, throughput x15.05 vs 64 GPUs at 1M (ideal x16), tokens per replica     7812\nhybrid, global batch 4M tokens\n     64 GPUs: compute 187.50 s, communication   2.64 s, step 198.32 s, throughput x 1.00 vs 64 GPUs at 1M (ideal x1), tokens per replica   500000\n    256 GPUs: compute  46.88 s, communication   2.94 s, step  50.00 s, throughput x 3.97 vs 64 GPUs at 1M (ideal x4), tokens per replica   125000\n   1024 GPUs: compute  11.72 s, communication   3.08 s, step  12.59 s, throughput x15.75 vs 64 GPUs at 1M (ideal x16), tokens per replica    31250\noverlap condition for a ring all-reduce of BF16 gradients: tokens per replica >= F/BW = 8000 (full bandwidth) or 24000 (oversubscribed)\nridge point 295 FLOP/byte\nGEMM 128x128x128                           intensity     42.7 FLOP/B ->  142.9 TFLOP/s (memory-bound)\nGEMM 512x512x512                           intensity    170.7 FLOP/B ->  571.7 TFLOP/s (memory-bound)\nGEMM 1024x1024x1024                        intensity    341.3 FLOP/B ->  989.0 TFLOP/s (compute-bound)\nGEMM 8192x8192x8192                        intensity   2730.7 FLOP/B ->  989.0 TFLOP/s (compute-bound)\ndecode GEMV 1 x 8192 x 8192 (batch 1)      intensity      1.0 FLOP/B ->    3.3 TFLOP/s (memory-bound)\ndecode GEMM 64 x 8192 x 8192 (batch 64)    intensity     63.0 FLOP/B ->  211.1 TFLOP/s (memory-bound)\nLayerNorm on 4096 x 8192 activations       intensity      2.0 FLOP/B ->    6.7 TFLOP/s (memory-bound)\nnaive attention scores, seq 8192, one head intensity    125.1 FLOP/B ->  419.0 TFLOP/s (memory-bound)\nfused attention (no score matrix in HBM)   intensity   4096.0 FLOP/B ->  989.0 TFLOP/s (compute-bound)\nN=   32:     43.8 GFLOP/s\nN=  128:    181.8 GFLOP/s\nN=  512:    272.8 GFLOP/s\nN= 1024:    284.1 GFLOP/s\nN= 2048:    290.2 GFLOP/s\nlarge/small throughput ratio: 7x (small matrices are overhead- and memory-bound)\nS=   0.064 MB, p=   64: ring     0.633 ms, tree     0.075 ms -> tree\nS=   0.064 MB, p= 1024: ring    10.233 ms, tree     0.126 ms -> tree\nS=   4.000 MB, p=   64: ring     0.787 ms, tree     1.020 ms -> ring\nS=   4.000 MB, p= 1024: ring    10.390 ms, tree     1.700 ms -> tree\nS= 256.000 MB, p=   64: ring    10.710 ms, tree    61.500 ms -> ring\nS= 256.000 MB, p= 1024: ring    20.460 ms, tree   102.500 ms -> ring\nS=10000.000 MB, p=   64: ring   394.380 ms, tree  2400.060 ms -> ring\nS=10000.000 MB, p= 1024: ring   409.839 ms, tree  4000.100 ms -> ring\n10 GB over 1,024 GPUs: flat ring 0.41 s, hierarchical 0.13 s\n",
+   "stdout_tail": "unit of work $1.373 per GPU-hour-equivalent\n  cap 550 W: clock 0.91, speed 0.91;  18181 GPUs in 10 MW give  16.52k GPU-equivalents; cost per unit of work $1.494 per GPU-hour-equivalent\n  cap 400 W: clock 0.79, speed 0.79;  25000 GPUs in 10 MW give  19.84k GPU-equivalents; cost per unit of work $1.690 per GPU-hour-equivalent\n  cap 300 W: clock 0.69, speed 0.69;  33333 GPUs in 10 MW give  23.11k GPU-equivalents; cost per unit of work $1.920 per GPU-hour-equivalent\nmemory-bound\n  cap 700 W: clock 1.00, speed 1.00;  14285 GPUs in 10 MW give  14.29k GPU-equivalents; cost per unit of work $1.373 per GPU-hour-equivalent\n  cap 550 W: clock 0.91, speed 1.00;  18181 GPUs in 10 MW give  18.18k GPU-equivalents; cost per unit of work $1.357 per GPU-hour-equivalent\n  cap 400 W: clock 0.79, speed 1.00;  25000 GPUs in 10 MW give  25.00k GPU-equivalents; cost per unit of work $1.342 per GPU-hour-equivalent\n  cap 300 W: clock 0.69, speed 1.00;  33333 GPUs in 10 MW give  33.33k GPU-equivalents; cost per unit of work $1.331 per GPU-hour-equivalent\none run each, 60 steps: saves  14.6 ms, interval [ 9.1 20.2]\neight runs each:        saves   6.6 ms, interval [ 0.5 12.7]\nintervals that contain the truth: from steps 40%, from runs 88%\nthe same work for each device (weak scaling)\n      1 x 16,000 tokens, hierarchical, network 100%: calculate  480, all-reduce    0, exposed    0, wait   0, step  480 ms, speed-up    1.0\n      8 x 16,000 tokens, hierarchical, network 100%: calculate  480, all-reduce   16, exposed    0, wait  14, step  494 ms, speed-up    7.8\n   1024 x 16,000 tokens, flat ring   , network 100%: calculate  480, all-reduce  170, exposed    0, wait  31, step  511 ms, speed-up  961.5\n   1024 x 16,000 tokens, flat ring   , network  33%: calculate  480, all-reduce  490, exposed  170, wait  31, step  681 ms, speed-up  721.8\n   1024 x 16,000 tokens, hierarchical, network  33%: calculate  480, all-reduce   76, exposed    0, wait  31, step  511 ms, speed-up  961.5\n1,024,000 tokens in total (strong scaling)\n     64 x 16,000 tokens, hierarchical, network 100%: calculate  480, all-reduce   33, exposed    0, wait  22, step  502 ms, speed-up   61.1\n    256 x  4,000 tokens, hierarchical, network 100%: calculate  120, all-reduce   35, exposed    0, wait   7, step  127 ms, speed-up  242.3\n    512 x  2,000 tokens, hierarchical, network 100%: calculate   60, all-reduce   36, exposed    0, wait   4, step   64 ms, speed-up  482.6\n   1024 x  1,000 tokens, hierarchical, network 100%: calculate   30, all-reduce   37, exposed   17, wait   2, step   49 ms, speed-up  631.0\n1 batch       2.79 ms on the CPU per step\n2 forward     0.28 ms on the CPU per step\n3 backward    0.82 ms on the CPU per step\n4 update      0.36 ms on the CPU per step\n5.50e+11 operations per device, 0.56 ms at the peak\n  cut rows of A (m)        memory  0.19 ms, links  1.04 ms\n  cut columns of B (n)     memory  0.08 ms, links  0.26 ms\n  cut inner dimension (k)  memory  0.19 ms, links  1.04 ms\nall small examples agree\n",
    "stderr_tail": ""
   }
  },
