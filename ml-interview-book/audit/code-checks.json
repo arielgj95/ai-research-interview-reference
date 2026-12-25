@@ -3487,70 +3487,160 @@
  },
  {
   "file": "chapters/29-policy-gradients-ppo.md",
-  "python_fences": 9,
+  "python_fences": 24,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "187d2631ffbaa8371276007873ba71a7197cd5afde60e8c2ec2fad409088f898",
+  "python_code_sha256": "650284bbda9743907aa58488fa4ff998af2935b3b18f7b935d521cd83c8b6398",
   "execution": {
    "status": "pass",
-   "seconds": 6.8,
+   "seconds": 51.5,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.04,
-     "stdout": "Discounted objective and nonconservative dropped-discount counterexample: pass\n"
+     "seconds": 0.27,
+     "stdout": "baseline none            reward noise 0: mean 0.320, variance 1.851\nbaseline none            reward noise 1: mean 0.322, variance 2.004\nbaseline mean reward 4.6 reward noise 0: mean 0.319, variance 0.230\nbaseline mean reward 4.6 reward noise 1: mean 0.319, variance 0.389\nbaseline best 3.4        reward noise 0: mean 0.320, variance 0.000\nbaseline best 3.4        reward noise 1: mean 0.320, variance 0.159\nstep 0.05, baseline False: mean p(left) 0.931, runs below 0.1: 0.0%\nstep 0.05, baseline True : mean p(left) 0.936, runs below 0.1: 0.0%\nstep 0.20, baseline False: mean p(left) 0.973, runs below 0.1: 1.1%\nstep 0.20, baseline True : mean p(left) 0.986, runs below 0.1: 0.0%\nstep 0.80, baseline False: mean p(left) 0.849, runs below 0.1: 14.8%\nstep 0.80, baseline True : mean p(left) 0.997, runs below 0.1: 0.0%\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "policy gradient depth: clipping signs and GAE telescoping passed\n"
+     "seconds": 1.02,
+     "stdout": "V: [12.917  8.333]  Q(full): [15.5   10.333]  Q(low): [ 6.333 10.333]  visits: [3.333 0.833]\ngradient, theorem: [4.3056 0.8333]  differences: [4.3056 0.8333]\nexact: [4.306 0.833]\nwhole return        mean [4.23 0.89]  variance [671.3 245.4]\nreward to go        mean [4.3  0.84]  variance [88.4 11.1]\nminus V             mean [4.3  0.84]  variance [17.9  4.2]\nGAE 0.95, exact V   mean [4.3  0.84]  variance [15.3  3.9]\nTD error, exact V   mean [4.31 0.83]  variance [4.7 2. ]\nno discount factor  mean [15.32  3.91]  variance [345.3  26.7]\nstep   0: deliver when full 0.500, charge when low 0.500, value 12.92\nstep   1: deliver when full 0.606, charge when low 0.521, value 14.72\nstep   5: deliver when full 0.830, charge when low 0.666, value 18.89\nstep  20: deliver when full 0.963, charge when low 0.933, value 23.53\nstep  50: deliver when full 0.987, charge when low 0.980, value 24.52\nstep 200: deliver when full 0.997, charge when low 0.996, value 24.89\n"
     },
     {
      "block": 3,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "occupancy-form gradient vs finite differences: 3.2e-09; compatible-feature gradient: 3.2e-09; natural-gradient direction minus advantage: 2.1e-15\n"
+     "stdout": "Discounted objective and nonconservative dropped-discount counterexample: pass\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 1.76,
-     "stdout": "uniform     init: iterations to reach J* - J < 1e-3: PG 3355, PG + entropy 0.01 4947, NPG 65\n            gap J* - J after 100 / 1,000 / 10,000 / 20,000 iterations: PG 0.0382 / 0.0034; PG + entropy 0.01 0.0441 / 0.00443; NPG \nadversarial init: iterations to reach J* - J < 1e-3: PG > 20000, PG + entropy 0.01 > 20000, NPG 150\n            gap J* - J after 100 / 1,000 / 10,000 / 20,000 iterations: PG 2.7 / 2.68 / 2.68 / 1.65; PG + entropy 0.01 2.71 / 2.68 / 1.65 / 1.38; NPG 0.0238\n"
+     "seconds": 0.97,
+     "stdout": "true slope 2.3191\nGaussian, stored u         mean  2.3178  variance 8.92\nGaussian, clipped a        mean  1.7074  variance 5.67\ntail masses at the bounds  mean  2.3187  variance 8.18\nsigma 0.2: entropy before tanh -0.190, after tanh -0.230, |a| > 0.95: 0%\nsigma 0.5: entropy before tanh 0.726, after tanh 0.500, |a| > 0.95: 0%\nsigma 1.0: entropy before tanh 1.419, after tanh 0.670, |a| > 0.95: 7%\nsigma 2.0: entropy before tanh 2.112, after tanh -0.002, |a| > 0.95: 36%\nsigma 4.0: entropy before tanh 2.805, after tanh -2.353, |a| > 0.95: 65%\nuniform on (-1, 1): 0.693\nBeta(1, 1) stretched to (-1, 1): mean 0.00, entropy 0.693\nBeta(2, 2) stretched to (-1, 1): mean 0.00, entropy 0.568\nBeta(8, 2) stretched to (-1, 1): mean 0.60, entropy -0.102\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.1,
-     "stdout": "violations of the improvement bound or the occupancy bound in 2,000 random policy pairs: 0\nmedian |true - surrogate| / |true|: mixing weight < 0.01: 0.0005; > 0.3: 0.098\nfor mixing weight > 0.3, the bound is negative in 100% of pairs and the true change in 54%\n"
+     "seconds": 1.34,
+     "stdout": "actor 0.20, critic 0.200: value 24.9 +- 0.0, worst run 24.8, critic error after 100 and 500 updates 3.6, 0.4\nactor 0.20, critic 0.002: value 24.2 +- 0.3, worst run 22.4, critic error after 100 and 500 updates 10.8, 8.0\nactor 2.00, critic 0.200: value 25.0 +- 0.0, worst run 24.9, critic error after 100 and 500 updates 3.4, 0.3\nactor 2.00, critic 0.020: value 25.0 +- 0.0, worst run 24.9, critic error after 100 and 500 updates 6.4, 8.9\nactor 2.00, critic 0.002: value 21.9 +- 4.5, worst run 15.0, critic error after 100 and 500 updates 9.6, 7.8\n"
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.02,
-     "stdout": "clipped   epoch  1: fraction of samples with ratio outside [0.8, 1.2] 0.260, max ratio 1.68, KL estimate 0.0154\nclipped   epoch  4: fraction of samples with ratio outside [0.8, 1.2] 0.469, max ratio 2.05, KL estimate 0.0341\nclipped   epoch 10: fraction of samples with ratio outside [0.8, 1.2] 0.557, max ratio 2.37, KL estimate 0.0514\nclipped   epoch 20: fraction of samples with ratio outside [0.8, 1.2] 0.605, max ratio 2.58, KL estimate 0.0660\nunclipped epoch  1: fraction of samples with ratio outside [0.8, 1.2] 0.385, max ratio 1.97, KL estimate 0.0275\nunclipped epoch  4: fraction of samples with ratio outside [0.8, 1.2] 0.820, max ratio 4.20, KL estimate 0.3061\nunclipped epoch 10: fraction of samples with ratio outside [0.8, 1.2] 0.908, max ratio 4.87, KL estimate 0.8692\nunclipped epoch 20: fraction of samples with ratio outside [0.8, 1.2] 0.938, max ratio 4.98, KL estimate 1.5065\n"
+     "seconds": 0.03,
+     "stdout": "gradient [4.31 0.83]  natural gradient [5.17 4.  ]\nstart (0.0, 0.0), ordinary, fixed step: value after 0, 3, 10, 30 steps: [12.92 17.2  21.6  24.11]\nstart (0.0, 0.0), ordinary, KL 0.02:    value after 0, 3, 6, 9 steps:    [12.92 18.23 23.27 25.  ]\nstart (0.0, 0.0), natural , fixed step: value after 0, 3, 10, 30 steps: [12.92 20.02 24.87 25.  ]\nstart (0.0, 0.0), natural , KL 0.02:    value after 0, 3, 6, 9 steps:    [12.92 19.   23.84 25.  ]\nstart (0.0, -6.0), ordinary, fixed step: value after 0, 3, 10, 30 steps: [11.26 12.94 14.1  14.69]\nstart (0.0, -6.0), ordinary, KL 0.02:    value after 0, 3, 6, 9 steps:    [11.26 14.01 14.99 17.02]\nstart (0.0, -6.0), natural , fixed step: value after 0, 3, 10, 30 steps: [11.26 13.73 19.39 25.  ]\nstart (0.0, -6.0), natural , KL 0.02:    value after 0, 3, 6, 9 steps:    [11.26 14.07 16.67 21.49]\np = 0.500, logit - 3: new p = 0.047, KL 0.855, p(1-p)/2 * 9 = 1.125\np = 0.900, logit - 3: new p = 0.309, KL 0.768, p(1-p)/2 * 9 = 0.405\np = 0.990, logit - 3: new p = 0.831, KL 0.145, p(1-p)/2 * 9 = 0.045\np = 0.999, logit - 3: new p = 0.980, KL 0.016, p(1-p)/2 * 9 = 0.004\n"
     },
     {
      "block": 7,
      "status": "pass",
-     "seconds": 4.42,
-     "stdout": "baseline  0.00: mean [-0.417  0.123  0.294]  var 75.041  (true [-0.344  0.098  0.246])\nbaseline 10.68: mean [-0.345  0.098  0.247]  var 0.253  (true [-0.344  0.098  0.246])\nsquashed-Gaussian density integrates to 0.999163031578064\nA=+1 ratio=0.7: objective +0.70, d/dratio +1.0\nA=+1 ratio=1.0: objective +1.00, d/dratio +1.0\nA=+1 ratio=1.3: objective +1.20, d/dratio +0.0\nA=-1 ratio=0.7: objective -0.80, d/dratio +0.0\nA=-1 ratio=1.0: objective -1.00, d/dratio -1.0\nA=-1 ratio=1.3: objective -1.30, d/dratio -1.0\niter 15: mean episode length (last 20) 106, approx KL 0.0006, clip fraction 0.000\niter 30: mean episode length (last 20) 220, approx KL 0.0052, clip fraction 0.068\niter 45: mean episode length (last 20) 293, approx KL 0.0016, clip fraction 0.001\niter 60: mean episode length (last 20) 209, approx KL 0.0021, clip fraction 0.000\n"
+     "seconds": 0.52,
+     "stdout": "best possible value 8.337\nupdate  1: value 5.204 -> 5.357, promised gain 0.153, KL 0.0050, halvings 1, slope: CG 0.96, plain gradient 0.62\nupdate  2: value 5.357 -> 5.595, promised gain 0.239, KL 0.0073, halvings 1, slope: CG 0.96, plain gradient 0.59\nupdate  3: value 5.595 -> 5.826, promised gain 0.232, KL 0.0060, halvings 1, slope: CG 0.96, plain gradient 0.55\nupdate 10: value 7.192 -> 7.471, promised gain 0.281, KL 0.0188, halvings 0, slope: CG 0.96, plain gradient 0.44\nupdate 20: value 8.311 -> 8.314, promised gain 0.003, KL 0.0032, halvings 1, slope: CG 0.90, plain gradient 0.33\nupdate 40: value 8.331 -> 8.332, promised gain 0.000, KL 0.0005, halvings 2, slope: CG 1.00, plain gradient 0.27\n"
     },
     {
      "block": 8,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": ""
+     "stdout": "policy gradient depth: clipping signs and GAE telescoping passed\n"
     },
     {
      "block": 9,
      "status": "pass",
-     "seconds": 0.12,
+     "seconds": 0.01,
+     "stdout": "small change: clipped objective 0.120, true gain 0.120, KL 0.012\nlarge change: clipped objective 0.120, true gain 0.890, KL 1.287\nbeta 5.0: new policy [0.362 0.395 0.243], gain 0.119, KL(new||old) 0.012\nbeta 1.0: new policy [0.615 0.302 0.083], gain 0.532, KL(new||old) 0.250\nbeta 0.2: new policy [0.991 0.009 0.   ], gain 0.991, KL(new||old) 1.150\nstart beta 0.05  rounds beta:KL  0.05:1.9603  0.1:0.0319  0.2:0.0007  0.1:0.0002  0.05:0.0001  0.025:0.0000  0.013:0.0000  0.0063:0.0000\nstart beta 30    rounds beta:KL  30:0.0003  15:0.0013  7.5:0.0052  3.8:0.0193  3.8:0.0170  3.8:0.0145  3.8:0.0120  1.9:0.0307\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 38.86,
+     "stdout": "pole  standard                   score   499.0 +-   1.0, worst    484, KL 0.0071, largest ratio 1.4, outside 0.10\npole  value clipping 0.2         score   260.9 +-  17.4, worst    182, KL 0.0041, largest ratio 1.2, outside 0.04\npole  no clip                    score   329.0 +-  28.6, worst    129, KL 0.0650, largest ratio 2.5, outside 0.32\nswing standard                   score  -167.2 +-   7.3, worst   -201, KL 0.0076, largest ratio 1.7, outside 0.09\nswing limit treated as end       score  -753.5 +-  80.2, worst  -1289, KL 0.0072, largest ratio 1.7, outside 0.08\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "replay with start memory and ends  changed ratios   0%, smallest 1.000, largest 1\nmemory not reset at the end        changed ratios  65%, smallest 0.578, largest 1.49\nmemory started from zero           changed ratios  35%, smallest 0.442, largest 1.58\nmask missing in the update         changed ratios  87%, smallest 0.178, largest 1\ntanh undone from stored actions    changed ratios  17%, smallest 0.938, largest 1\ndensity of the clipped action      changed ratios  62%, smallest 1.000, largest 1.66e+03\nright mean 0.0068, silent (256, 256) mean -1.2e-08\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 1.56,
+     "stdout": "ratio limit 1: learned [20.36 15.07], value of the policy between [20.36 15.08], target [22.11 16.9 ]\nratio limit 2: learned [22.11 16.89], value of the policy between [22.11 16.9 ], target [22.11 16.9 ]\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.7,
+     "stdout": "chance of a right answer 0.1938, exact gradient 0.4834\nraw reward                   mean 0.4829  variance 1.0709\nreward - mean of the prompt  mean 0.4832  variance 0.6778\ncritic, lambda 1             mean 0.4833  variance 0.3515\ncritic, lambda 0             mean 0.4836  variance 0.0909\nuseless critic, lambda 1     mean 0.4836  variance 0.5162\nuseless critic, lambda 0     mean 0.0401  variance 0.0609\n   100 tokens, each ratio within about 2%: middle 90% of the answers' ratios 0.70 to 1.36\n  1000 tokens, each ratio within about 2%: middle 90% of the answers' ratios 0.31 to 2.27\n 10000 tokens, each ratio within about 2%: middle 90% of the answers' ratios 0.01 to 4.02\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "occupancy-form gradient vs finite differences: 3.2e-09; compatible-feature gradient: 3.2e-09; natural-gradient direction minus advantage: 2.1e-15\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 1.74,
+     "stdout": "uniform     init: iterations to reach J* - J < 1e-3: PG 3355, PG + entropy 0.01 4947, NPG 65\n            gap J* - J after 100 / 1,000 / 10,000 / 20,000 iterations: PG 0.0382 / 0.0034; PG + entropy 0.01 0.0441 / 0.00443; NPG \nadversarial init: iterations to reach J* - J < 1e-3: PG > 20000, PG + entropy 0.01 > 20000, NPG 150\n            gap J* - J after 100 / 1,000 / 10,000 / 20,000 iterations: PG 2.7 / 2.68 / 2.68 / 1.65; PG + entropy 0.01 2.71 / 2.68 / 1.65 / 1.38; NPG 0.0238\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.81,
+     "stdout": "ordinary exact: missing after 10, 100, 1000, 10000 steps: 7.6e-01 1.3e-01 1.0e-02 1.0e-03\nordinary one trip per step: missing 0.001, stuck on the wrong street 0.0%\nnatural  exact: missing after 10, 100, 1000, 10000 steps: 2.4e-01 4.1e-09 2.8e-87 0.0e+00\nnatural  one trip per step: missing 0.580, stuck on the wrong street 29.0%\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.11,
+     "stdout": "violations of the improvement bound or the occupancy bound in 2,000 random policy pairs: 0\nmedian |true - surrogate| / |true|: mixing weight < 0.01: 0.0005; > 0.3: 0.098\nfor mixing weight > 0.3, the bound is negative in 100% of pairs and the true change in 54%\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "[0.367612] [0.367612]\n[-0.026555  0.115387 -0.108715  0.019882] [-0.026555  0.115387 -0.108715  0.019882]\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "clipped   epoch  1: fraction of samples with ratio outside [0.8, 1.2] 0.260, max ratio 1.68, KL estimate 0.0154\nclipped   epoch  4: fraction of samples with ratio outside [0.8, 1.2] 0.469, max ratio 2.05, KL estimate 0.0341\nclipped   epoch 10: fraction of samples with ratio outside [0.8, 1.2] 0.557, max ratio 2.37, KL estimate 0.0514\nclipped   epoch 20: fraction of samples with ratio outside [0.8, 1.2] 0.605, max ratio 2.58, KL estimate 0.0660\nunclipped epoch  1: fraction of samples with ratio outside [0.8, 1.2] 0.385, max ratio 1.97, KL estimate 0.0275\nunclipped epoch  4: fraction of samples with ratio outside [0.8, 1.2] 0.820, max ratio 4.20, KL estimate 0.3061\nunclipped epoch 10: fraction of samples with ratio outside [0.8, 1.2] 0.908, max ratio 4.87, KL estimate 0.8692\nunclipped epoch 20: fraction of samples with ratio outside [0.8, 1.2] 0.938, max ratio 4.98, KL estimate 1.5065\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 3.15,
+     "stdout": "baseline  0.00: mean [-0.417  0.123  0.294]  var 75.041  (true [-0.344  0.098  0.246])\nbaseline 10.68: mean [-0.345  0.098  0.247]  var 0.253  (true [-0.344  0.098  0.246])\nsquashed-Gaussian density integrates to 0.999163031578064\nA=+1 ratio=0.7: objective +0.70, d/dratio +1.0\nA=+1 ratio=1.0: objective +1.00, d/dratio +1.0\nA=+1 ratio=1.3: objective +1.20, d/dratio +0.0\nA=-1 ratio=0.7: objective -0.80, d/dratio +0.0\nA=-1 ratio=1.0: objective -1.00, d/dratio -1.0\nA=-1 ratio=1.3: objective -1.30, d/dratio -1.0\niter 15: mean episode length (last 20) 106, approx KL 0.0006, clip fraction 0.000\niter 30: mean episode length (last 20) 220, approx KL 0.0052, clip fraction 0.068\niter 45: mean episode length (last 20) 293, approx KL 0.0016, clip fraction 0.001\niter 60: mean episode length (last 20) 209, approx KL 0.0021, clip fraction 0.000\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 0.1,
      "stdout": "Q1 means (all unbiased): [2.436 2.438 2.443]  exact: 2.445\nQ1 variances, full / reward-to-go / with baseline: [92.784 34.711  6.118]\nQ2 baseline none    b =  0.000: variance 30.838\nQ2 baseline mean    b =  3.000: variance 9.872\nQ2 baseline optimal b =  4.995: variance 5.892\nQ4 r=1.3, A=+1: d objective / d r = +0.0\nQ4 r=1.1, A=+1: d objective / d r = +1.0\nQ4 r=0.7, A=+1: d objective / d r = +1.0\nQ4 r=0.7, A=-1: d objective / d r = +0.0\nQ3 Fisher: 3.995  1/sigma^2: 4.0  natural gradient: 0.5002  sigma^2 * gradient: 0.4995\nQ6 sigma=1.0: mean 1.995 (true 2.0), variance 2.986e+01\nQ6 sigma=0.1: mean 2.013 (true 2.0), variance 1.140e+02\nQ6 sigma=0.01: mean 2.090 (true 2.0), variance 1.003e+04\n"
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "/ 0.0034; PG + entropy 0.01 0.0441 / 0.00443; NPG \nadversarial init: iterations to reach J* - J < 1e-3: PG > 20000, PG + entropy 0.01 > 20000, NPG 150\n            gap J* - J after 100 / 1,000 / 10,000 / 20,000 iterations: PG 2.7 / 2.68 / 2.68 / 1.65; PG + entropy 0.01 2.71 / 2.68 / 1.65 / 1.38; NPG 0.0238\nviolations of the improvement bound or the occupancy bound in 2,000 random policy pairs: 0\nmedian |true - surrogate| / |true|: mixing weight < 0.01: 0.0005; > 0.3: 0.098\nfor mixing weight > 0.3, the bound is negative in 100% of pairs and the true change in 54%\nclipped   epoch  1: fraction of samples with ratio outside [0.8, 1.2] 0.260, max ratio 1.68, KL estimate 0.0154\nclipped   epoch  4: fraction of samples with ratio outside [0.8, 1.2] 0.469, max ratio 2.05, KL estimate 0.0341\nclipped   epoch 10: fraction of samples with ratio outside [0.8, 1.2] 0.557, max ratio 2.37, KL estimate 0.0514\nclipped   epoch 20: fraction of samples with ratio outside [0.8, 1.2] 0.605, max ratio 2.58, KL estimate 0.0660\nunclipped epoch  1: fraction of samples with ratio outside [0.8, 1.2] 0.385, max ratio 1.97, KL estimate 0.0275\nunclipped epoch  4: fraction of samples with ratio outside [0.8, 1.2] 0.820, max ratio 4.20, KL estimate 0.3061\nunclipped epoch 10: fraction of samples with ratio outside [0.8, 1.2] 0.908, max ratio 4.87, KL estimate 0.8692\nunclipped epoch 20: fraction of samples with ratio outside [0.8, 1.2] 0.938, max ratio 4.98, KL estimate 1.5065\nbaseline  0.00: mean [-0.417  0.123  0.294]  var 75.041  (true [-0.344  0.098  0.246])\nbaseline 10.68: mean [-0.345  0.098  0.247]  var 0.253  (true [-0.344  0.098  0.246])\nsquashed-Gaussian density integrates to 0.999163031578064\nA=+1 ratio=0.7: objective +0.70, d/dratio +1.0\nA=+1 ratio=1.0: objective +1.00, d/dratio +1.0\nA=+1 ratio=1.3: objective +1.20, d/dratio +0.0\nA=-1 ratio=0.7: objective -0.80, d/dratio +0.0\nA=-1 ratio=1.0: objective -1.00, d/dratio -1.0\nA=-1 ratio=1.3: objective -1.30, d/dratio -1.0\niter 15: mean episode length (last 20) 106, approx KL 0.0006, clip fraction 0.000\niter 30: mean episode length (last 20) 220, approx KL 0.0052, clip fraction 0.068\niter 45: mean episode length (last 20) 293, approx KL 0.0016, clip fraction 0.001\niter 60: mean episode length (last 20) 209, approx KL 0.0021, clip fraction 0.000\nQ1 means (all unbiased): [2.436 2.438 2.443]  exact: 2.445\nQ1 variances, full / reward-to-go / with baseline: [92.784 34.711  6.118]\nQ2 baseline none    b =  0.000: variance 30.838\nQ2 baseline mean    b =  3.000: variance 9.872\nQ2 baseline optimal b =  4.995: variance 5.892\nQ4 r=1.3, A=+1: d objective / d r = +0.0\nQ4 r=1.1, A=+1: d objective / d r = +1.0\nQ4 r=0.7, A=+1: d objective / d r = +1.0\nQ4 r=0.7, A=-1: d objective / d r = +0.0\nQ3 Fisher: 3.995  1/sigma^2: 4.0  natural gradient: 0.5002  sigma^2 * gradient: 0.4995\nQ6 sigma=1.0: mean 1.995 (true 2.0), variance 2.986e+01\nQ6 sigma=0.1: mean 2.013 (true 2.0), variance 1.140e+02\nQ6 sigma=0.01: mean 2.090 (true 2.0), variance 1.003e+04\n",
+   "stdout_tail": "act: missing after 10, 100, 1000, 10000 steps: 2.4e-01 4.1e-09 2.8e-87 0.0e+00\nnatural  one trip per step: missing 0.580, stuck on the wrong street 29.0%\nviolations of the improvement bound or the occupancy bound in 2,000 random policy pairs: 0\nmedian |true - surrogate| / |true|: mixing weight < 0.01: 0.0005; > 0.3: 0.098\nfor mixing weight > 0.3, the bound is negative in 100% of pairs and the true change in 54%\n[0.367612] [0.367612]\n[-0.026555  0.115387 -0.108715  0.019882] [-0.026555  0.115387 -0.108715  0.019882]\nclipped   epoch  1: fraction of samples with ratio outside [0.8, 1.2] 0.260, max ratio 1.68, KL estimate 0.0154\nclipped   epoch  4: fraction of samples with ratio outside [0.8, 1.2] 0.469, max ratio 2.05, KL estimate 0.0341\nclipped   epoch 10: fraction of samples with ratio outside [0.8, 1.2] 0.557, max ratio 2.37, KL estimate 0.0514\nclipped   epoch 20: fraction of samples with ratio outside [0.8, 1.2] 0.605, max ratio 2.58, KL estimate 0.0660\nunclipped epoch  1: fraction of samples with ratio outside [0.8, 1.2] 0.385, max ratio 1.97, KL estimate 0.0275\nunclipped epoch  4: fraction of samples with ratio outside [0.8, 1.2] 0.820, max ratio 4.20, KL estimate 0.3061\nunclipped epoch 10: fraction of samples with ratio outside [0.8, 1.2] 0.908, max ratio 4.87, KL estimate 0.8692\nunclipped epoch 20: fraction of samples with ratio outside [0.8, 1.2] 0.938, max ratio 4.98, KL estimate 1.5065\nbaseline  0.00: mean [-0.417  0.123  0.294]  var 75.041  (true [-0.344  0.098  0.246])\nbaseline 10.68: mean [-0.345  0.098  0.247]  var 0.253  (true [-0.344  0.098  0.246])\nsquashed-Gaussian density integrates to 0.999163031578064\nA=+1 ratio=0.7: objective +0.70, d/dratio +1.0\nA=+1 ratio=1.0: objective +1.00, d/dratio +1.0\nA=+1 ratio=1.3: objective +1.20, d/dratio +0.0\nA=-1 ratio=0.7: objective -0.80, d/dratio +0.0\nA=-1 ratio=1.0: objective -1.00, d/dratio -1.0\nA=-1 ratio=1.3: objective -1.30, d/dratio -1.0\niter 15: mean episode length (last 20) 106, approx KL 0.0006, clip fraction 0.000\niter 30: mean episode length (last 20) 220, approx KL 0.0052, clip fraction 0.068\niter 45: mean episode length (last 20) 293, approx KL 0.0016, clip fraction 0.001\niter 60: mean episode length (last 20) 209, approx KL 0.0021, clip fraction 0.000\nQ1 means (all unbiased): [2.436 2.438 2.443]  exact: 2.445\nQ1 variances, full / reward-to-go / with baseline: [92.784 34.711  6.118]\nQ2 baseline none    b =  0.000: variance 30.838\nQ2 baseline mean    b =  3.000: variance 9.872\nQ2 baseline optimal b =  4.995: variance 5.892\nQ4 r=1.3, A=+1: d objective / d r = +0.0\nQ4 r=1.1, A=+1: d objective / d r = +1.0\nQ4 r=0.7, A=+1: d objective / d r = +1.0\nQ4 r=0.7, A=-1: d objective / d r = +0.0\nQ3 Fisher: 3.995  1/sigma^2: 4.0  natural gradient: 0.5002  sigma^2 * gradient: 0.4995\nQ6 sigma=1.0: mean 1.995 (true 2.0), variance 2.986e+01\nQ6 sigma=0.1: mean 2.013 (true 2.0), variance 1.140e+02\nQ6 sigma=0.01: mean 2.090 (true 2.0), variance 1.003e+04\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },

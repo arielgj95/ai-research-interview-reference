@@ -32,7 +32,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 26-multimodal-learning.md | 25 | 0 | pass | 211.1 |
 | 27-mdps-dynamic-programming-td.md | 22 | 0 | pass | 163.6 |
 | 28-tabular-control-dqn.md | 8 | 0 | pass | 15.4 |
-| 29-policy-gradients-ppo.md | 9 | 0 | pass | 6.8 |
+| 29-policy-gradients-ppo.md | 24 | 0 | pass | 51.5 |
 | 30-continuous-offline-imitation-model-based.md | 17 | 0 | pass | 13.2 |
 | 31-bandits-exploration-online-learning.md | 10 | 0 | pass | 32.3 |
 | 32-universal-ai-agents.md | 10 | 0 | pass | 7.3 |
