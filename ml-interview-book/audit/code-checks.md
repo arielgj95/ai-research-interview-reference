@@ -20,7 +20,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 14-convolutional-networks.md | 14 | 0 | pass | 6.2 |
 | 15-recurrent-networks.md | 25 | 0 | pass | 88.5 |
 | 16-attention-transformers.md | 9 | 0 | pass | 2.0 |
-| 17-positional-information-long-context.md | 4 | 0 | pass | 4.0 |
+| 17-positional-information-long-context.md | 18 | 0 | pass | 99.8 |
 | 18-modern-decoder-implementation.md | 10 | 0 | pass | 9.3 |
 | 19-state-space-linear-recurrence-ode.md | 10 | 0 | pass | 69.3 |
 | 20-mixture-of-experts.md | 5 | 0 | pass | 18.1 |

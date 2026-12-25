@@ -1935,40 +1935,124 @@
  },
  {
   "file": "chapters/17-positional-information-long-context.md",
-  "python_fences": 4,
+  "python_fences": 18,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "b02ad7a669593cc8237d1356bff9cb133eab14f796ed578821215c0d46af9f99",
+  "python_code_sha256": "b32e8cc6e8c8c1abfae116a86b6870355274ddd7f1b1c09ae7ae2ea36ad65067",
   "execution": {
    "status": "pass",
-   "seconds": 4.0,
+   "seconds": 99.8,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.04,
-     "stdout": "Positions: translation/rebasing passed; one-plane scores [1.0, -1.0, 1.0] gap increase for 16x distractors 2.772588722239781\n"
+     "seconds": 0.05,
+     "stdout": "no mask\n  dog (1.851, 0.149)  bites (1.000, 1.000)  man (0.149, 1.851)\n  man (0.149, 1.851)  bites (1.000, 1.000)  dog (1.851, 0.149)\n  bites (1.000, 1.000)  dog (1.851, 0.149)  man (0.149, 1.851)\ncausal mask\n  dog (2.000, 0.000)  bites (1.500, 0.500)  man (0.149, 1.851)\n  man (0.000, 2.000)  bites (0.500, 1.500)  dog (1.851, 0.149)\n  bites (1.000, 1.000)  dog (1.881, 0.119)  man (0.149, 1.851)\ncausal mask, two layers\n  dog (2.000, 0.000)  bites (1.811, 0.189)  man (0.337, 1.663)\n  man (0.000, 2.000)  bites (0.189, 1.811)  dog (1.663, 0.337)\n  bites (1.000, 1.000)  dog (1.727, 0.273)  man (0.375, 1.625)\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.61,
-     "stdout": "PE(p).PE(p+k) depends only on k: True True\nRoPE relative: -8.86664 -8.86664 -8.86666\nnorm preserved: True\noffset 0 mean score 64.12\noffset 4 mean score 47.78\noffset 16 mean score 38.74\noffset 64 mean score 27.63\noffset 256 mean score 22.43\noffset 1024 mean score 16.83\npairs with < 1 full turn in training: 9 of 32\nhighest freq  (orig, PI, NTK): 1.0 0.125 1.0\nlowest  freq  (orig, PI, NTK): 0.00013335213589016348 1.6669016986270435e-05 1.666901880525984e-05\nslopes: [0.5, 0.25, 0.125, 0.0625, 0.0312, 0.0156, 0.0078, 0.0039]\ntensor([[-0.0000, -0.0000, -0.0000, -0.0000, -0.0000, -0.0000],\n        [-0.5000, -0.0000, -0.0000, -0.0000, -0.0000, -0.0000],\n        [-1.0000, -0.5000, -0.0000, -0.0000, -0.0000, -0.0000],\n        [-1.5000, -1.0000, -0.5000, -0.0000, -0.0000, -0.0000],\n        [-2.0000, -1.5000, -1.0000, -0.5000, -0.0000, -0.0000],\n        [-2.5000, -2.0000, -1.5000, -1.0000, -0.5000, -0.0000]])\ntensor([[0, 0, 0, 1, 2],\n        [0, 1, 2, 3, 4]])\n"
+     "seconds": 0.01,
+     "stdout": "0 [0. 1. 0. 1.]\n1 [0.8415 0.5403 0.01   1.    ]\n2 [ 0.9093 -0.4161  0.02    0.9998]\n3 [ 0.1411 -0.99    0.03    0.9996]\n3 moved by 2: [-0.9589  0.2837  0.05    0.9988]\nencoding of 5: [-0.9589  0.2837  0.05    0.9988]\ndistance   0: 32.0 32.0 32.0\ndistance   1: 30.917 30.917 30.917\ndistance   2: 28.304 28.304 28.304\ndistance   5: 23.504 23.504 23.504\ndistance  10: 21.052 21.052 21.052\ndistance 100: 17.875 17.875 17.875\npositions 0, 5: score -0.562\npositions 7, 12: score -1.015\npositions 900, 905: score 0.697\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 3.2,
-     "stdout": "A no change               : pairs whose phases at 32768 tokens leave the trained arc: 18 of 18; highest-frequency step 1.000 of original; lowest 1.000\nA PI                      : pairs whose phases at 32768 tokens leave the trained arc:  0 of 18; highest-frequency step 0.125 of original; lowest 0.125\nA NTK-aware               : pairs whose phases at 32768 tokens leave the trained arc: 17 of 18; highest-frequency step 1.000 of original; lowest 0.125\nA YaRN (alpha=1, beta=32) : pairs whose phases at 32768 tokens leave the trained arc:  0 of 18; highest-frequency step 1.000 of original; lowest 0.125\nA YaRN logit scale (0.1 ln s + 1)^2 = 1.459; ln(sL)/ln L = 1.250\nB context   1024: smallest base with B_m >= 0 for all m <= L: 4.32e+03 (paper's table 4.3e+03)\nB context   4096: smallest base with B_m >= 0 for all m <= L: 2.89e+04 (paper's table 2.7e+04)\nB context  32768: smallest base with B_m >= 0 for all m <= L: 6.30e+05 (paper's table 6.4e+05)\nB base 10,000 keeps B_m >= 0 up to m = 1706\nC n =     1,000: needle weight plain 0.0039, s log n with s = 1 0.3050, s = 3 0.9994\nC n =    10,000: needle weight plain 0.0004, s log n with s = 1 0.1526, s = 3 0.9998\nC n =   100,000: needle weight plain 0.0000, s log n with s = 1 0.0686, s = 3 1.0000\nC n = 1,000,000: needle weight plain 0.0000, s log n with s = 1 0.0268, s = 3 1.0000\nD torch.bfloat16 : first position t whose 1/t equals that of t+1: 190\nD torch.float16  : first position t whose 1/t equals that of t+1: 1464\nD torch.float32  : first position t whose 1/t equals that of t+1: None\nE all global                                : KV cache relative to all-global at 128K tokens 1.000\nE Gemma 3 (5 local : 1 global, window 1024) : KV cache relative to all-global at 128K tokens 0.173\nE gpt-oss (1 : 1, band 128)                 : KV cache relative to all-global at 128K tokens 0.500\nE 1 local : 3 global, window 1024           : KV cache relative to all-global at 128K tokens 0.752\n"
+     "seconds": 0.0,
+     "stdout": "T5: first distance of each bucket [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 21, 24, 27, 31, 35, 40, 46, 52, 59, 67, 77, 87, 99, 113]\nT5: buckets of 5, 15, 16, 40, 100, 5000: [5, 15, 16, 23, 30, 31]\nALiBi slopes, 8 heads: [0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625, 0.0078125, 0.00390625]\nslope 0.5000: nearest ten 0.993, average distance 1.5\nslope 0.0625: nearest ten 0.465, average distance 15.5\nslope 0.0039: nearest ten 0.039, average distance 235.0\nslope 0.5000: zero in float32 from distance 208\nslope 0.0039: zero in float32 from distance 26617\n"
     },
     {
      "block": 4,
      "status": "pass",
+     "seconds": 0.66,
+     "stdout": "change of the scores after a shift by 100,000: 4.1e-12\nhalves after reordering: 1.8e-15\nhalves without reordering: 9.94\nwidth 32: mean 0.009, spread 0.242, sqrt(2/(d+2)) = 0.243\nwidth 128: mean 0.003, spread 0.125, sqrt(2/(d+2)) = 0.124\nwidth 512: mean -0.000, spread 0.064, sqrt(2/(d+2)) = 0.062\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "small head: width 8, base 10,000, L = 1,000, s = 4\nturns in training: [159.155, 15.915, 1.592, 0.159]\n  PI                       new speed / old speed 0.250 0.250 0.250 0.250\n  NTK-aware                new speed / old speed 1.000 0.630 0.397 0.250\n  by parts                 new speed / old speed 1.000 0.611 0.264 0.250\n  by parts, released code  new speed / old speed 1.000 0.750 0.500 0.250\n  Llama 3.1                new speed / old speed 1.000 1.000 0.398 0.250\nhead of width 128, base 10,000, L = 4,096, s = 8: pairs 8, 24, 40, 46, 63\n  PI                       new speed / old speed 0.125 0.125 0.125 0.125 0.125\n  NTK-aware                new speed / old speed 0.768 0.453 0.267 0.219 0.125\n  by parts                 new speed / old speed 1.000 0.679 0.155 0.125 0.125\n  by parts, released code  new speed / old speed 1.000 0.865 0.327 0.125 0.125\n  Llama 3.1                new speed / old speed 1.000 1.000 0.435 0.125 0.125\nfactor for the logits:   YaRN   log rule\n  L = 2048, s =  2:        1.143  1.091\n  L = 2048, s =  8:        1.459  1.273\n  L = 2048, s = 32:        1.813  1.455\n  L = 4096, s =  8:        1.459  1.250\n  L = 4096, s = 32:        1.813  1.417\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 3.05,
+     "stdout": "A no change               : pairs whose phases at 32768 tokens leave the trained arc: 18 of 18; highest-frequency step 1.000 of original; lowest 1.000\nA PI                      : pairs whose phases at 32768 tokens leave the trained arc:  0 of 18; highest-frequency step 0.125 of original; lowest 0.125\nA NTK-aware               : pairs whose phases at 32768 tokens leave the trained arc: 17 of 18; highest-frequency step 1.000 of original; lowest 0.125\nA YaRN (alpha=1, beta=32) : pairs whose phases at 32768 tokens leave the trained arc:  0 of 18; highest-frequency step 1.000 of original; lowest 0.125\nA YaRN logit scale (0.1 ln s + 1)^2 = 1.459; ln(sL)/ln L = 1.250\nB context   1024: smallest base with B_m >= 0 for all m <= L: 4.32e+03 (paper's table 4.3e+03)\nB context   4096: smallest base with B_m >= 0 for all m <= L: 2.89e+04 (paper's table 2.7e+04)\nB context  32768: smallest base with B_m >= 0 for all m <= L: 6.30e+05 (paper's table 6.4e+05)\nB base 10,000 keeps B_m >= 0 up to m = 1706\nC n =     1,000: needle weight plain 0.0039, s log n with s = 1 0.3050, s = 3 0.9994\nC n =    10,000: needle weight plain 0.0004, s log n with s = 1 0.1526, s = 3 0.9998\nC n =   100,000: needle weight plain 0.0000, s log n with s = 1 0.0686, s = 3 1.0000\nC n = 1,000,000: needle weight plain 0.0000, s log n with s = 1 0.0268, s = 3 1.0000\nD torch.bfloat16 : first position t whose 1/t equals that of t+1: 190\nD torch.float16  : first position t whose 1/t equals that of t+1: 1464\nD torch.float32  : first position t whose 1/t equals that of t+1: None\nE all global                                : KV cache relative to all-global at 128K tokens 1.000\nE Gemma 3 (5 local : 1 global, window 1024) : KV cache relative to all-global at 128K tokens 0.173\nE gpt-oss (1 : 1, band 128)                 : KV cache relative to all-global at 128K tokens 0.500\nE 1 local : 3 global, window 1024           : KV cache relative to all-global at 128K tokens 0.752\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 94.48,
+     "stdout": "trained up to T = 16; tested at T = (8, 16, 32, 64, 128)\nlearned                       1.00 0.91 0.08 0.01 0.01\nsinusoidal                    1.00 1.00 0.41 0.13 0.07\nRoPE                          1.00 1.00 0.64 0.29 0.10\nRoPE, 16 tokens, far away     1.00 1.00 0.86 0.76 0.56\nRoPE + PI                     1.00 1.00 0.12 0.02 0.00\nRoPE + NTK                    1.00 1.00 0.79 0.18 0.18\nRoPE + parts                  1.00 1.00 0.97 0.76 0.26\nRoPE + none, tuned on long    1.00 1.00 1.00 1.00 0.99\nRoPE + parts, tuned on long   1.00 1.00 1.00 1.00 1.00\nALiBi                         0.98 0.90 0.80 0.67 0.50\nALiBi, 16 tokens, far away    0.90 0.90 0.94 0.67 0.62\nnone                          0.31 0.15 0.06 0.02 0.01\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.7,
+     "stdout": "keys      neutral   neutral, x ln n/ln 1000   10 near copies   random scores\n    1,000   0.890           0.890                  0.139           0.531\n   10,000   0.448           0.942                  0.121           0.099\n  100,000   0.075           0.970                  0.052           0.011\n1,000,000   0.008           0.985                  0.008           0.001\nn =     1,000: largest score 3.20, sqrt(2 ln n) = 3.72\nn = 1,000,000: largest score 4.87, sqrt(2 ln n) = 5.26\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.33,
+     "stdout": "256 tokens, window 16; tokens that can reach the last one\nlocal                       [16, 31, 46, 61, 76, 91]  share of pairs 0.121\nlocal, strided, local, ...  [16, 256, 256, 256, 256, 256]  share of pairs 0.094\nlocal + 2 random links      [18, 77, 248, 256, 256, 256]  share of pairs 0.133\nlocal + 2 global tokens     [18, 33, 48, 63, 78, 93]  share of pairs 0.135\nthe same, reading both ways [10, 256, 256, 256, 256, 256]  share of pairs 0.145\n5 local, then 1 full        [16, 31, 46, 61, 76, 256]  share of pairs 0.267\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.13,
+     "stdout": "memory of 0 segments: largest error per segment [0.0, 2.223, 2.174]\nmemory of 1 segments: largest error per segment [0.0, 0.0, 0.663]\nmemory of 2 segments: largest error per segment [0.0, 0.0, 0.0]\n  4 pairs in 64 x 8 numbers: signs correct 0.86, delta 0.88\n 16 pairs in 64 x 8 numbers: signs correct 0.66, delta 0.73\n 64 pairs in 64 x 8 numbers: signs correct 0.59, delta 0.61\n256 pairs in 64 x 8 numbers: signs correct 0.55, delta 0.56\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "cached decoding, right positions: 3.3e-16\nquery always at position 0:       1.5e+00\neverything moved back by 4:       5.5e-16\nonly the query moved back:        3.9e-01\nnew query with old keys:          1.2e-01\n[[0, 0, 0, 0, 1, 2], [0, 1, 2, 3, 4, 5]]\npacked, restart or running count: 4.4e-16\npacked, restart without the mask: 1.4e+00\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": "position      bf16    float16    float32\n      100      0.096      0.034    3.2e-06\n    4,000        8.4        1.9    0.00013\n   50,000    1.2e+02         34     0.0026\n1,000,000    2.4e+03        inf      0.052\nbf16 only at the end, error of the cosine: 1.9e-03\nexact keys: score at distance 5 between 3.977 and 3.977\n4-bit keys: score at distance 5 between 2.196 and 5.938\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "positions: [(0, 0, 0), (1, 1, 1), (2, 2, 2), (2, 2, 3), (2, 2, 4), (2, 3, 2), (2, 3, 3), (2, 3, 4), (5, 5, 5), (6, 6, 6)]\nsame offset (0, 1, 2): -8.829066 -8.829066\ncounted along rows of 8, both 10 places apart: (row 0, col 0) to (1, 2), but (0, 6) to (2, 0)\nblocks   time 1.0e+00 to 3.9e-02; row 3.2e-02 to 2.2e-04; column 1.8e-04 to 1.2e-06\nin turn  time 1.0e+00 to 1.2e-06; row 8.1e-01 to 1.9e-06; column 6.5e-01 to 1.5e-06\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "filler only     0% 1.00 [0.91, 1.00]  25% 1.00 [0.91, 1.00]  50% 0.97 [0.87, 1.00]  75% 1.00 [0.91, 1.00]  100% 1.00 [0.91, 1.00]\n20 rival facts  0% 0.90 [0.77, 0.96]  25% 0.62 [0.47, 0.76]  50% 0.42 [0.29, 0.58]  75% 0.55 [0.40, 0.69]  100% 0.95 [0.83, 0.99]\ndistant tokens at 1.0 nats: mean 1.990, perplexity 7.316\ndistant tokens at 6.0 nats: mean 2.040, perplexity 7.691\n1 independent steps at 0.95 each: 0.950\n2 independent steps at 0.95 each: 0.902\n4 independent steps at 0.95 each: 0.815\n8 independent steps at 0.95 each: 0.663\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "Positions: translation/rebasing passed; one-plane scores [1.0, -1.0, 1.0] gap increase for 16x distractors 2.772588722239781\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "PE(p).PE(p+k) depends only on k: True True\nRoPE relative: -8.86664 -8.86664 -8.86666\nnorm preserved: True\noffset 0 mean score 64.12\noffset 4 mean score 47.78\noffset 16 mean score 38.74\noffset 64 mean score 27.63\noffset 256 mean score 22.43\noffset 1024 mean score 16.83\npairs with < 1 full turn in training: 9 of 32\nhighest freq  (orig, PI, NTK): 1.0 0.125 1.0\nlowest  freq  (orig, PI, NTK): 0.00013335213589016348 1.6669016986270435e-05 1.666901880525984e-05\nslopes: [0.5, 0.25, 0.125, 0.0625, 0.0312, 0.0156, 0.0078, 0.0039]\ntensor([[-0.0000, -0.0000, -0.0000, -0.0000, -0.0000, -0.0000],\n        [-0.5000, -0.0000, -0.0000, -0.0000, -0.0000, -0.0000],\n        [-1.0000, -0.5000, -0.0000, -0.0000, -0.0000, -0.0000],\n        [-1.5000, -1.0000, -0.5000, -0.0000, -0.0000, -0.0000],\n        [-2.0000, -1.5000, -1.0000, -0.5000, -0.0000, -0.0000],\n        [-2.5000, -2.0000, -1.5000, -1.0000, -0.5000, -0.0000]])\ntensor([[0, 0, 0, 1, 2],\n        [0, 1, 2, 3, 4]])\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
      "seconds": 0.0,
      "stdout": "Q1 base 10000: shortest wavelength 6.28, longest 54,410 tokens\nQ1 base 500000: shortest wavelength 6.28, longest 2,559,196 tokens\nQ2 max |PE(p+k) - M_k PE(p)| over p: 1.8540724511240114e-14\nQ3 uniform causal attention output: [1.0, 0.5, 0.333, 0.25, 0.2, 0.167, 0.143, 0.125, 0.111, 0.1]\nQ4 320 KiB per token, 40.0 GiB per 128K sequence\nQ5 positions reaching the last token, window 4, 1 vs 5 layers: 4 16 (5 x 3 + 1 = 16 )\nQ5 theoretical reach of Mistral 7B: 131072\nQ8 torch.bfloat16 : angle 50000.7 stored as 49920.0, cos error 0.365\nQ8 torch.float16  : angle 50000.7 stored as 50016.0, cos error 0.901\nQ8 torch.float32  : angle 50000.7 stored as 50000.69921875, cos error 0.001\nQ8 bfloat16 positions 250..261: [250.0, 251.0, 252.0, 253.0, 254.0, 255.0, 256.0, 256.0, 258.0, 260.0, 260.0, 260.0]\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "small examples ok\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "0, -0.0000],\n        [-1.5000, -1.0000, -0.5000, -0.0000, -0.0000, -0.0000],\n        [-2.0000, -1.5000, -1.0000, -0.5000, -0.0000, -0.0000],\n        [-2.5000, -2.0000, -1.5000, -1.0000, -0.5000, -0.0000]])\ntensor([[0, 0, 0, 1, 2],\n        [0, 1, 2, 3, 4]])\nA no change               : pairs whose phases at 32768 tokens leave the trained arc: 18 of 18; highest-frequency step 1.000 of original; lowest 1.000\nA PI                      : pairs whose phases at 32768 tokens leave the trained arc:  0 of 18; highest-frequency step 0.125 of original; lowest 0.125\nA NTK-aware               : pairs whose phases at 32768 tokens leave the trained arc: 17 of 18; highest-frequency step 1.000 of original; lowest 0.125\nA YaRN (alpha=1, beta=32) : pairs whose phases at 32768 tokens leave the trained arc:  0 of 18; highest-frequency step 1.000 of original; lowest 0.125\nA YaRN logit scale (0.1 ln s + 1)^2 = 1.459; ln(sL)/ln L = 1.250\nB context   1024: smallest base with B_m >= 0 for all m <= L: 4.32e+03 (paper's table 4.3e+03)\nB context   4096: smallest base with B_m >= 0 for all m <= L: 2.89e+04 (paper's table 2.7e+04)\nB context  32768: smallest base with B_m >= 0 for all m <= L: 6.30e+05 (paper's table 6.4e+05)\nB base 10,000 keeps B_m >= 0 up to m = 1706\nC n =     1,000: needle weight plain 0.0039, s log n with s = 1 0.3050, s = 3 0.9994\nC n =    10,000: needle weight plain 0.0004, s log n with s = 1 0.1526, s = 3 0.9998\nC n =   100,000: needle weight plain 0.0000, s log n with s = 1 0.0686, s = 3 1.0000\nC n = 1,000,000: needle weight plain 0.0000, s log n with s = 1 0.0268, s = 3 1.0000\nD torch.bfloat16 : first position t whose 1/t equals that of t+1: 190\nD torch.float16  : first position t whose 1/t equals that of t+1: 1464\nD torch.float32  : first position t whose 1/t equals that of t+1: None\nE all global                                : KV cache relative to all-global at 128K tokens 1.000\nE Gemma 3 (5 local : 1 global, window 1024) : KV cache relative to all-global at 128K tokens 0.173\nE gpt-oss (1 : 1, band 128)                 : KV cache relative to all-global at 128K tokens 0.500\nE 1 local : 3 global, window 1024           : KV cache relative to all-global at 128K tokens 0.752\nQ1 base 10000: shortest wavelength 6.28, longest 54,410 tokens\nQ1 base 500000: shortest wavelength 6.28, longest 2,559,196 tokens\nQ2 max |PE(p+k) - M_k PE(p)| over p: 1.8540724511240114e-14\nQ3 uniform causal attention output: [1.0, 0.5, 0.333, 0.25, 0.2, 0.167, 0.143, 0.125, 0.111, 0.1]\nQ4 320 KiB per token, 40.0 GiB per 128K sequence\nQ5 positions reaching the last token, window 4, 1 vs 5 layers: 4 16 (5 x 3 + 1 = 16 )\nQ5 theoretical reach of Mistral 7B: 131072\nQ8 torch.bfloat16 : angle 50000.7 stored as 49920.0, cos error 0.365\nQ8 torch.float16  : angle 50000.7 stored as 50016.0, cos error 0.901\nQ8 torch.float32  : angle 50000.7 stored as 50000.69921875, cos error 0.001\nQ8 bfloat16 positions 250..261: [250.0, 251.0, 252.0, 253.0, 254.0, 255.0, 256.0, 256.0, 258.0, 260.0, 260.0, 260.0]\n",
+   "stdout_tail": "r of the cosine: 1.9e-03\nexact keys: score at distance 5 between 3.977 and 3.977\n4-bit keys: score at distance 5 between 2.196 and 5.938\npositions: [(0, 0, 0), (1, 1, 1), (2, 2, 2), (2, 2, 3), (2, 2, 4), (2, 3, 2), (2, 3, 3), (2, 3, 4), (5, 5, 5), (6, 6, 6)]\nsame offset (0, 1, 2): -8.829066 -8.829066\ncounted along rows of 8, both 10 places apart: (row 0, col 0) to (1, 2), but (0, 6) to (2, 0)\nblocks   time 1.0e+00 to 3.9e-02; row 3.2e-02 to 2.2e-04; column 1.8e-04 to 1.2e-06\nin turn  time 1.0e+00 to 1.2e-06; row 8.1e-01 to 1.9e-06; column 6.5e-01 to 1.5e-06\nfiller only     0% 1.00 [0.91, 1.00]  25% 1.00 [0.91, 1.00]  50% 0.97 [0.87, 1.00]  75% 1.00 [0.91, 1.00]  100% 1.00 [0.91, 1.00]\n20 rival facts  0% 0.90 [0.77, 0.96]  25% 0.62 [0.47, 0.76]  50% 0.42 [0.29, 0.58]  75% 0.55 [0.40, 0.69]  100% 0.95 [0.83, 0.99]\ndistant tokens at 1.0 nats: mean 1.990, perplexity 7.316\ndistant tokens at 6.0 nats: mean 2.040, perplexity 7.691\n1 independent steps at 0.95 each: 0.950\n2 independent steps at 0.95 each: 0.902\n4 independent steps at 0.95 each: 0.815\n8 independent steps at 0.95 each: 0.663\nPositions: translation/rebasing passed; one-plane scores [1.0, -1.0, 1.0] gap increase for 16x distractors 2.772588722239781\nPE(p).PE(p+k) depends only on k: True True\nRoPE relative: -8.86664 -8.86664 -8.86666\nnorm preserved: True\noffset 0 mean score 64.12\noffset 4 mean score 47.78\noffset 16 mean score 38.74\noffset 64 mean score 27.63\noffset 256 mean score 22.43\noffset 1024 mean score 16.83\npairs with < 1 full turn in training: 9 of 32\nhighest freq  (orig, PI, NTK): 1.0 0.125 1.0\nlowest  freq  (orig, PI, NTK): 0.00013335213589016348 1.6669016986270435e-05 1.666901880525984e-05\nslopes: [0.5, 0.25, 0.125, 0.0625, 0.0312, 0.0156, 0.0078, 0.0039]\ntensor([[-0.0000, -0.0000, -0.0000, -0.0000, -0.0000, -0.0000],\n        [-0.5000, -0.0000, -0.0000, -0.0000, -0.0000, -0.0000],\n        [-1.0000, -0.5000, -0.0000, -0.0000, -0.0000, -0.0000],\n        [-1.5000, -1.0000, -0.5000, -0.0000, -0.0000, -0.0000],\n        [-2.0000, -1.5000, -1.0000, -0.5000, -0.0000, -0.0000],\n        [-2.5000, -2.0000, -1.5000, -1.0000, -0.5000, -0.0000]])\ntensor([[0, 0, 0, 1, 2],\n        [0, 1, 2, 3, 4]])\nQ1 base 10000: shortest wavelength 6.28, longest 54,410 tokens\nQ1 base 500000: shortest wavelength 6.28, longest 2,559,196 tokens\nQ2 max |PE(p+k) - M_k PE(p)| over p: 1.8540724511240114e-14\nQ3 uniform causal attention output: [1.0, 0.5, 0.333, 0.25, 0.2, 0.167, 0.143, 0.125, 0.111, 0.1]\nQ4 320 KiB per token, 40.0 GiB per 128K sequence\nQ5 positions reaching the last token, window 4, 1 vs 5 layers: 4 16 (5 x 3 + 1 = 16 )\nQ5 theoretical reach of Mistral 7B: 131072\nQ8 torch.bfloat16 : angle 50000.7 stored as 49920.0, cos error 0.365\nQ8 torch.float16  : angle 50000.7 stored as 50016.0, cos error 0.901\nQ8 torch.float32  : angle 50000.7 stored as 50000.69921875, cos error 0.001\nQ8 bfloat16 positions 250..261: [250.0, 251.0, 252.0, 253.0, 254.0, 255.0, 256.0, 256.0, 258.0, 260.0, 260.0, 260.0]\nsmall examples ok\n",
    "stderr_tail": ""
   }
  },
