@@ -136,7 +136,7 @@ The network that removes the noise used to be a convolutional one, the U-Net of 
 
 Each block has the two usual parts, self-attention and a small feed-forward network. Three things are special.
 
-**1. How the network learns the noise level.** The same patch must be treated differently at $t=0.9$ and at $t=0.1$. A small network receives $t$ and returns, for each channel, a scale $\gamma$, a shift $\beta$ and a **gate** $g$. Let $h$ be the token, $\mathrm{LN}$ the layer normalisation (Chapter 25), and $F$ the attention or the feed-forward part. The block computes
+**1. How the network learns the noise level.** The same patch must be treated differently at $t=0.9$ and at $t=0.1$. A small network receives $t$ and returns, for each channel, a scale $\gamma$, a shift $\beta$ and a **gate** $g$. Let $h$ be the token, $\mathrm{LN}$ the layer normalisation (Chapter 13), and $F$ the attention or the feed-forward part. The block computes
 
 ```math
 h\leftarrow h+g\odot F\big((1+\gamma)\odot\mathrm{LN}(h)+\beta\big),
