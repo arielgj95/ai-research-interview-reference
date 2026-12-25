@@ -2208,46 +2208,136 @@
  },
  {
   "file": "chapters/20-mixture-of-experts.md",
-  "python_fences": 5,
+  "python_fences": 20,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "928480ec95154e6e9e9c6d4163a8d36a99ce9b68a44b5cab87d575c3061ae2ec",
+  "python_code_sha256": "1a19c63a0fd8a5453124bdec37af2aafb45d5f34f08d18852c1455388905c6cc",
   "execution": {
    "status": "pass",
-   "seconds": 18.1,
+   "seconds": 153.2,
    "blocks": [
     {
      "block": 1,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "A 7*prob [4. 2. 1.] experts [1 2] gates [0.667 0.333] output [1.333 0.333]\nB 7*prob [1. 2. 4.] experts [3 2] gates [0.667 0.333] output [ 0.333 -0.667]\nC 7*prob [4. 2. 1.] experts [1 2] gates [0.667 0.333] output [3. 2.]\nload [2 3 1]  Switch loss 1.1429\n"
+    },
+    {
+     "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "Mixtral 8x7B     total    46.7 B   active  12.9 B   active share 27.6%\nOLMoE-1B-7B      total     6.9 B   active   1.3 B   active share 18.5%\nQwen3-235B-A22B  total   235.1 B   active  22.2 B   active share  9.4%\ngpt-oss-120b     total   116.8 B   active   5.7 B   active share  4.9%\nDeepSeek-V3      total   671.0 B   active  37.6 B   active share  5.6%\nKimi K2          total  1026.4 B   active  32.9 B   active share  3.2%\nKimi K3, routed experts only: 2.72 T weights\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "experts (slope, intercept): [[-0.99, 0.01], [0.99, 0.01]]\nlog-likelihood, first and last: [-504.2   22.5]\nsmallest change in one step: 0.0000\nsquared error: one line 0.342, two gated lines 0.00011\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "target [2. 0.] selected gates: [-0.3704  0.3704  0.    ]  full softmax: [-0.4665  0.3382  0.1283]\ntarget [-1.  0.] selected gates: [ 0.963 -0.963  0.   ]  full softmax: [ 1.0029 -0.6414 -0.3615]\ns3 - s2 = -0.01  output [1.333 0.333]\ns3 - s2 = +0.01  output [0.993 0.   ]\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.68,
+     "stdout": "exact gradient         [ 0.049 -0.204  0.155]\nREINFORCE              [ 0.048 -0.204  0.156]  std of one draw 0.87\n  with baseline        [ 0.049 -0.205  0.156]  std of one draw 0.50\nGumbel, soft, T=1      [ 0.042 -0.173  0.131]  std of one draw 0.17\nGumbel, soft, T=0.1    [ 0.054 -0.207  0.153]  std of one draw 1.00\nstraight-through, T=1  [ 0.037 -0.168  0.131]  std of one draw 0.19\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.79,
+     "stdout": "real load      [576, 836, 1096, 1466, 1789, 2237]\nsmooth load    [573, 805, 1089, 1451, 1816, 2227]\nimportance     [257, 389, 517, 712, 913, 1212]\nload loss 0.186  importance loss 0.235\nafter 200 steps [1289, 1343, 1331, 1393, 1334, 1310] loss 0.0000\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "collapsed layers: one by one 4.00, pooled over the layers 1.00\nbalanced routing, top-1 counts: loss 1.000\nbalanced routing, top-2 counts: loss 2.000\nbalanced routing, top-3 counts: loss 3.000\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 10.03,
+     "stdout": "busiest expert / mean load, after 0, 1, 5, 20, 100, 400 steps\nfixed step 0.001  [4.37 4.44 4.28 4.18 3.11 1.12]\nfixed step 0.01   [4.37 4.35 3.74 1.74 1.13 1.16]\nfixed step 0.1    [4.37 2.99 1.92 2.87 2.36 2.41]\nquantile          [4.37 1.27 1.14 1.1  1.1  1.15]\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.17,
+     "stdout": "dropped share of assignments, 64 experts, balanced router\nmean load   c=1.0    c=1.25   c=1.5    c=2.0\n        4   19.383%   10.104%    4.764%    0.795%\n       16    9.844%    2.242%    0.305%    0.001%\n       64    4.941%    0.127%    0.000%    0.000%\n      256    2.473%    0.000%    0.000%    0.000%\n     1024    1.237%    0.000%    0.000%    0.000%\nsimulated, mean load 64, c=1.25: even 0.131%, skewed 15.3%\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.43,
+     "stdout": "first come, first served  an earlier token changes in   0.0% of the sentences\nhighest score first       an earlier token changes in  77.2% of the sentences\nexpert choice             an earlier token changes in  95.7% of the sentences\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "load [4, 5, 6, 3]  largest difference 4.4e-16\nfinite differences agree: True\ngradient of up             largest difference 1.1e-14\ngradient of down           largest difference 1.3e-15\ngradient of router.weight  largest difference 1.8e-15\nreordering the tokens reorders the output: True\n"
+    },
+    {
+     "block": 12,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 2,
+     "block": 13,
      "status": "pass",
-     "seconds": 0.05,
+     "seconds": 122.37,
+     "stdout": "32 rules, one per group\n  dense, same work     error 0.873 +- 0.004   busiest/mean nan   7 s\n  dense, same weights  error 0.534 +- 0.008   busiest/mean nan   10 s\n  moe, no balancing    error 0.514 +- 0.012   busiest/mean 1.61   16 s\n  moe, loss            error 0.503 +- 0.006   busiest/mean 1.49   17 s\n  moe, bias            error 0.495 +- 0.010   busiest/mean 1.06   16 s\none smooth function\n  dense, same work     error 0.358 +- 0.014   busiest/mean nan   5 s\n  dense, same weights  error 0.123 +- 0.005   busiest/mean nan   9 s\n  moe, no balancing    error 0.207 +- 0.011   busiest/mean 2.02   15 s\n  moe, loss            error 0.203 +- 0.010   busiest/mean 1.75   15 s\n  moe, bias            error 0.208 +- 0.008   busiest/mean 1.23   13 s\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.11,
+     "stdout": "requests: 9600  different experts: 509 of 512\nshare of requests that must load an expert from slow memory\n 64 places:  LRU 0.496   fixed 0.600   future known 0.311\n128 places:  LRU 0.377   fixed 0.430   future known 0.202\n256 places:  LRU 0.214   fixed 0.206   future known 0.107\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.02,
      "stdout": "Routing: unselected-logit gradient -0.1063436176895749 balance 0.9239999999999999 exact two-token expert union 3.0\n"
     },
     {
-     "block": 3,
+     "block": 16,
      "status": "pass",
-     "seconds": 5.37,
+     "seconds": 0.03,
+     "stdout": "even\n  rows from rank (line) to rank (column): [[131, 127, 128, 126], [119, 130, 122, 141], [143, 115, 129, 125], [130, 136, 116, 130]]\n  expert rows per rank [523 508 495 522]   busiest link end 392 rows, 64 microseconds one way\ntwo popular experts\n  rows from rank (line) to rank (column): [[232, 89, 105, 86], [232, 81, 100, 99], [237, 94, 99, 82], [243, 81, 90, 98]]\n  expert rows per rank [944 345 394 365]   busiest link end 712 rows, 117 microseconds one way\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "same function after the surgery: True\nsum of two full-softmax gates: 0.25\ngradient of the router: 8.6e-11\ndistance of experts 0 and 1 after one step: 0.0006\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 4.49,
      "stdout": "output torch.Size([1024, 64])  aux 1.005  z-loss 4.999  dropped 0.0\nexpert loads: [242, 263, 276, 231, 211, 303, 261, 261]\ntotal expert params: 196608  active per token: 49152  router: 512\nrouter grad norm: 24.35093879699707\nexperts with nonzero grads: [0, 1, 2, 3, 6, 7]  routed: [0, 1, 2, 3, 6, 7]\ncoefficient of variation of loads: no balancing 0.358  alpha=0.5 0.194\n"
     },
     {
-     "block": 4,
+     "block": 19,
      "status": "pass",
-     "seconds": 11.86,
+     "seconds": 12.56,
      "stdout": "A table row N_act=1e+08: FLOPs 2.94e+18 (paper 2.95e+18), loss 3.110 (paper 3.133)\nA table row N_act=1e+09: FLOPs 1.93e+20 (paper 1.93e+20), loss 2.471 (paper 2.491)\nA table row N_act=7e+09: FLOPs 6.47e+21 (paper 6.46e+21), loss 2.060 (paper 2.076)\nA table row N_act=1e+12: FLOPs 4.98e+25 (paper 4.97e+25), loss 1.356 (paper 1.367)\nA budget 1e+20: best G = 16, active params 7.2e+08, tokens 2.1e+10, MoE loss 2.560, dense loss 3.006\nA budget 1e+22: best G = 32, active params 9e+09, tokens 1.7e+11, MoE loss 2.015, dense loss 2.365\nA budget 1e+24: best G = 32, active params 1.2e+11, tokens 1.4e+12, MoE loss 1.613, dense loss 1.886\nB micro -batch balancing: mass on the domain's own experts 0.600, micro-batch loss 1.040, global loss 1.000\nB global-batch balancing: mass on the domain's own experts 0.997, micro-batch loss 1.986, global loss 1.000\nB fully specialised routing: micro-batch loss 2.00, global loss 1.00\nC gamma=0.001: max load / mean at step 0 2.49, steps to < 1.15: 602, mean over last 500 steps 1.077\nC gamma=0.01: max load / mean at step 0 2.29, steps to < 1.15: 65, mean over last 500 steps 1.087\nC gamma=0.1: max load / mean at step 0 2.40, steps to < 1.15: 10, mean over last 500 steps 1.174\nD noise 0.001: tokens with a changed expert set 0.008; |log-ratio| flipped 7.45e-02 vs unflipped 2.60e-04; with routing replay 2.60e-04\nD noise 0.01: tokens with a changed expert set 0.076; |log-ratio| flipped 7.59e-02 vs unflipped 2.69e-03; with routing replay 2.68e-03\nE expected nodes touched 5.295 (Monte Carlo 5.297); P(more than 4 nodes) = 0.826\n"
     },
     {
-     "block": 5,
+     "block": 20,
      "status": "pass",
-     "seconds": 0.58,
+     "seconds": 0.99,
      "stdout": "Q1 attention 41.9M, expert 176.2M per layer; total 46.70B, active 12.88B\nQ2 near-uniform: loss 1.000, load of expert 0 0.117, mean grad on expert-0 logits -1.85e-06\nQ2 skewed: loss 2.655, load of expert 0 0.713, mean grad on expert-0 logits +2.58e-04\nQ3 dropped fraction: 0.0938  capacity per expert: 0.15625\nQ4 bytes per token per layer: 32768 = 32.0 KiB\nQ7 batch  1: experts touched per layer 2.00 of 8\nQ7 batch  4: experts touched per layer 5.44 of 8\nQ7 batch 16: experts touched per layer 7.92 of 8\nQ7 batch 64: experts touched per layer 8.00 of 8\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "Routing: unselected-logit gradient -0.1063436176895749 balance 0.9239999999999999 exact two-token expert union 3.0\noutput torch.Size([1024, 64])  aux 1.005  z-loss 4.999  dropped 0.0\nexpert loads: [242, 263, 276, 231, 211, 303, 261, 261]\ntotal expert params: 196608  active per token: 49152  router: 512\nrouter grad norm: 24.35093879699707\nexperts with nonzero grads: [0, 1, 2, 3, 6, 7]  routed: [0, 1, 2, 3, 6, 7]\ncoefficient of variation of loads: no balancing 0.358  alpha=0.5 0.194\nA table row N_act=1e+08: FLOPs 2.94e+18 (paper 2.95e+18), loss 3.110 (paper 3.133)\nA table row N_act=1e+09: FLOPs 1.93e+20 (paper 1.93e+20), loss 2.471 (paper 2.491)\nA table row N_act=7e+09: FLOPs 6.47e+21 (paper 6.46e+21), loss 2.060 (paper 2.076)\nA table row N_act=1e+12: FLOPs 4.98e+25 (paper 4.97e+25), loss 1.356 (paper 1.367)\nA budget 1e+20: best G = 16, active params 7.2e+08, tokens 2.1e+10, MoE loss 2.560, dense loss 3.006\nA budget 1e+22: best G = 32, active params 9e+09, tokens 1.7e+11, MoE loss 2.015, dense loss 2.365\nA budget 1e+24: best G = 32, active params 1.2e+11, tokens 1.4e+12, MoE loss 1.613, dense loss 1.886\nB micro -batch balancing: mass on the domain's own experts 0.600, micro-batch loss 1.040, global loss 1.000\nB global-batch balancing: mass on the domain's own experts 0.997, micro-batch loss 1.986, global loss 1.000\nB fully specialised routing: micro-batch loss 2.00, global loss 1.00\nC gamma=0.001: max load / mean at step 0 2.49, steps to < 1.15: 602, mean over last 500 steps 1.077\nC gamma=0.01: max load / mean at step 0 2.29, steps to < 1.15: 65, mean over last 500 steps 1.087\nC gamma=0.1: max load / mean at step 0 2.40, steps to < 1.15: 10, mean over last 500 steps 1.174\nD noise 0.001: tokens with a changed expert set 0.008; |log-ratio| flipped 7.45e-02 vs unflipped 2.60e-04; with routing replay 2.60e-04\nD noise 0.01: tokens with a changed expert set 0.076; |log-ratio| flipped 7.59e-02 vs unflipped 2.69e-03; with routing replay 2.68e-03\nE expected nodes touched 5.295 (Monte Carlo 5.297); P(more than 4 nodes) = 0.826\nQ1 attention 41.9M, expert 176.2M per layer; total 46.70B, active 12.88B\nQ2 near-uniform: loss 1.000, load of expert 0 0.117, mean grad on expert-0 logits -1.85e-06\nQ2 skewed: loss 2.655, load of expert 0 0.713, mean grad on expert-0 logits +2.58e-04\nQ3 dropped fraction: 0.0938  capacity per expert: 0.15625\nQ4 bytes per token per layer: 32768 = 32.0 KiB\nQ7 batch  1: experts touched per layer 2.00 of 8\nQ7 batch  4: experts touched per layer 5.44 of 8\nQ7 batch 16: experts touched per layer 7.92 of 8\nQ7 batch 64: experts touched per layer 8.00 of 8\n",
+   "stdout_tail": "], [130, 136, 116, 130]]\n  expert rows per rank [523 508 495 522]   busiest link end 392 rows, 64 microseconds one way\ntwo popular experts\n  rows from rank (line) to rank (column): [[232, 89, 105, 86], [232, 81, 100, 99], [237, 94, 99, 82], [243, 81, 90, 98]]\n  expert rows per rank [944 345 394 365]   busiest link end 712 rows, 117 microseconds one way\nsame function after the surgery: True\nsum of two full-softmax gates: 0.25\ngradient of the router: 8.6e-11\ndistance of experts 0 and 1 after one step: 0.0006\noutput torch.Size([1024, 64])  aux 1.005  z-loss 4.999  dropped 0.0\nexpert loads: [242, 263, 276, 231, 211, 303, 261, 261]\ntotal expert params: 196608  active per token: 49152  router: 512\nrouter grad norm: 24.35093879699707\nexperts with nonzero grads: [0, 1, 2, 3, 6, 7]  routed: [0, 1, 2, 3, 6, 7]\ncoefficient of variation of loads: no balancing 0.358  alpha=0.5 0.194\nA table row N_act=1e+08: FLOPs 2.94e+18 (paper 2.95e+18), loss 3.110 (paper 3.133)\nA table row N_act=1e+09: FLOPs 1.93e+20 (paper 1.93e+20), loss 2.471 (paper 2.491)\nA table row N_act=7e+09: FLOPs 6.47e+21 (paper 6.46e+21), loss 2.060 (paper 2.076)\nA table row N_act=1e+12: FLOPs 4.98e+25 (paper 4.97e+25), loss 1.356 (paper 1.367)\nA budget 1e+20: best G = 16, active params 7.2e+08, tokens 2.1e+10, MoE loss 2.560, dense loss 3.006\nA budget 1e+22: best G = 32, active params 9e+09, tokens 1.7e+11, MoE loss 2.015, dense loss 2.365\nA budget 1e+24: best G = 32, active params 1.2e+11, tokens 1.4e+12, MoE loss 1.613, dense loss 1.886\nB micro -batch balancing: mass on the domain's own experts 0.600, micro-batch loss 1.040, global loss 1.000\nB global-batch balancing: mass on the domain's own experts 0.997, micro-batch loss 1.986, global loss 1.000\nB fully specialised routing: micro-batch loss 2.00, global loss 1.00\nC gamma=0.001: max load / mean at step 0 2.49, steps to < 1.15: 602, mean over last 500 steps 1.077\nC gamma=0.01: max load / mean at step 0 2.29, steps to < 1.15: 65, mean over last 500 steps 1.087\nC gamma=0.1: max load / mean at step 0 2.40, steps to < 1.15: 10, mean over last 500 steps 1.174\nD noise 0.001: tokens with a changed expert set 0.008; |log-ratio| flipped 7.45e-02 vs unflipped 2.60e-04; with routing replay 2.60e-04\nD noise 0.01: tokens with a changed expert set 0.076; |log-ratio| flipped 7.59e-02 vs unflipped 2.69e-03; with routing replay 2.68e-03\nE expected nodes touched 5.295 (Monte Carlo 5.297); P(more than 4 nodes) = 0.826\nQ1 attention 41.9M, expert 176.2M per layer; total 46.70B, active 12.88B\nQ2 near-uniform: loss 1.000, load of expert 0 0.117, mean grad on expert-0 logits -1.85e-06\nQ2 skewed: loss 2.655, load of expert 0 0.713, mean grad on expert-0 logits +2.58e-04\nQ3 dropped fraction: 0.0938  capacity per expert: 0.15625\nQ4 bytes per token per layer: 32768 = 32.0 KiB\nQ7 batch  1: experts touched per layer 2.00 of 8\nQ7 batch  4: experts touched per layer 5.44 of 8\nQ7 batch 16: experts touched per layer 7.92 of 8\nQ7 batch 64: experts touched per layer 8.00 of 8\n",
    "stderr_tail": ""
   }
  },
