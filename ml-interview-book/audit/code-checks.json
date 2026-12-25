@@ -4018,76 +4018,148 @@
  },
  {
   "file": "chapters/32-universal-ai-agents.md",
-  "python_fences": 10,
+  "python_fences": 22,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "9c425c2d898e00d418d6cac58e7ca3617ba3c8b8ad370ed8518118aad2e2f399",
+  "python_code_sha256": "439da054224eac6c36fb62746116f479d1e304b8656e2c064240b0cb44cdd7bb",
   "execution": {
    "status": "pass",
-   "seconds": 7.3,
+   "seconds": 254.5,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.27,
-     "stdout": "Levin: solution length 5, run time 37, total work 1388, bound 4 * 2^l * t = 4736\nLevin: solution length 11, run time 37, total work 23988, bound 4 * 2^l * t = 303104\nLevin: solution length 13, run time 122, total work 216389, bound 4 * 2^l * t = 3997696\nn=10: NML regret 2.220 bits, (1/2) log2(n pi / 2) = 1.987, KT worst regret 2.505, bound (1/2) log2 n + 1 = 2.661\nn=100: NML regret 3.724 bits, (1/2) log2(n pi / 2) = 3.648, KT worst regret 4.149, bound (1/2) log2 n + 1 = 4.322\nn=1000: NML regret 5.333 bits, (1/2) log2(n pi / 2) = 5.309, KT worst regret 5.809, bound (1/2) log2 n + 1 = 5.983\nprequential KT code length 221.0202 bits = Beta(1/2,1/2) mixture 221.0202 bits\norder-2 adaptive model: 0.947 bits/symbol (arithmetic coding adds at most 2 bits in total); zlib: 1.402 bits/symbol; raw: 2 bits/symbol\naction 0: G = 0.3251 (alternative form 0.3251), information gain 0.3681 nats\naction 1: G = 0.6931 (alternative form 0.6931), information gain 0.0000 nats\n"
+     "seconds": 0.0,
+     "stdout": "after -    xi = 1        posterior ['1/2', '1/4', '1/4']  P(on) = 11/16 = 0.688\nafter 1    xi = 11/16    posterior ['4/11', '3/11', '4/11']  P(on) = 17/44 = 0.386\nafter 10   xi = 27/64    posterior ['8/27', '1/9', '16/27']  P(on) = 89/108 = 0.824\nafter 101  xi = 89/256   posterior ['16/89', '9/89', '64/89']  P(on) = 59/356 = 0.166\nafter 1011 xi = 59/1024  posterior ['32/59', '27/59', '0']  P(on) = 145/236 = 0.614\nlog-loss of the mixture: 4.117 bits\nfair        own loss 4.000, allowance 1, so the bound is 5.000\nmostly on   own loss 3.245, allowance 2, so the bound is 5.245\nalternating excluded by the data\n"
     },
     {
      "block": 2,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "0         K =  4 bits, -log2 m =  3.585\n0000      K =  8 bits, -log2 m =  6.263\n01010101  K = 10 bits, -log2 m =  9.241\n01101000  K = 18 bits, -log2 m = 17.585\n0 x 32    K = 14 bits, -log2 m = 12.135\nlargest gap K - (-log2 m) over all 8190 words up to 12 bits: 2.078\n12-bit words: printed literally 26 bits; shortened by at least 2, 4, 8 bits: [1730, 902, 244] of 4096\nafter 0        next 0: 0.500  next 1: 0.250  no more output: 0.250\nafter 01       next 0: 0.500  next 1: 0.250  no more output: 0.250\nafter 0101     next 0: 0.500  next 1: 0.250  no more output: 0.250\nafter 010101   next 0: 0.900  next 1: 0.050  no more output: 0.050\nafter 0101010  next 0: 0.028  next 1: 0.958  no more output: 0.014\nafter 01010101 next 0: 0.529  next 1: 0.236  no more output: 0.236\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.66,
+     "stdout": ""
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 196.66,
+     "stdout": "excess bits/symbol   tree                          switching                     period 11                    \nKT, no context       0.151 (0.020)  0.122 (0.025)  0.334 (0.012)  0.470 (0.009)  0.678 (0.010)  0.665 (0.005) \nKT, last 3 bits      0.086 (0.002)  0.016 (0.001)  0.179 (0.004)  0.255 (0.006)  0.546 (0.008)  0.460 (0.004) \nsame, fading counts  0.095 (0.001)  0.040 (0.001)  0.159 (0.003)  0.186 (0.004)  0.553 (0.009)  0.486 (0.004) \nCTW, depth 3         0.062 (0.004)  0.008 (0.001)  0.172 (0.003)  0.263 (0.006)  0.561 (0.009)  0.464 (0.004) \nCTW, depth 12        0.062 (0.004)  0.008 (0.001)  0.162 (0.002)  0.229 (0.004)  0.421 (0.005)  0.206 (0.003) \nnetwork, trees       0.070 (0.005)  0.042 (0.005)  0.156 (0.005)  0.195 (0.005)  0.640 (0.011)  0.616 (0.008) \nnetwork, switching   0.088 (0.006)  0.077 (0.005)  0.116 (0.005)  0.135 (0.003)  0.671 (0.011)  0.676 (0.007) \n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "trap 0.300: the Bayes agent pulls if safe pays 0.5: True, 0.05: True\ntrap 0.600: the Bayes agent pulls if safe pays 0.5: False, 0.05: True\ntrap 0.900: the Bayes agent pulls if safe pays 0.5: False, 0.05: True\ntrap 0.999: the Bayes agent pulls if safe pays 0.5: False, 0.05: False\nprior 0.6: Thompson sampling has pulled after 1, 10, 50 blocks: [0.399, 0.994, 1.0]\nprior 0.9: Thompson sampling has pulled after 1, 10, 50 blocks: [0.1, 0.652, 0.995]\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 23.43,
+     "stdout": "one pull: safe 0.5, risky 0.38\nexact values over 8 pulls: safe first 4.567, risky first 4.691\nroll-outs at random, c = 1.0\n    10 simulations: risky chosen in  28% of the searches, value 3.36\n   100 simulations: risky chosen in  33% of the searches, value 3.51\n  1000 simulations: risky chosen in  36% of the searches, value 3.87\n 10000 simulations: risky chosen in  80% of the searches, value 4.33\nroll-outs at random, c = 0.5\n    10 simulations: risky chosen in  35% of the searches, value 3.25\n   100 simulations: risky chosen in  36% of the searches, value 3.53\n  1000 simulations: risky chosen in  62% of the searches, value 4.14\n 10000 simulations: risky chosen in  76% of the searches, value 4.49\nroll-outs by belief, c = 0.5\n    10 simulations: risky chosen in  45% of the searches, value 4.37\n   100 simulations: risky chosen in  58% of the searches, value 4.06\n  1000 simulations: risky chosen in  61% of the searches, value 4.19\n 10000 simulations: risky chosen in  92% of the searches, value 4.55\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 25.25,
+     "stdout": "mean reward in rounds   1-500      501-5000   last 1000 (standard error)\nmixture, look 1 ahead  0.512 (0.005) 0.524 (0.007) 0.522 (0.008)\n                       habit found in 40% of the runs\nmixture, look 2 ahead  0.531 (0.006) 0.568 (0.013) 0.573 (0.015)\n                       habit found in 60% of the runs\nmixture, look 4 ahead  0.519 (0.008) 0.576 (0.013) 0.589 (0.014)\n                       habit found in 70% of the runs\nsame, 10 x more random 0.541 (0.007) 0.604 (0.008) 0.611 (0.010)\n                       habit found in 90% of the runs\nsame, sampled belief   0.545 (0.005) 0.621 (0.001) 0.623 (0.002)\n                       habit found in 100% of the runs\nQ, their last move     0.540 (0.006) 0.570 (0.004) 0.580 (0.006)\nQ, last round          0.584 (0.005) 0.620 (0.002) 0.627 (0.002)\nQ, last two rounds     0.529 (0.004) 0.589 (0.004) 0.599 (0.005)\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 4.12,
+     "stdout": "mean on-policy cumulative KL over 300 steps 1.199 <= log(1/w) = 2.773\nruns ending on the worse arm: 0.334; in those runs the prediction for the abandoned arm is off by 0.335 on average\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 1.15,
+     "stdout": "uniform prior: |learned - Bayes| max over statistics reached in >1% of sequences 0.0019, visit-weighted mean 0.0006; after 2 of 3: learned 0.6003, Bayes 0.6000\nBeta(5,5) prior: |learned - Bayes| max over statistics reached in >1% of sequences 0.0058, visit-weighted mean 0.0007; after 2 of 3: learned 0.5378, Bayes 0.5385\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.26,
+     "stdout": "Levin: solution length 5, run time 37, total work 1388, bound 4 * 2^l * t = 4736\nLevin: solution length 11, run time 37, total work 23988, bound 4 * 2^l * t = 303104\nLevin: solution length 13, run time 122, total work 216389, bound 4 * 2^l * t = 3997696\nn=10: NML regret 2.220 bits, (1/2) log2(n pi / 2) = 1.987, KT worst regret 2.505, bound (1/2) log2 n + 1 = 2.661\nn=100: NML regret 3.724 bits, (1/2) log2(n pi / 2) = 3.648, KT worst regret 4.149, bound (1/2) log2 n + 1 = 4.322\nn=1000: NML regret 5.333 bits, (1/2) log2(n pi / 2) = 5.309, KT worst regret 5.809, bound (1/2) log2 n + 1 = 5.983\nprequential KT code length 221.0202 bits = Beta(1/2,1/2) mixture 221.0202 bits\norder-2 adaptive model: 0.947 bits/symbol (arithmetic coding adds at most 2 bits in total); zlib: 1.402 bits/symbol; raw: 2 bits/symbol\naction 0: G = 0.3251 (alternative form 0.3251), information gain 0.3681 nats\naction 1: G = 0.6931 (alternative form 0.6931), information gain 0.0000 nats\n"
+    },
+    {
+     "block": 11,
      "status": "pass",
      "seconds": 0.01,
      "stdout": "evaluated 584 programs; 11 fit both demonstrations; shortest ('fliplr', 'swap12'); 11 of them also solve the held-out pairs\nlengths of consistent programs: {2: 2, 3: 9}\none demonstration: 1 consistent programs of length 1, 0 generalize\none demonstration: 6 consistent programs of length 2, 2 generalize\none demonstration: 40 consistent programs of length 3, 9 generalize\nshortest consistent program: ('swap12',) generalizes: False\n"
     },
     {
-     "block": 3,
+     "block": 12,
      "status": "pass",
-     "seconds": 0.08,
-     "stdout": "Games: equilibrium [0.4 0.6] value 0.20000000000000007 average RPS strategy [0.33477921 0.32780662 0.33741417] last-iterate distance start/end 0.23705885708854535 1.332777766377578 beliefs 0.85 0.9697986577181208\n"
+     "seconds": 0.04,
+     "stdout": "errors noticed   0%: step 0.9500, 20 steps 0.358, calls per step 1.000\nerrors noticed  50%: step 0.9744, 20 steps 0.595, calls per step 1.026\nerrors noticed  80%: step 0.9896, 20 steps 0.811, calls per step 1.042\nerrors noticed  95%: step 0.9974, 20 steps 0.949, calls per step 1.050\nsimulated for 80%: 0.814\nk=1 unequal tasks: all k succeed 0.750, at least one 0.750\nk=1 equal   tasks: all k succeed 0.750, at least one 0.750\nk=4 unequal tasks: all k succeed 0.531, at least one 0.969\nk=4 equal   tasks: all k succeed 0.316, at least one 0.996\nk=8 unequal tasks: all k succeed 0.502, at least one 0.998\nk=8 equal   tasks: all k succeed 0.100, at least one 1.000\nvote of   1: easy 0.800, hard 0.400, together 0.680\nvote of   5: easy 0.942, hard 0.317, together 0.755\nvote of  15: easy 0.996, hard 0.213, together 0.761\nvote of 101: easy 1.000, hard 0.021, together 0.706\n"
     },
     {
-     "block": 4,
+     "block": 13,
      "status": "pass",
-     "seconds": 4.44,
-     "stdout": "mean on-policy cumulative KL over 300 steps 1.199 <= log(1/w) = 2.773\nruns ending on the worse arm: 0.334; in those runs the prediction for the abandoned arm is off by 0.335 on average\n"
+     "seconds": 0.04,
+     "stdout": "human errs 0.000: act 1.00, off 0.00, ask 2.80\nhuman errs 0.100: act 1.00, off 0.00, ask 2.34\nhuman errs 0.300: act 1.00, off 0.00, ask 1.42\nhuman errs 0.391: act 1.00, off 0.00, ask 1.00\nhuman errs 0.500: act 1.00, off 0.00, ask 0.50\nvalue of asking a perfect human, belief N(1, s^2), s = 0.1, 1, 3: [0.     0.0828 0.7635]\n"
     },
     {
-     "block": 5,
+     "block": 14,
      "status": "pass",
-     "seconds": 1.22,
-     "stdout": "uniform prior: |learned - Bayes| max over statistics reached in >1% of sequences 0.0019, visit-weighted mean 0.0006; after 2 of 3: learned 0.6003, Bayes 0.6000\nBeta(5,5) prior: |learned - Bayes| max over statistics reached in >1% of sequences 0.0058, visit-weighted mean 0.0007; after 2 of 3: learned 0.5378, Bayes 0.5385\n"
-    },
-    {
-     "block": 6,
-     "status": "pass",
-     "seconds": 1.05,
+     "seconds": 0.97,
      "stdout": "T=   100: duality gap of average strategies 0.10978 <= (R_x + R_y)/T = 0.10978; max regret 6.7 <= range * sqrt(|A| T) = 40.0\nT=  1000: duality gap of average strategies 0.03358 <= (R_x + R_y)/T = 0.03358; max regret 18.3 <= range * sqrt(|A| T) = 126.5\nT= 10000: duality gap of average strategies 0.01040 <= (R_x + R_y)/T = 0.01040; max regret 55.9 <= range * sqrt(|A| T) = 400.0\nT=100000: duality gap of average strategies 0.00335 <= (R_x + R_y)/T = 0.00335; max regret 179.5 <= range * sqrt(|A| T) = 1264.9\n"
     },
     {
-     "block": 7,
+     "block": 15,
+     "status": "pass",
+     "seconds": 1.32,
+     "stdout": "round     1: exploitability of the average 0.9167, of the present plan 0.9167\nround    10: exploitability of the average 0.1924, of the present plan 0.2367\nround   100: exploitability of the average 0.0513, of the present plan 0.4755\nround  1000: exploitability of the average 0.0145, of the present plan 0.4163\nround 10000: exploitability of the average 0.0046, of the present plan 0.3008\nvalue for player 1: -0.0555 (theory -1/18 = -0.0556)\nchance to bet or call with J, Q, K\nplayer 1 bets first: [0.208, 0.0, 0.613], calls after pass-bet: [0.0, 0.551, 1.0]\nplayer 2 bets after a pass: [0.335, 0.0, 1.0], calls a bet: [0.0, 0.339, 1.0]\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "Games: equilibrium [0.4 0.6] value 0.20000000000000007 average RPS strategy [0.33477921 0.32780662 0.33741417] last-iterate distance start/end 0.23705885708854535 1.332777766377578 beliefs 0.85 0.9697986577181208\n"
+    },
+    {
+     "block": 17,
      "status": "pass",
      "seconds": 0.02,
      "stdout": "tiger, horizon 3: 255 conditional plans; max |DP value - max of alpha vectors| = 8.9e-15; min second difference -2.04e-14 (convex)\nvalue at belief 0.5: 2.720; at belief 0.97: 6.606\n"
     },
     {
-     "block": 8,
+     "block": 18,
      "status": "pass",
-     "seconds": 0.06,
+     "seconds": 0.05,
      "stdout": "max over strings and models of [mixture loss - model loss - log(1/w)]: -0.15978884673271798 (must be <= 0)\nposterior: [0.    0.003 0.209 0.556 0.231]  predictive P(next=1): 0.703\nbits per symbol: CTW depth 3 0.309, order-0 KT 1.001, source entropy 0.286\nhorizon 1: optimal value 0.500  vs always-safe 0.500\nhorizon 2: optimal value 1.160  vs always-safe 1.000\nhorizon 5: optimal value 3.169  vs always-safe 2.500\nhorizon 10: optimal value 6.556  vs always-safe 5.000\n"
     },
     {
-     "block": 9,
+     "block": 19,
      "status": "pass",
-     "seconds": 0.1,
+     "seconds": 0.09,
      "stdout": "Q1 data p=0.7: regret vs best model 1.609 nats, bound log(1/w) = 1.609\nQ1 data p=0.88: regret vs best model 2.303 nats, bound log(1/w) = 2.303\nQ2 success over 20 steps at p = 0.95, 0.99, 0.999: [0.358, 0.818, 0.98]\nQ3 P(majority of 15 correct | p=0.6): 0.787\nQ3 plurality of   1 with a dominant wrong answer: accuracy 0.353\nQ3 plurality of   5 with a dominant wrong answer: accuracy 0.229\nQ3 plurality of  25 with a dominant wrong answer: accuracy 0.239\nQ3 plurality of 101 with a dominant wrong answer: accuracy 0.116\n"
     },
     {
-     "block": 10,
+     "block": 20,
      "status": "pass",
      "seconds": 0.03,
      "stdout": "Q8 phase 5: cost 28 <= 2^i = 32\nQ8 phase 11: cost 2016 <= 2^i = 2048\nQ8 phase 17: cost 130816 <= 2^i = 131072\nQ10 n=1000: NML regret 5.333 bits, KT worst-case regret 5.809 bits, bound 5.983\nQ11 adjusted rate: 14008.3%\nQ12 risk + ambiguity 0.792309 = extrinsic - epistemic 0.792309\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": " 1 red and  1 black cards: the game is worth 0.5000\n 2 red and  2 black cards: the game is worth 0.6667\n26 red and 26 black cards: the game is worth 2.6245\nstop when ahead by [6, 4, 3] after 0, 10 and 20 black cards\ndeck uniform                pays 55.00\ndeck only the top 5         pays 40.00\ndeck proportional to label  pays 38.50\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "e held-out pairs\nlengths of consistent programs: {2: 2, 3: 9}\none demonstration: 1 consistent programs of length 1, 0 generalize\none demonstration: 6 consistent programs of length 2, 2 generalize\none demonstration: 40 consistent programs of length 3, 9 generalize\nshortest consistent program: ('swap12',) generalizes: False\nGames: equilibrium [0.4 0.6] value 0.20000000000000007 average RPS strategy [0.33477921 0.32780662 0.33741417] last-iterate distance start/end 0.23705885708854535 1.332777766377578 beliefs 0.85 0.9697986577181208\nmean on-policy cumulative KL over 300 steps 1.199 <= log(1/w) = 2.773\nruns ending on the worse arm: 0.334; in those runs the prediction for the abandoned arm is off by 0.335 on average\nuniform prior: |learned - Bayes| max over statistics reached in >1% of sequences 0.0019, visit-weighted mean 0.0006; after 2 of 3: learned 0.6003, Bayes 0.6000\nBeta(5,5) prior: |learned - Bayes| max over statistics reached in >1% of sequences 0.0058, visit-weighted mean 0.0007; after 2 of 3: learned 0.5378, Bayes 0.5385\nT=   100: duality gap of average strategies 0.10978 <= (R_x + R_y)/T = 0.10978; max regret 6.7 <= range * sqrt(|A| T) = 40.0\nT=  1000: duality gap of average strategies 0.03358 <= (R_x + R_y)/T = 0.03358; max regret 18.3 <= range * sqrt(|A| T) = 126.5\nT= 10000: duality gap of average strategies 0.01040 <= (R_x + R_y)/T = 0.01040; max regret 55.9 <= range * sqrt(|A| T) = 400.0\nT=100000: duality gap of average strategies 0.00335 <= (R_x + R_y)/T = 0.00335; max regret 179.5 <= range * sqrt(|A| T) = 1264.9\ntiger, horizon 3: 255 conditional plans; max |DP value - max of alpha vectors| = 8.9e-15; min second difference -2.04e-14 (convex)\nvalue at belief 0.5: 2.720; at belief 0.97: 6.606\nmax over strings and models of [mixture loss - model loss - log(1/w)]: -0.15978884673271798 (must be <= 0)\nposterior: [0.    0.003 0.209 0.556 0.231]  predictive P(next=1): 0.703\nbits per symbol: CTW depth 3 0.309, order-0 KT 1.001, source entropy 0.286\nhorizon 1: optimal value 0.500  vs always-safe 0.500\nhorizon 2: optimal value 1.160  vs always-safe 1.000\nhorizon 5: optimal value 3.169  vs always-safe 2.500\nhorizon 10: optimal value 6.556  vs always-safe 5.000\nQ1 data p=0.7: regret vs best model 1.609 nats, bound log(1/w) = 1.609\nQ1 data p=0.88: regret vs best model 2.303 nats, bound log(1/w) = 2.303\nQ2 success over 20 steps at p = 0.95, 0.99, 0.999: [0.358, 0.818, 0.98]\nQ3 P(majority of 15 correct | p=0.6): 0.787\nQ3 plurality of   1 with a dominant wrong answer: accuracy 0.353\nQ3 plurality of   5 with a dominant wrong answer: accuracy 0.229\nQ3 plurality of  25 with a dominant wrong answer: accuracy 0.239\nQ3 plurality of 101 with a dominant wrong answer: accuracy 0.116\nQ8 phase 5: cost 28 <= 2^i = 32\nQ8 phase 11: cost 2016 <= 2^i = 2048\nQ8 phase 17: cost 130816 <= 2^i = 131072\nQ10 n=1000: NML regret 5.333 bits, KT worst-case regret 5.809 bits, bound 5.983\nQ11 adjusted rate: 14008.3%\nQ12 risk + ambiguity 0.792309 = extrinsic - epistemic 0.792309\n",
+   "stdout_tail": "R_y)/T = 0.03358; max regret 18.3 <= range * sqrt(|A| T) = 126.5\nT= 10000: duality gap of average strategies 0.01040 <= (R_x + R_y)/T = 0.01040; max regret 55.9 <= range * sqrt(|A| T) = 400.0\nT=100000: duality gap of average strategies 0.00335 <= (R_x + R_y)/T = 0.00335; max regret 179.5 <= range * sqrt(|A| T) = 1264.9\nround     1: exploitability of the average 0.9167, of the present plan 0.9167\nround    10: exploitability of the average 0.1924, of the present plan 0.2367\nround   100: exploitability of the average 0.0513, of the present plan 0.4755\nround  1000: exploitability of the average 0.0145, of the present plan 0.4163\nround 10000: exploitability of the average 0.0046, of the present plan 0.3008\nvalue for player 1: -0.0555 (theory -1/18 = -0.0556)\nchance to bet or call with J, Q, K\nplayer 1 bets first: [0.208, 0.0, 0.613], calls after pass-bet: [0.0, 0.551, 1.0]\nplayer 2 bets after a pass: [0.335, 0.0, 1.0], calls a bet: [0.0, 0.339, 1.0]\nGames: equilibrium [0.4 0.6] value 0.20000000000000007 average RPS strategy [0.33477921 0.32780662 0.33741417] last-iterate distance start/end 0.23705885708854535 1.332777766377578 beliefs 0.85 0.9697986577181208\ntiger, horizon 3: 255 conditional plans; max |DP value - max of alpha vectors| = 8.9e-15; min second difference -2.04e-14 (convex)\nvalue at belief 0.5: 2.720; at belief 0.97: 6.606\nmax over strings and models of [mixture loss - model loss - log(1/w)]: -0.15978884673271798 (must be <= 0)\nposterior: [0.    0.003 0.209 0.556 0.231]  predictive P(next=1): 0.703\nbits per symbol: CTW depth 3 0.309, order-0 KT 1.001, source entropy 0.286\nhorizon 1: optimal value 0.500  vs always-safe 0.500\nhorizon 2: optimal value 1.160  vs always-safe 1.000\nhorizon 5: optimal value 3.169  vs always-safe 2.500\nhorizon 10: optimal value 6.556  vs always-safe 5.000\nQ1 data p=0.7: regret vs best model 1.609 nats, bound log(1/w) = 1.609\nQ1 data p=0.88: regret vs best model 2.303 nats, bound log(1/w) = 2.303\nQ2 success over 20 steps at p = 0.95, 0.99, 0.999: [0.358, 0.818, 0.98]\nQ3 P(majority of 15 correct | p=0.6): 0.787\nQ3 plurality of   1 with a dominant wrong answer: accuracy 0.353\nQ3 plurality of   5 with a dominant wrong answer: accuracy 0.229\nQ3 plurality of  25 with a dominant wrong answer: accuracy 0.239\nQ3 plurality of 101 with a dominant wrong answer: accuracy 0.116\nQ8 phase 5: cost 28 <= 2^i = 32\nQ8 phase 11: cost 2016 <= 2^i = 2048\nQ8 phase 17: cost 130816 <= 2^i = 131072\nQ10 n=1000: NML regret 5.333 bits, KT worst-case regret 5.809 bits, bound 5.983\nQ11 adjusted rate: 14008.3%\nQ12 risk + ambiguity 0.792309 = extrinsic - epistemic 0.792309\n 1 red and  1 black cards: the game is worth 0.5000\n 2 red and  2 black cards: the game is worth 0.6667\n26 red and 26 black cards: the game is worth 2.6245\nstop when ahead by [6, 4, 3] after 0, 10 and 20 black cards\ndeck uniform                pays 55.00\ndeck only the top 5         pays 40.00\ndeck proportional to label  pays 38.50\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },

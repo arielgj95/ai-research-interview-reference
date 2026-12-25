@@ -35,7 +35,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 29-policy-gradients-ppo.md | 24 | 0 | pass | 51.5 |
 | 30-continuous-offline-imitation-model-based.md | 17 | 0 | pass | 13.2 |
 | 31-bandits-exploration-online-learning.md | 28 | 0 | pass | 170.5 |
-| 32-universal-ai-agents.md | 10 | 0 | pass | 7.3 |
+| 32-universal-ai-agents.md | 22 | 0 | pass | 254.5 |
 | 33-language-modelling-tokenization-decoding.md | 11 | 0 | pass | 3.6 |
 | 34-retrieval-ranking-rag.md | 9 | 0 | pass | 18.0 |
 | 35-sft-reward-models-rlhf.md | 10 | 0 | pass | 5.7 |
