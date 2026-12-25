@@ -9,7 +9,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 03-probability-information.md | 11 | 0 | pass | 5.3 |
 | 04-statistics-experiments-causality.md | 30 | 0 | pass | 10.4 |
 | 05-optimization.md | 20 | 0 | pass | 5.8 |
-| 06-floating-point-numerics.md | 10 | 2 | pass | 1.4 |
+| 06-floating-point-numerics.md | 32 | 2 | pass | 13.8 |
 | 07-linear-models.md | 14 | 0 | pass | 4.7 |
 | 08-kernels-svm-knn-bayes.md | 12 | 0 | pass | 3.3 |
 | 09-trees-ensembles.md | 17 | 2 | pass | 24.8 |
