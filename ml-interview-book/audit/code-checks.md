@@ -41,7 +41,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 35-sft-reward-models-rlhf.md | 10 | 0 | pass | 5.7 |
 | 36-preference-optimization-reasoning-rl.md | 9 | 0 | pass | 6.6 |
 | 37-nlp-evaluation-multilingual-safety.md | 8 | 0 | pass | 4.9 |
-| 38-gpu-architecture-cuda.md | 3 | 0 | pass | 1.7 |
+| 38-gpu-architecture-cuda.md | 15 | 0 | pass | 2.5 |
 | 39-ml-kernels-cuda-triton.md | 6 | 0 | pass | 1.7 |
 | 40-training-memory-mixed-precision.md | 4 | 0 | pass | 3.1 |
 | 41-data-parallelism-zero-fsdp.md | 5 | 0 | pass | 1.4 |
