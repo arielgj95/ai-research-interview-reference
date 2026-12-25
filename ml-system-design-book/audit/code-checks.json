@@ -4355,46 +4355,142 @@
  },
  {
   "file": "chapters/100-worked-designs-product.md",
-  "python_fences": 5,
+  "python_fences": 21,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "781f6bd7a96d6fa775ea8ab418586979fffe8f7ddb1e246bcb1570c3c4d33d91",
+  "python_code_sha256": "d820d76c84c16ce8f96f8164f3d8f71905a5540aea6d1f6b511327f829c180c2",
   "execution": {
    "status": "pass",
-   "seconds": 7.8,
+   "seconds": 26.5,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": ""
+     "seconds": 0.28,
+     "stdout": "memory   1 h: passes the rival after 8 min\nmemory   6 h: passes the rival after 44 min\nmemory 240 h: not in the first ten hours\nat least 9 instead of 2 in an hour: probability 2.4e-04, 2,374.5 false alarms among ten million queries\nat least 15 instead of 2 in an hour: probability 3.9e-09, 0.0 false alarms among ten million queries\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 7.54,
-     "stdout": "Design 1: per-shard P(latency > 20 ms) must be at most 0.00100, i.e. 20 ms at the shard's 99.900th percentile\nDesign 2: average 115,741/s, peak 347,222/s, offered load 6,944 cores; Erlang C needs 7,091 cores for P(wait) <= 5% (utilization 0.979; square-root staffing a + beta sqrt(a) with beta = 1.76)\nDesign 7: cache of the top 100,000 of 100,000,000 items under Zipf(1): hit rate 0.636; misses at 300M reads/s: 109M/s\nDesign 7: cache of the top 1,000,000 of 100,000,000 items under Zipf(1): hit rate 0.758; misses at 300M reads/s: 73M/s\nDesign 7: cache of the top 10,000,000 of 100,000,000 items under Zipf(1): hit rate 0.879; misses at 300M reads/s: 36M/s\n  empirical check, n = 10^6 items, top 10^4 cached: hit rate 0.681 vs formula 0.680\nDesign 8: p99 of the slowest of 8 sources 58.6 ms; hedged after each source's p95 (12.8 ms): 25.0 ms at 5.0% extra source calls\nDesign 8: cascade recall 0.90 x 0.95 x 0.98 = 0.838 of the final ranker's top ten survive\nDesign 10: A/B users per arm for 2.00% -> 2.02%: 7,691,983\n"
+     "seconds": 14.5,
+     "stdout": "popularity    found after 1, 2, 3, 4 letters: 0.38  0.57  0.81  1.00   typing saved 55%\nwith session  found after 1, 2, 3, 4 letters: 0.63  0.81  0.92  1.00   typing saved 64%\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.21,
-     "stdout": "7516 distinct queries; trie lookup 0.6 us, full scan 0.29 ms\nsuggestions for 'ro': ['roporo', 'romama', 'rosa', 'rori', 'rocatali']\nrandom               opens     6621   incremental active users     990\ntop predicted open   opens    10008   incremental active users     401\ntop uplift           opens     4798   incremental active users    2127\n"
+     "seconds": 0.31,
+     "stdout": "random          additional active people per 1,000 sends:  56.4\npredicted open  additional active people per 1,000 sends:  56.7\nlearned uplift  additional active people per 1,000 sends: 109.6\ntrue uplift     additional active people per 1,000 sends: 123.5\n"
     },
     {
      "block": 4,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": ""
+     "stdout": "per day   gain per day   life in days   total sessions   first 14 days\n      1           0.27            333             90.0            3.70\n      2           0.48            250            120.0            6.54\n      3           0.63            200            126.0            8.52\n      4           0.72            167            120.0            9.67\n      5           0.75            143            107.1           10.00\nthree per day overtakes five per day on day 223\n1 to come, 1 left: send if the value is above 0.000, expected total 0.500\n1 to come, 2 left: send if the value is above 0.000, expected total 0.500\n2 to come, 1 left: send if the value is above 0.500, expected total 0.625\n2 to come, 2 left: send if the value is above 0.000, expected total 1.000\n3 to come, 1 left: send if the value is above 0.625, expected total 0.695\n3 to come, 2 left: send if the value is above 0.375, expected total 1.195\n4 to come, 1 left: send if the value is above 0.695, expected total 0.742\n4 to come, 2 left: send if the value is above 0.500, expected total 1.320\n5 to come, 1 left: send if the value is above 0.742, expected total 0.775\n5 to come, 2 left: send if the value is above 0.579, expected total 1.409\n6 to come, 1 left: send if the value is above 0.775, expected total 0.800\n6 to come, 2 left: send if the value is above 0.634, expected total 1.476\n"
     },
     {
      "block": 5,
      "status": "pass",
+     "seconds": 0.06,
+     "stdout": "wish of the seeker only          applications   4590   jobs filled   94   top tenth of jobs gets 73%\nboth sides                       applications   3422   jobs filled  293   top tenth of jobs gets 20%\nboth sides, minus the crowd      applications   3169   jobs filled  316   top tenth of jobs gets 13%\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 1.52,
+     "stdout": "rows scored alone, repeats stay  finds something: 0.622\nrepeats removed                  finds something: 0.711\nrow after row                    finds something: 0.751\nbest of all 336 pages            finds something: 0.754\nrow after row reaches at least 96.6% of the best page\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "always 1  clicks 0.0631   real plays 0.0397 +- 0.0022   truth 0.0384\nalways 2  clicks 0.0638   real plays 0.0374 +- 0.0028   truth 0.0396\nalways 3  clicks 0.1322   real plays 0.0264 +- 0.0029   truth 0.0260\nby taste  clicks 0.0810   real plays 0.0484 +- 0.0029   truth 0.0501\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.08,
+     "stdout": "always ads in 1, 3, 5  money 0.383   use 78.2% of a page without ads   3.00 ads\nweight 0               money 0.404   use 74.9% of a page without ads   3.00 ads\nweight 1               money 0.245   use 95.5% of a page without ads   1.60 ads\nweight 2               money 0.138   use 100.2% of a page without ads   1.09 ads\nweight 4               money 0.081   use 101.5% of a page without ads   0.78 ads\nweight 1.17: money 0.217, use 97.0%, 1.47 ads\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "purchases credited to the box: 139 per 1,000 visits\nadditional purchases by the experiment: 29.4 +- 2.7\nshare that would have happened anyway: 79%\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "   1 s, any server   hits 53.9%, store 138.2M/s, entries per server  0.14M\n   1 s, fixed server hits 89.5%, store  31.5M/s, entries per server  0.03M\n  10 s, any server   hits 66.0%, store 101.9M/s, entries per server  1.02M\n  10 s, fixed server hits 97.4%, store   7.7M/s, entries per server  0.08M\n  60 s, any server   hits 75.4%, store  73.7M/s, entries per server  4.42M\n  60 s, fixed server hits 99.5%, store   1.6M/s, entries per server  0.10M\n 600 s, any server   hits 87.1%, store  38.6M/s, entries per server 23.19M\n 600 s, fixed server hits 99.9%, store   0.2M/s, entries per server  0.10M\nsimulated share of hits 0.667, formula 0.667\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.75,
+     "stdout": "data   1 min old: sold out 0.01% of the catalogue, 0.73% of the shown places\ndata  10 min old: sold out 0.15% of the catalogue, 5.62% of the shown places\ndata  60 min old: sold out 0.83% of the catalogue, 22.19% of the shown places\ndata 240 min old: sold out 3.01% of the catalogue, 49.94% of the shown places\nshare that survives the filter 0.98: mean 10, for 99 percent 12\nshare that survives the filter 0.80: mean 12, for 99 percent 18\nshare that survives the filter 0.30: mean 33, for 99 percent 58\nshare that survives the filter 0.01: mean 1000, for 99 percent 1874\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "20 riders, 20 drivers. raw: promised 4.04, real 5.14, old positions 40% | careful: promised 5.12, real 5.12, old 40%\n20 riders, 40 drivers. raw: promised 2.89, real 4.61, old positions 57% | careful: promised 4.28, real 4.28, old 23%\n20 riders, 80 drivers. raw: promised 2.06, real 4.36, old positions 70% | careful: promised 3.68, real 3.69, old 13%\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 1.04,
+     "stdout": "clicks                 positive labels   1820   booked home among the best three: 0.461 (spread 0.011)\nbooked in this search  positive labels     43   booked home among the best three: 0.759 (spread 0.024)\nbooked in this trip    positive labels     95   booked home among the best three: 0.756 (spread 0.026)\nsaved or booked        positive labels   1071   booked home among the best three: 0.809 (spread 0.007)\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 7.53,
+     "stdout": "Design 1: per-shard P(latency > 20 ms) must be at most 0.00100, i.e. 20 ms at the shard's 99.900th percentile\nDesign 2: average 115,741/s, peak 347,222/s, offered load 6,944 cores; Erlang C needs 7,091 cores for P(wait) <= 5% (utilization 0.979; square-root staffing a + beta sqrt(a) with beta = 1.76)\nDesign 7: cache of the top 100,000 of 100,000,000 items under Zipf(1): hit rate 0.636; misses at 300M reads/s: 109M/s\nDesign 7: cache of the top 1,000,000 of 100,000,000 items under Zipf(1): hit rate 0.758; misses at 300M reads/s: 73M/s\nDesign 7: cache of the top 10,000,000 of 100,000,000 items under Zipf(1): hit rate 0.879; misses at 300M reads/s: 36M/s\n  empirical check, n = 10^6 items, top 10^4 cached: hit rate 0.681 vs formula 0.680\nDesign 8: p99 of the slowest of 8 sources 58.6 ms; hedged after each source's p95 (12.8 ms): 25.0 ms at 5.0% extra source calls\nDesign 8: cascade recall 0.90 x 0.95 x 0.98 = 0.838 of the final ranker's top ten survive\nDesign 10: A/B users per arm for 2.00% -> 2.02%: 7,691,983\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.24,
+     "stdout": "7516 distinct queries; trie lookup 0.6 us, full scan 0.29 ms\nsuggestions for 'ro': ['roporo', 'romama', 'rosa', 'rori', 'rocatali']\nrandom               opens     6621   incremental active users     990\ntop predicted open   opens    10008   incremental active users     401\ntop uplift           opens     4798   incremental active users    2127\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
      "seconds": 0.0,
      "stdout": "Quality-adjusted auction, reservation retries, and three-action risk: pass\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "best page: ['Up', 'Heat', 'Coco']\nwith 'Heat' fixed in the first row: ['Heat', 'Alien', 'Up']\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "counter after a repeated event: 2.82\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small examples agree\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "Design 1: per-shard P(latency > 20 ms) must be at most 0.00100, i.e. 20 ms at the shard's 99.900th percentile\nDesign 2: average 115,741/s, peak 347,222/s, offered load 6,944 cores; Erlang C needs 7,091 cores for P(wait) <= 5% (utilization 0.979; square-root staffing a + beta sqrt(a) with beta = 1.76)\nDesign 7: cache of the top 100,000 of 100,000,000 items under Zipf(1): hit rate 0.636; misses at 300M reads/s: 109M/s\nDesign 7: cache of the top 1,000,000 of 100,000,000 items under Zipf(1): hit rate 0.758; misses at 300M reads/s: 73M/s\nDesign 7: cache of the top 10,000,000 of 100,000,000 items under Zipf(1): hit rate 0.879; misses at 300M reads/s: 36M/s\n  empirical check, n = 10^6 items, top 10^4 cached: hit rate 0.681 vs formula 0.680\nDesign 8: p99 of the slowest of 8 sources 58.6 ms; hedged after each source's p95 (12.8 ms): 25.0 ms at 5.0% extra source calls\nDesign 8: cascade recall 0.90 x 0.95 x 0.98 = 0.838 of the final ranker's top ten survive\nDesign 10: A/B users per arm for 2.00% -> 2.02%: 7,691,983\n7516 distinct queries; trie lookup 0.6 us, full scan 0.29 ms\nsuggestions for 'ro': ['roporo', 'romama', 'rosa', 'rori', 'rocatali']\nrandom               opens     6621   incremental active users     990\ntop predicted open   opens    10008   incremental active users     401\ntop uplift           opens     4798   incremental active users    2127\nQuality-adjusted auction, reservation retries, and three-action risk: pass\n",
+   "stdout_tail": "entries per server  0.10M\nsimulated share of hits 0.667, formula 0.667\ndata   1 min old: sold out 0.01% of the catalogue, 0.73% of the shown places\ndata  10 min old: sold out 0.15% of the catalogue, 5.62% of the shown places\ndata  60 min old: sold out 0.83% of the catalogue, 22.19% of the shown places\ndata 240 min old: sold out 3.01% of the catalogue, 49.94% of the shown places\nshare that survives the filter 0.98: mean 10, for 99 percent 12\nshare that survives the filter 0.80: mean 12, for 99 percent 18\nshare that survives the filter 0.30: mean 33, for 99 percent 58\nshare that survives the filter 0.01: mean 1000, for 99 percent 1874\n20 riders, 20 drivers. raw: promised 4.04, real 5.14, old positions 40% | careful: promised 5.12, real 5.12, old 40%\n20 riders, 40 drivers. raw: promised 2.89, real 4.61, old positions 57% | careful: promised 4.28, real 4.28, old 23%\n20 riders, 80 drivers. raw: promised 2.06, real 4.36, old positions 70% | careful: promised 3.68, real 3.69, old 13%\nclicks                 positive labels   1820   booked home among the best three: 0.461 (spread 0.011)\nbooked in this search  positive labels     43   booked home among the best three: 0.759 (spread 0.024)\nbooked in this trip    positive labels     95   booked home among the best three: 0.756 (spread 0.026)\nsaved or booked        positive labels   1071   booked home among the best three: 0.809 (spread 0.007)\nDesign 1: per-shard P(latency > 20 ms) must be at most 0.00100, i.e. 20 ms at the shard's 99.900th percentile\nDesign 2: average 115,741/s, peak 347,222/s, offered load 6,944 cores; Erlang C needs 7,091 cores for P(wait) <= 5% (utilization 0.979; square-root staffing a + beta sqrt(a) with beta = 1.76)\nDesign 7: cache of the top 100,000 of 100,000,000 items under Zipf(1): hit rate 0.636; misses at 300M reads/s: 109M/s\nDesign 7: cache of the top 1,000,000 of 100,000,000 items under Zipf(1): hit rate 0.758; misses at 300M reads/s: 73M/s\nDesign 7: cache of the top 10,000,000 of 100,000,000 items under Zipf(1): hit rate 0.879; misses at 300M reads/s: 36M/s\n  empirical check, n = 10^6 items, top 10^4 cached: hit rate 0.681 vs formula 0.680\nDesign 8: p99 of the slowest of 8 sources 58.6 ms; hedged after each source's p95 (12.8 ms): 25.0 ms at 5.0% extra source calls\nDesign 8: cascade recall 0.90 x 0.95 x 0.98 = 0.838 of the final ranker's top ten survive\nDesign 10: A/B users per arm for 2.00% -> 2.02%: 7,691,983\n7516 distinct queries; trie lookup 0.6 us, full scan 0.29 ms\nsuggestions for 'ro': ['roporo', 'romama', 'rosa', 'rori', 'rocatali']\nrandom               opens     6621   incremental active users     990\ntop predicted open   opens    10008   incremental active users     401\ntop uplift           opens     4798   incremental active users    2127\nQuality-adjusted auction, reservation retries, and three-action risk: pass\nbest page: ['Up', 'Heat', 'Coco']\nwith 'Heat' fixed in the first row: ['Heat', 'Alien', 'Up']\ncounter after a repeated event: 2.82\nall small examples agree\n",
    "stderr_tail": ""
   }
  },
