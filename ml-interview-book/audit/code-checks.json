@@ -3835,76 +3835,184 @@
  },
  {
   "file": "chapters/31-bandits-exploration-online-learning.md",
-  "python_fences": 10,
+  "python_fences": 28,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "1247f51a6005f1d785e999fbe2f6bac53711abc550f87a95676ff0488e4b6c52",
+  "python_code_sha256": "cf503ce7755436c5cdb8e0c8c4cff13a62152657d75e4a7a72ceb60318c8a1ad",
   "execution": {
    "status": "pass",
-   "seconds": 32.3,
+   "seconds": 170.5,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.1,
-     "stdout": "Bandits: adaptive mean 0.4375 IPS variance 2.64 DR estimate 0.6000000000000001\n"
+     "seconds": 0.09,
+     "stdout": "rate 0.50, n = 20, b = 0.1: exact 0.25172, bound 0.67032\nrate 0.50, n = 20, b = 0.2: exact 0.05766, bound 0.20190\nrate 0.50, n = 20, b = 0.3: exact 0.00591, bound 0.02732\nrate 0.05, n = 20, b = 0.1: exact 0.07548, bound 0.67032\nrate 0.05, n = 20, b = 0.2: exact 0.00257, bound 0.20190\nrate 0.05, n = 20, b = 0.3: exact 0.00003, bound 0.02732\noutside at n = 1000 only:   fixed 0.008\noutside at some n <= 1000:  fixed 0.114, union bound 0.0000\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 5.34,
-     "stdout": "mean regret over 20 runs at T = 20,000: UCB1 444.2, MOSS 150.6, KL-UCB 87.2; Lai-Robbins asymptote sum Delta/kl * log T = 132.0\n"
+     "seconds": 0.0,
+     "stdout": "greedy  shows ABCAAAAAAA, sells 4, pseudo-regret 2.0\nUCB1    shows ABCABCABAB, sells 5, pseudo-regret 1.6\nKL-UCB  shows ABCAAAAAAB, sells 5, pseudo-regret 1.8\nalways B sells 7\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.88,
-     "stdout": "largest information ratio of Thompson sampling over 173 two-armed posteriors: 0.492 (bound K/2 = 1)\nBayesian regret of Thompson sampling, K=5, T=1000, uniform prior: 16.9 +- 0.2; bound sqrt(K T log K / 2) = 63.4\n"
+     "seconds": 0.02,
+     "stdout": "largest difference to Beta(3, 2): 4.1e-20\nposterior mean 0.600\nA 7 of 10, B 1 of 2: P(B is best) = 0.2747, share of draws 0.2751\nthree offers, 1 of 2, 1 of 2, 0 of 2: [0.455 0.455 0.09 ]\nGaussian posterior: mean 0.750, variance 0.250\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.58,
-     "stdout": "Gittins indices at discount 0.8: Beta(1,1) 0.6415, Beta(2,1) 0.7600, Beta(1,2) 0.4430 (posterior means 0.5, 0.667, 0.333)\nindex policy agrees with two-armed Bayes-optimal DP in 478 of 478 posterior pairs\nknown arm 0.6 vs unknown Beta(1,1) arm, Bayes-discounted reward over 40 steps: Gittins 3.0973, Thompson 2.9857, greedy 2.9996\n"
+     "seconds": 79.69,
+     "stdout": "easy: regret after 5000 visitors\n  commit                c = 30     mean   86.6 +-  7.1   worst 5% above   52.8\n  eps fixed             c = 0.03   mean   91.9 +-  3.7   worst 5% above  283.6\n  eps falling           c = 3      mean   46.9 +-  3.8   worst 5% above   52.4\n  UCB                   c = 0.25   mean   23.2 +-  0.4   worst 5% above   41.3\n  KL-UCB                c = 0.5    mean   24.0 +-  1.2   worst 5% above   40.1\n  Thompson              c = 0      mean   29.2 +-  0.3   worst 5% above   43.5\n  UCB, forgetting       c = 0.9997 mean   86.8 +-  0.5   worst 5% above  117.0\n  Thompson, forgetting  c = 0.9997 mean   48.0 +-  0.3   worst 5% above   65.9\n  EXP3                  c = 8      mean   98.6 +-  0.6   worst 5% above  132.5\n  UCB                   c = 0.05   mean   95.4 +-  9.4   worst 5% above 1042.2  (not chosen)\n  UCB                   c = 2      mean  144.9 +-  0.7   worst 5% above  184.0  (not chosen)\nhard: regret after 5000 visitors\n  commit                c = 300    mean  167.9 +-  1.5   worst 5% above  235.0\n  eps fixed             c = 0.1    mean  127.5 +-  2.8   worst 5% above  247.6\n  eps falling           c = 30     mean  112.8 +-  2.3   worst 5% above  244.4\n  UCB                   c = 0.1    mean  103.2 +-  1.9   worst 5% above  248.0\n  KL-UCB                c = 0.25   mean  112.5 +-  2.3   worst 5% above  249.7\n  Thompson              c = 0      mean  143.9 +-  1.3   worst 5% above  221.0\n  UCB, forgetting       c = 0.9997 mean  197.8 +-  0.4   worst 5% above  218.8\n  Thompson, forgetting  c = 0.9997 mean  168.4 +-  0.9   worst 5% above  219.0\n  EXP3                  c = 2      mean  199.1 +-  0.9   worst 5% above  238.0\n  UCB                   c = 0.05   mean  109.3 +-  2.9   worst 5% above  249.7  (not chosen)\n  UCB                   c = 2      mean  207.5 +-  0.3   worst 5% above  220.2  (not chosen)\ndrift: regret after 5000 visitors\n  commit                c = 30     mean 1129.0 +- 14.2   worst 5% above 1915.3\n  eps fixed             c = 0.03   mean  802.4 +-  9.6   worst 5% above 1314.1\n  eps falling           c = 3      mean  862.6 +- 11.2   worst 5% above 1485.9\n  UCB                   c = 2      mean  364.4 +-  4.5   worst 5% above  629.1\n  KL-UCB                c = 1      mean  385.0 +-  5.9   worst 5% above  750.2\n  Thompson              c = 0      mean  631.1 +-  7.3   worst 5% above 1028.0\n  UCB, forgetting       c = 0.999  mean  256.1 +-  2.2   worst 5% above  387.2\n  Thompson, forgetting  c = 0.995  mean  280.8 +-  1.3   worst 5% above  346.7\n  EXP3                  c = 8      mean  402.9 +-  4.9   worst 5% above  703.5\n  UCB                   c = 0.05   mean  706.4 +-  9.6   worst 5% above 1236.0  (not chosen)\n  UCB                   c = 2      mean  364.4 +-  4.5   worst 5% above  629.1  (not chosen)\n"
     },
     {
      "block": 5,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "A = [[3.36, 0.48], [0.48, 1.64]]  theta = [0.424 0.364]\ninverse as computed directly: True\nknown direction (1, 0): estimate 0.424, width 0.557, optimistic value 0.982\nnew direction   (0, 1): estimate 0.364, width 0.798, optimistic value 1.161\nlargest second coordinate on the ellipse: 1.161\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 1.85,
+     "stdout": "fixed items: greedy 308 +- 42, random 5% 115 +- 8, LinUCB 0.5 57 +- 15, LinUCB 2.5 45 +- 2, LinTS 24 +- 1\nchanging items: greedy 14 +- 1, random 5% 81 +- 1, LinUCB 0.5 13 +- 0, LinUCB 2.5 25 +- 0, LinTS 22 +- 0\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 1.22,
+     "stdout": "largest weight 21, true value of the new rule 0.325\nall fine, effective sample size 86 of 1000\n  reward model only         bias -0.0149  spread 0.0020  error 0.0150\n  IPS                       bias -0.0010  spread 0.0668  error 0.0668\n  IPS, weights cut at 10    bias -0.1020  spread 0.0396  error 0.1094\n  self-normalized IPS       bias -0.0010  spread 0.0530  error 0.0531\n  doubly robust             bias +0.0001  spread 0.0519  error 0.0519\n  doubly robust, cut at 10  bias -0.0082  spread 0.0319  error 0.0330\n  average of the log        bias -0.1640  spread 0.0113  error 0.1644\nuseless model, effective sample size 86 of 1000\n  reward model only         bias -0.1745  spread 0.0000  error 0.1745\n  IPS                       bias -0.0008  spread 0.0682  error 0.0682\n  IPS, weights cut at 10    bias -0.1016  spread 0.0401  error 0.1092\n  self-normalized IPS       bias -0.0014  spread 0.0535  error 0.0535\n  doubly robust             bias -0.0006  spread 0.0594  error 0.0594\n  doubly robust, cut at 10  bias -0.0655  spread 0.0352  error 0.0744\n  average of the log        bias -0.1636  spread 0.0118  error 0.1640\nwrong propensities, effective sample size 291 of 1000\n  reward model only         bias -0.0149  spread 0.0020  error 0.0151\n  IPS                       bias -0.2202  spread 0.0138  error 0.2206\n  IPS, weights cut at 10    bias -0.2202  spread 0.0138  error 0.2206\n  self-normalized IPS       bias -0.0821  spread 0.0276  error 0.0867\n  doubly robust             bias -0.0159  spread 0.0118  error 0.0198\n  doubly robust, cut at 10  bias -0.0159  spread 0.0118  error 0.0198\n  average of the log        bias -0.1643  spread 0.0115  error 0.1647\noffer 4 missing in the log: IPS 0.230, self-normalized IPS 0.338, doubly robust 0.322\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.86,
+     "stdout": "pair effect False true clicks 0.400 | whole list 0.401 +- 0.053 | place by place 0.400 +- 0.028\npair effect True  true clicks 0.300 | whole list 0.300 +- 0.042 | place by place 0.366 +- 0.026\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 4.07,
+     "stdout": "batch    1, extra delay    0: regret Thompson 49 +- 1.1, UCB 109 +- 0.6\nbatch  100, extra delay    0: regret Thompson 49 +- 1.1, UCB 114 +- 0.7\nbatch  100, extra delay  400: regret Thompson 57 +- 1.0, UCB 128 +- 0.7\nbatch  100, extra delay 1900: regret Thompson 100 +- 1.0, UCB 194 +- 2.5\nbatch 1000, extra delay    0: regret Thompson 62 +- 1.0, UCB 161 +- 0.2\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.84,
+     "stdout": "always small   right 0.663, cost  1.00 cents\nalways middle  right 0.805, cost  4.00 cents\nalways large   right 0.920, cost 20.00 cents\nbandit, budget  3: right 0.798, cost  3.00 cents\nbandit, budget  6: right 0.842, cost  6.00 cents\nbandit, budget  9: right 0.884, cost  8.99 cents\nbandit, budget 12: right 0.904, cost 11.97 cents\nbest possible, budget  3: 0.793, large model for hard requests: 12%\nbest possible, budget  6: 0.839, large model for hard requests: 59%\nbest possible, budget  9: 0.885, large model for hard requests: 100%\nbest possible, budget 12: 0.906, large model for hard requests: 100%\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 13.7,
+     "stdout": "UCB        10 offers:  520   30 offers:  417  100 offers:  742  500 offers: 1478\nThompson   10 offers:  462   30 offers:  206  100 offers:  208  500 offers:  531\ngreedy     10 offers:  540   30 offers:  208  100 offers:  149  500 offers:  475\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 15.48,
+     "stdout": "random   UCB1  528 ( 585)  EXP3  429 ( 519)  EXP3-IX  521 ( 618)  Tsallis-INF  268 ( 360)\nhostile  UCB1 9000 (9000)  EXP3  168 ( 249)  EXP3-IX  172 ( 256)  Tsallis-INF  190 ( 281)\nbound for EXP3: 679\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.22,
+     "stdout": "T =   100  Hedge             gap of the average 0.0552, of the last play 0.4892, regret / T 0.0552\nT =   100  optimistic Hedge  gap of the average 0.0262, of the last play 0.2645, regret / T 0.0262\nT =  1000  Hedge             gap of the average 0.0344, of the last play 2.0520, regret / T 0.0344\nT =  1000  optimistic Hedge  gap of the average 0.0068, of the last play 0.0398, regret / T 0.0068\nT = 10000  Hedge             gap of the average 0.0197, of the last play 2.9887, regret / T 0.0197\nT = 10000  optimistic Hedge  gap of the average 0.0007, of the last play 0.0000, regret / T 0.0007\naverage play of the row player: [0.25 0.5  0.25]\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 2.03,
+     "stdout": "rarity    first half [25, 25, 25, 25], second half [25, 25, 25, 25], error of the hard pattern 9.90\nsurprise  first half [3, 77, 4, 16], second half [3, 91, 2, 4], error of the hard pattern 29.66\nprogress  first half [30, 16, 31, 23], second half [14, 38, 14, 33], error of the hard pattern 8.00\nrooms: empty room, television, simple pattern, hard pattern\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 6.99,
+     "stdout": "test: offer 1 was shown to 500 of 1000 on average\n  plain mean            bias -0.0005  covers 0.3 in 95.1%  mean half width 0.040\n  union-bound interval  bias -0.0005  covers 0.3 in 100.0%  mean half width 0.103\n  inverse weights       bias -0.0005  covers 0.3 in 95.2%  mean half width 0.040\n  weights, stabilized   bias -0.0005  covers 0.3 in 95.2%  mean half width 0.040\nbandit: offer 1 was shown to 507 of 1000 on average\n  plain mean            bias -0.0098  covers 0.3 in 92.7%  mean half width 0.045\n  union-bound interval  bias -0.0098  covers 0.3 in 100.0%  mean half width 0.119\n  inverse weights       bias +0.0006  covers 0.3 in 95.2%  mean half width 0.055\n  weights, stabilized   bias -0.0049  covers 0.3 in 94.8%  mean half width 0.048\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "KL of the histories   0.5588303273\nE[N_2] * kl(0.4, 0.7) 0.5588303273   (E[N_2] = 2.9099)\nP(arm 2 pulled at most 5 times): 0.787 if bad, 0.520 if best\nkl of these two numbers 0.1533 <= KL of the histories\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "Bandits: adaptive mean 0.4375 IPS variance 2.64 DR estimate 0.6000000000000001\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 5.24,
+     "stdout": "mean regret over 20 runs at T = 20,000: UCB1 444.2, MOSS 150.6, KL-UCB 87.2; Lai-Robbins asymptote sum Delta/kl * log T = 132.0\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.87,
+     "stdout": "largest information ratio of Thompson sampling over 173 two-armed posteriors: 0.492 (bound K/2 = 1)\nBayesian regret of Thompson sampling, K=5, T=1000, uniform prior: 16.9 +- 0.2; bound sqrt(K T log K / 2) = 63.4\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.55,
+     "stdout": "Gittins indices at discount 0.8: Beta(1,1) 0.6415, Beta(2,1) 0.7600, Beta(1,2) 0.4430 (posterior means 0.5, 0.667, 0.333)\nindex policy agrees with two-armed Bayes-optimal DP in 478 of 478 posterior pairs\nknown arm 0.6 vs unknown Beta(1,1) arm, Bayes-discounted reward over 40 steps: Gittins 3.0973, Thompson 2.9857, greedy 2.9996\n"
+    },
+    {
+     "block": 21,
      "status": "pass",
      "seconds": 1.41,
      "stdout": "delta 0.100: mean samples 117, lower bound T* kl(delta, 1-delta) = 56 (ratio 2.08), error rate 0.0045\ndelta 0.010: mean samples 201, lower bound T* kl(delta, 1-delta) = 144 (ratio 1.40), error rate 0.0005\ndelta 0.001: mean samples 269, lower bound T* kl(delta, 1-delta) = 221 (ratio 1.22), error rate 0.0000\n"
     },
     {
-     "block": 6,
+     "block": 22,
      "status": "pass",
-     "seconds": 0.14,
+     "seconds": 0.15,
      "stdout": "determinant identity error 1.3e-14; elliptical potential sum 35.4 <= 2 d log(1 + T/(d lambda)) = 69.1\nLinUCB regret over 5,000 rounds 2.2 <= bound 2 beta_T sqrt(T * potential bound) = 1908.6\n"
     },
     {
-     "block": 7,
+     "block": 23,
      "status": "pass",
-     "seconds": 5.13,
+     "seconds": 5.08,
      "stdout": "contextual bandit, 8 actions, 20,000 rounds, mean regret over 3 runs: IGW 907, eps-greedy t^(-1/3) 1183\nonline gradient descent regret 60.5 <= D G sqrt(T) = 282.8\n"
     },
     {
-     "block": 8,
+     "block": 24,
      "status": "pass",
-     "seconds": 3.26,
+     "seconds": 3.2,
      "stdout": "RiverSwim, horizon 20, optimal value 3.064; cumulative regret after 300 / 1,000 / 3,000 episodes:\n  eps-greedy Q-learning        891.4 / 2971.4 / 8914.1\n  optimistic VI, theory bonus  903.3 / 3041.5 / 9159.6\n  optimistic VI, bonus x 0.1   217.4 / 275.4 / 331.6\n"
     },
     {
-     "block": 9,
+     "block": 25,
      "status": "pass",
-     "seconds": 6.16,
+     "seconds": 11.52,
+     "stdout": "no knowledge, Beta(1, 1)             lost clicks: 1,000 readers 11.1 +- 0.6, 10,000 readers 70.5 +- 3.1\npast headlines, Beta(20, 480)        lost clicks: 1,000 readers 11.9 +- 0.7, 10,000 readers 70.7 +- 3.0\ntoo sure and wrong, Beta(200, 1800)  lost clicks: 1,000 readers 12.8 +- 0.7, 10,000 readers 116.6 +- 6.2\none day: 9500 rows known, 500 waiting\nlog check, mean of 1[arm]/p, one day: [0.96 1.   0.98 0.99 1.   1.02 0.97 1.  ]  all days: 0.999\nlogged    : error of IPS +0.0004 +- 0.0013, self-normalized +0.0002 +- 0.0013\nrecomputed: error of IPS +0.0329 +- 0.0085, self-normalized -0.0030 +- 0.0010\n"
+    },
+    {
+     "block": 26,
+     "status": "pass",
+     "seconds": 6.04,
      "stdout": "epsilon-greedy 0.05  mean regret over 20000 rounds:   280.9\nUCB1                 mean regret over 20000 rounds:   360.7\nThompson             mean regret over 20000 rounds:   108.8\nUCB1 regret bound: 3040;  linear regret of uniform play: 2600\nLai-Robbins asymptotic regret ~ 187.53982602913737\nLinUCB cumulative regret after 3000 rounds: 9.3;  parameter error 0.015\nHedge regret 53.2 <= bound 98.9\nEXP3 regret on the stochastic instance: 496.0 (stochastic algorithms do better here)\n"
     },
     {
-     "block": 10,
+     "block": 27,
      "status": "pass",
-     "seconds": 9.24,
+     "seconds": 9.04,
      "stdout": "Q1/Q3 eps: mean regret at T = 2k, 20k, 200k: [63.8, 223.6, 1793.1]\nQ1/Q3 ucb: mean regret at T = 2k, 20k, 200k: [78.6, 327.5, 607.8]\nQ1/Q3 ts : mean regret at T = 2k, 20k, 200k: [26.9, 65.7, 98.4]\nQ2 Lai-Robbins constant 17.4, so regret >= about 172 at T=20000 (asymptotically)\nQ6 Hedge regret 58.9, bound sqrt(T ln N / 2) = 107.3\nQ5 true value 0.590; IPS mean 0.591 sd 0.0239; SNIPS mean 0.590 sd 0.0146\nQ7 growth at f=0.1, 0.2, 0.3, 0.4: [0.015, 0.0201, 0.0147, -0.0024]\nQ7 median log-wealth per bet at twice Kelly, simulated: -0.0024  mean wealth multiple (log10): 19.6\n"
+    },
+    {
+     "block": 28,
+     "status": "pass",
+     "seconds": 0.3,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "Bandits: adaptive mean 0.4375 IPS variance 2.64 DR estimate 0.6000000000000001\nmean regret over 20 runs at T = 20,000: UCB1 444.2, MOSS 150.6, KL-UCB 87.2; Lai-Robbins asymptote sum Delta/kl * log T = 132.0\nlargest information ratio of Thompson sampling over 173 two-armed posteriors: 0.492 (bound K/2 = 1)\nBayesian regret of Thompson sampling, K=5, T=1000, uniform prior: 16.9 +- 0.2; bound sqrt(K T log K / 2) = 63.4\nGittins indices at discount 0.8: Beta(1,1) 0.6415, Beta(2,1) 0.7600, Beta(1,2) 0.4430 (posterior means 0.5, 0.667, 0.333)\nindex policy agrees with two-armed Bayes-optimal DP in 478 of 478 posterior pairs\nknown arm 0.6 vs unknown Beta(1,1) arm, Bayes-discounted reward over 40 steps: Gittins 3.0973, Thompson 2.9857, greedy 2.9996\ndelta 0.100: mean samples 117, lower bound T* kl(delta, 1-delta) = 56 (ratio 2.08), error rate 0.0045\ndelta 0.010: mean samples 201, lower bound T* kl(delta, 1-delta) = 144 (ratio 1.40), error rate 0.0005\ndelta 0.001: mean samples 269, lower bound T* kl(delta, 1-delta) = 221 (ratio 1.22), error rate 0.0000\ndeterminant identity error 1.3e-14; elliptical potential sum 35.4 <= 2 d log(1 + T/(d lambda)) = 69.1\nLinUCB regret over 5,000 rounds 2.2 <= bound 2 beta_T sqrt(T * potential bound) = 1908.6\ncontextual bandit, 8 actions, 20,000 rounds, mean regret over 3 runs: IGW 907, eps-greedy t^(-1/3) 1183\nonline gradient descent regret 60.5 <= D G sqrt(T) = 282.8\nRiverSwim, horizon 20, optimal value 3.064; cumulative regret after 300 / 1,000 / 3,000 episodes:\n  eps-greedy Q-learning        891.4 / 2971.4 / 8914.1\n  optimistic VI, theory bonus  903.3 / 3041.5 / 9159.6\n  optimistic VI, bonus x 0.1   217.4 / 275.4 / 331.6\nepsilon-greedy 0.05  mean regret over 20000 rounds:   280.9\nUCB1                 mean regret over 20000 rounds:   360.7\nThompson             mean regret over 20000 rounds:   108.8\nUCB1 regret bound: 3040;  linear regret of uniform play: 2600\nLai-Robbins asymptotic regret ~ 187.53982602913737\nLinUCB cumulative regret after 3000 rounds: 9.3;  parameter error 0.015\nHedge regret 53.2 <= bound 98.9\nEXP3 regret on the stochastic instance: 496.0 (stochastic algorithms do better here)\nQ1/Q3 eps: mean regret at T = 2k, 20k, 200k: [63.8, 223.6, 1793.1]\nQ1/Q3 ucb: mean regret at T = 2k, 20k, 200k: [78.6, 327.5, 607.8]\nQ1/Q3 ts : mean regret at T = 2k, 20k, 200k: [26.9, 65.7, 98.4]\nQ2 Lai-Robbins constant 17.4, so regret >= about 172 at T=20000 (asymptotically)\nQ6 Hedge regret 58.9, bound sqrt(T ln N / 2) = 107.3\nQ5 true value 0.590; IPS mean 0.591 sd 0.0239; SNIPS mean 0.590 sd 0.0146\nQ7 growth at f=0.1, 0.2, 0.3, 0.4: [0.015, 0.0201, 0.0147, -0.0024]\nQ7 median log-wealth per bet at twice Kelly, simulated: -0.0024  mean wealth multiple (log10): 19.6\n",
+   "stdout_tail": "+- 0.2; bound sqrt(K T log K / 2) = 63.4\nGittins indices at discount 0.8: Beta(1,1) 0.6415, Beta(2,1) 0.7600, Beta(1,2) 0.4430 (posterior means 0.5, 0.667, 0.333)\nindex policy agrees with two-armed Bayes-optimal DP in 478 of 478 posterior pairs\nknown arm 0.6 vs unknown Beta(1,1) arm, Bayes-discounted reward over 40 steps: Gittins 3.0973, Thompson 2.9857, greedy 2.9996\ndelta 0.100: mean samples 117, lower bound T* kl(delta, 1-delta) = 56 (ratio 2.08), error rate 0.0045\ndelta 0.010: mean samples 201, lower bound T* kl(delta, 1-delta) = 144 (ratio 1.40), error rate 0.0005\ndelta 0.001: mean samples 269, lower bound T* kl(delta, 1-delta) = 221 (ratio 1.22), error rate 0.0000\ndeterminant identity error 1.3e-14; elliptical potential sum 35.4 <= 2 d log(1 + T/(d lambda)) = 69.1\nLinUCB regret over 5,000 rounds 2.2 <= bound 2 beta_T sqrt(T * potential bound) = 1908.6\ncontextual bandit, 8 actions, 20,000 rounds, mean regret over 3 runs: IGW 907, eps-greedy t^(-1/3) 1183\nonline gradient descent regret 60.5 <= D G sqrt(T) = 282.8\nRiverSwim, horizon 20, optimal value 3.064; cumulative regret after 300 / 1,000 / 3,000 episodes:\n  eps-greedy Q-learning        891.4 / 2971.4 / 8914.1\n  optimistic VI, theory bonus  903.3 / 3041.5 / 9159.6\n  optimistic VI, bonus x 0.1   217.4 / 275.4 / 331.6\nno knowledge, Beta(1, 1)             lost clicks: 1,000 readers 11.1 +- 0.6, 10,000 readers 70.5 +- 3.1\npast headlines, Beta(20, 480)        lost clicks: 1,000 readers 11.9 +- 0.7, 10,000 readers 70.7 +- 3.0\ntoo sure and wrong, Beta(200, 1800)  lost clicks: 1,000 readers 12.8 +- 0.7, 10,000 readers 116.6 +- 6.2\none day: 9500 rows known, 500 waiting\nlog check, mean of 1[arm]/p, one day: [0.96 1.   0.98 0.99 1.   1.02 0.97 1.  ]  all days: 0.999\nlogged    : error of IPS +0.0004 +- 0.0013, self-normalized +0.0002 +- 0.0013\nrecomputed: error of IPS +0.0329 +- 0.0085, self-normalized -0.0030 +- 0.0010\nepsilon-greedy 0.05  mean regret over 20000 rounds:   280.9\nUCB1                 mean regret over 20000 rounds:   360.7\nThompson             mean regret over 20000 rounds:   108.8\nUCB1 regret bound: 3040;  linear regret of uniform play: 2600\nLai-Robbins asymptotic regret ~ 187.53982602913737\nLinUCB cumulative regret after 3000 rounds: 9.3;  parameter error 0.015\nHedge regret 53.2 <= bound 98.9\nEXP3 regret on the stochastic instance: 496.0 (stochastic algorithms do better here)\nQ1/Q3 eps: mean regret at T = 2k, 20k, 200k: [63.8, 223.6, 1793.1]\nQ1/Q3 ucb: mean regret at T = 2k, 20k, 200k: [78.6, 327.5, 607.8]\nQ1/Q3 ts : mean regret at T = 2k, 20k, 200k: [26.9, 65.7, 98.4]\nQ2 Lai-Robbins constant 17.4, so regret >= about 172 at T=20000 (asymptotically)\nQ6 Hedge regret 58.9, bound sqrt(T ln N / 2) = 107.3\nQ5 true value 0.590; IPS mean 0.591 sd 0.0239; SNIPS mean 0.590 sd 0.0146\nQ7 growth at f=0.1, 0.2, 0.3, 0.4: [0.015, 0.0201, 0.0147, -0.0024]\nQ7 median log-wealth per bet at twice Kelly, simulated: -0.0024  mean wealth multiple (log10): 19.6\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
