@@ -23,7 +23,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 17-positional-information-long-context.md | 18 | 0 | pass | 99.8 |
 | 18-modern-decoder-implementation.md | 10 | 0 | pass | 9.3 |
 | 19-state-space-linear-recurrence-ode.md | 10 | 0 | pass | 69.3 |
-| 20-mixture-of-experts.md | 20 | 0 | pass | 153.2 |
+| 20-mixture-of-experts.md | 22 | 0 | pass | 151.3 |
 | 21-perceiver-memory-attention-variants.md | 21 | 0 | pass | 54.0 |
 | 22-generative-modelling-vae.md | 29 | 0 | pass | 184.5 |
 | 23-gans-normalizing-flows.md | 25 | 0 | pass | 115.2 |

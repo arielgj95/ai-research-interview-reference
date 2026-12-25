@@ -1063,7 +1063,7 @@ Put fast reactions outside the slowly trained model: rules, blocklists, and feat
 
 *Solution.* No single repair is enough. Even with an instantaneous model, 65 ms remain. The structure must change. Ask first whether the whole answer must be fresh. If the page can show a precomputed list, compute the expensive ranking after each user action and store the result. The request then reads the list (perhaps 5 ms), checks availability, and re-orders the top 50 with a small model that uses session features (perhaps 10 ms).
 
-If everything must be computed at request time, run retrieval and user-feature reading in parallel, keep item features in the memory of the ranking server instead of a remote store, score fewer candidates, and train a smaller model to imitate the large one (distillation, Chapter 27). Measure the loss of quality of each step separately. State the remaining risk: at 30 ms, a single slow remote read uses the whole budget, so every remote call needs a timeout and a default value.
+If everything must be computed at request time, run retrieval and user-feature reading in parallel, keep item features in the memory of the ranking server instead of a remote store, score fewer candidates, and train a smaller model to imitate the large one (distillation, Chapter 45). Measure the loss of quality of each step separately. State the remaining risk: at 30 ms, a single slow remote read uses the whole budget, so every remote call needs a timeout and a default value.
 
 **Exercise 68.22.** Offline AUC is 0.95. In production the model performs little better than chance. In what order do you check the possible causes?
 
