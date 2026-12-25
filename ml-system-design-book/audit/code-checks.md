@@ -39,7 +39,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 100-worked-designs-product.md | 21 | 0 | pass | 26.5 |
 | 101-worked-designs-frontier.md | 18 | 0 | pass | 6.4 |
 | 102-diagnostic-adversarial-mocks.md | 8 | 0 | pass | 4.4 |
-| 103-company-tracks-interview-loops.md | 0 | 0 | no code |  |
+| 103-company-tracks-interview-loops.md | 4 | 0 | pass | 0.2 |
 | 104-capstone-playbook-formulas-glossary.md | 3 | 0 | pass | 0.5 |
 | 130-mock-library-integrated-1.md | 3 | 1 | pass | 0.2 |
 | 131-mock-library-integrated-2.md | 3 | 1 | pass | 0.4 |

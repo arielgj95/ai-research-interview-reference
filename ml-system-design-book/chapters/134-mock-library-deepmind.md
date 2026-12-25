@@ -15,7 +15,7 @@ These are handbook practice cases about training, research compute, evaluation a
 
 ## Google DeepMind System Design Track
 
-Company-specific preparation should change emphasis, not replace fundamentals. Google DeepMind's careers page, as checked on 3 November 2026 and summarized with its link in Chapter 103, describes introductory, skills and final interviews and states that the steps depend on the role. The mocks below are the handbook authors' practice problems in the company's research domains, not reported interview questions. Use this track to practice frontier training, research infrastructure, multimodal and robotics systems, and evaluation under scientific uncertainty.
+Company-specific preparation should change emphasis, not replace fundamentals. Google DeepMind's careers page, as checked on 25 December 2026 and summarized with its link in Chapter 103, describes introductory, skills and final interviews and states that the steps depend on the role. The mocks below are the handbook authors' practice problems in the company's research domains, not reported interview questions. Use this track to practice frontier training, research infrastructure, multimodal and robotics systems, and evaluation under scientific uncertainty.
 
 The Google DeepMind track contains six core mocks:
 
