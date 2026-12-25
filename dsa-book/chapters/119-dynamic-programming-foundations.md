@@ -173,7 +173,7 @@ Other problems follow the same pattern. In *perfect squares*, the coins are 1, 4
 
 ## Knapsack problems
 
-![A one-array DP must preserve the intended previous-state dependency.](../diagrams/dsa-dp-iteration.pdf)
+![A one-array DP must preserve the intended previous-state dependency.](../diagrams/dsa-dp-iteration.svg)
 
 **0/1 knapsack.** There are $n$ items. Item $i$ has the weight $w_i$ and the value $v_i$. A knapsack can carry a total weight of $W$. Which items give the largest total value? Each item is taken once or not at all, which explains the name 0/1. Let `dp[i][c]` be the best value using only the first $i$ items and capacity $c$. Item $i$ is either left out, or it is taken, which uses up $w_i$ of the capacity:
 

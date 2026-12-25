@@ -396,7 +396,7 @@ assert Fraction(900 * 45 + 100 * 15, 50 * 1000) == Fraction(84, 100)
 
 A research organization saves 10,000 checkpoints per month. If each ran 200 test suites with 10,000 questions, these would be $10^4\cdot200\cdot10^4=2\cdot10^{10}$ answers. With 500 tokens each, that is $10^{13}$ tokens. A machine group that writes 3,000 tokens per second needs $3.3\cdot10^9$ seconds for this. A month has $2.6\cdot10^6$ seconds, so we would need about 1,280 such groups for testing alone. So the platform must above all decide what *not* to run.
 
-![Figure 95.1. An evaluation platform. Versioned suites (data, prompts, harness, graders) are scheduled against checkpoints with priorities and caching; generation runs on the inference platform and agentic tasks in sandboxes; grading and statistical comparison produce results stored with full lineage.](../diagrams/sd-eval-platform.pdf)
+![Figure 95.1. An evaluation platform. Versioned suites (data, prompts, harness, graders) are scheduled against checkpoints with priorities and caching; generation runs on the inference platform and agentic tasks in sandboxes; grading and statistical comparison produce results stored with full lineage.](../diagrams/sd-eval-platform.svg)
 
 ### The registry: what exactly was tested
 

@@ -200,7 +200,7 @@ For chain-of-thought faithfulness, separate whether the text helps produce the a
 
 Weak supervision, monitoring and interpretability share an identification problem: the observed output can support several mechanisms. A strong research answer names at least one alternative and an experiment where it predicts a different result. Avoid treating a plausible story as the only story consistent with the numbers.
 
-![Research claims need a specified intervention, an independent measurement and a decision; a passing numerical check supports only its stated claim.](../diagrams/interview-research-evidence.pdf)
+![Research claims need a specified intervention, an independent measurement and a decision; a passing numerical check supports only its stated claim.](../diagrams/interview-research-evidence.svg)
 
 ### Causal abstraction and interchange interventions
 

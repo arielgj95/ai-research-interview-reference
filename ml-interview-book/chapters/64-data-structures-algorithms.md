@@ -6,7 +6,7 @@ That question comes up in several forms in this chapter. A search keeps the best
 
 ## Exact retrieval without the pairwise matrix
 
-![Local exact top-k lists contain every possible global top-k item under a shared total order.](../diagrams/retrieval-merge-proof.pdf)
+![Local exact top-k lists contain every possible global top-k item under a shared total order.](../diagrams/retrieval-merge-proof.svg)
 
 
 Suppose a query vector $q\in\mathbb{R}^d$ must retrieve the $k$ highest inner products from $N$ item vectors. A direct matrix multiplication followed by sorting computes all scores in $O(Nd+N\log N)$ time. For one query, the score array costs $O(N)$ extra storage. For a batch of $B$ queries, materializing all scores costs $O(BN)$ storage, which can dominate the vectors themselves. The output needs only $Bk$ pairs.

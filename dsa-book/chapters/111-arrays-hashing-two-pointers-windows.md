@@ -127,7 +127,7 @@ For `a = [1, 4, 6, _, _]` and `b = [2, 5]`, compare the last real elements, 6 an
 
 ## Sliding windows
 
-![A window update on abcabcbb preserves uniqueness and a monotone left boundary.](../diagrams/dsa-window-invariant.pdf)
+![A window update on abcabcbb preserves uniqueness and a monotone left boundary.](../diagrams/dsa-window-invariant.svg)
 
 A sliding window is a contiguous range `[left, right]` of an array or string. We keep one summary of its contents, such as the sum, the letter counts or the number of distinct elements. When `right` moves one step, we add one element to the summary. When `left` moves one step, we remove one element. The summary is never recomputed from the beginning, and that is where the time is saved.
 

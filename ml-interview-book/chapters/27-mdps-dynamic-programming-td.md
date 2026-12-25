@@ -2,7 +2,7 @@
 
 A delivery robot can take a short route that sometimes gets blocked, or a longer route that usually stays open. Taking a route affects where the robot will be and which options it will have next. Reinforcement learning studies decisions like these, where the consequences play out over a sequence of actions. We will first write down a model of that sequence and calculate how much a policy earns. Then we will see how to improve the policy and how to estimate its value from experience.
 
-![The environment averages stochastic outcomes; the policy chooses among action values.](../diagrams/foundation-bellman.pdf)
+![The environment averages stochastic outcomes; the policy chooses among action values.](../diagrams/foundation-bellman.svg)
 
 ## Markov decision processes
 

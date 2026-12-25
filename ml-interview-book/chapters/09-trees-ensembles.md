@@ -6,7 +6,7 @@ A small change to the training set can change the first test and, with it, much 
 
 The chapter follows that order. The first part builds one tree by hand and explains its strengths and weaknesses. The second part averages many trees (bagging and random forests). The third part adds trees one after another (AdaBoost, gradient boosting, XGBoost, LightGBM and CatBoost). The remaining parts compare the methods, prove the main claims, and give code, interview answers and graded practice. You need only fractions, averages, logarithms and the derivative of a square to follow the first two parts.
 
-![Weight each child impurity by its sample share before computing the split gain.](../diagrams/foundation-tree-split.pdf)
+![Weight each child impurity by its sample share before computing the split gain.](../diagrams/foundation-tree-split.svg)
 
 ## Decision trees
 

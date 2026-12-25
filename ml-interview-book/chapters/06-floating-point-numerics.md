@@ -267,7 +267,7 @@ The finite iteration $x_{k+1}=G(x_k,\theta)$ instead has a derivative that propa
 
 ### Gradient checks need a range of step sizes
 
-![An illustrative central-difference error model separates truncation from rounding amplification; the constants are not measurements.](../diagrams/publication-gradient-step.pdf)
+![An illustrative central-difference error model separates truncation from rounding amplification; the constants are not measurements.](../diagrams/publication-gradient-step.svg)
 
 A central directional difference is $[f(x+hv)-f(x-hv)]/(2h)$. For a sufficiently smooth scalar function, truncation error is typically $O(h^2)$, while floating-point subtraction contributes an error growing approximately as $O(u/h)$ at a fixed scale. Making $h$ arbitrarily small therefore makes the check worse. Sweep several logarithmically spaced steps and look for a region of agreement. Scale directions and parameters sensibly, use float64 when supported, and avoid nondifferentiable boundaries unless the test explicitly studies their convention.
 

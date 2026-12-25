@@ -46,7 +46,7 @@ This does not mean that plans are useless. A short list of goals ("find the caus
 
 ### The parts and their duties
 
-![Figure 92.1. An agent platform. The model proposes; the orchestrator holds durable state; the gateway authorizes; executors act inside sandboxes with scoped credentials; verifiers check outcomes; humans approve consequential steps. Every step is an event in a durable log.](../diagrams/sd-agent-platform.pdf)
+![Figure 92.1. An agent platform. The model proposes; the orchestrator holds durable state; the gateway authorizes; executors act inside sandboxes with scoped credentials; verifiers check outcomes; humans approve consequential steps. Every step is an event in a durable log.](../diagrams/sd-agent-platform.svg)
 
 Figure 92.1 shows the parts. We follow one action, "send the summary to Alice", through them.
 

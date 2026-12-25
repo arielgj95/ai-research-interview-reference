@@ -49,7 +49,7 @@ The **streaming path** reacts to events within seconds. When somebody watches or
 
 The **offline path** runs every few hours or every day. It joins the logged impressions with the outcomes that followed, trains the models again, computes the item vectors and rebuilds the index.
 
-![Figure 78.1. A recommendation system. Many retrieval sources feed a cascade of increasingly expensive models; a re-ranker composes the slate; impression and outcome logs feed both real-time state and offline training.](../diagrams/sd-recsys-architecture.pdf)
+![Figure 78.1. A recommendation system. Many retrieval sources feed a cascade of increasingly expensive models; a re-ranker composes the slate; impression and outcome logs feed both real-time state and offline training.](../diagrams/sd-recsys-architecture.svg)
 
 Each stage has a different job, so each needs its own measure. Retrieval should not lose good items, which is measured by **recall**. The ranker should put the remaining items in the right **order**. The re-ranker should make the **page** good as a whole.
 

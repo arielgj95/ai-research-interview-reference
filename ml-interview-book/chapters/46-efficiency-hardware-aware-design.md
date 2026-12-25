@@ -110,7 +110,7 @@ With the same weights and no cross-example operation, the independent and packed
 
 **Practice.** For lengths $(1,1,2,8)$, how many query–key pairs survive exact independent causal attention? Position $j$ in a document (starting at 1) can read $j$ keys. The total is $1+1+(1+2)+(1+\cdots+8)=41$, against $12\cdot13/2=78$ without document boundaries in a single packed causal sequence. These are counts of legal pairs. The kernel's actual score calculations can be larger.
 
-![More useful token slots do not necessarily imply the same reduction in dense attention work.](../diagrams/llm-packing-cost.pdf)
+![More useful token slots do not necessarily imply the same reduction in dense attention work.](../diagrams/llm-packing-cost.svg)
 
 ## Recomputing, fusing and overlapping without changing the claim
 

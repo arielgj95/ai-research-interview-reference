@@ -26,7 +26,7 @@ An event contributes density at its observed time; a censored observation contri
 
 ### Derive the Kaplan–Meier estimator from risk sets
 
-![Observed events reduce the estimated survival curve. Censoring changes subsequent risk sets without creating an event.](../../diagrams/publication-survival.pdf)
+![Observed events reduce the estimated survival curve. Censoring changes subsequent risk sets without creating an event.](../../diagrams/publication-survival.svg)
 
 Let distinct observed event times be $t_1< \cdots< t_J$. Immediately before $t_j$, let $n_j$ be the number still under observation and event-free, and let $d_j$ experience the event at that time. The conditional survival proportion at that step is $1-d_j/n_j$. Multiplying conditional survival probabilities yields
 

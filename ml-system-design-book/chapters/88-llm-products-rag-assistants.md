@@ -49,7 +49,7 @@ For a large collection it fails for three reasons. The first is size: ten millio
 
 A RAG product has two paths, shown in Figure 88.1. The **ingestion path** runs in the background. It reads the sources, extracts the text, cuts it into chunks, adds metadata and permissions, computes embeddings, and writes the indexes. The **query path** runs for each question. It understands the question, searches, checks permissions, sorts the results, builds the context, generates an answer with citations, and checks it. Each stage can fail alone, and no later stage can repair what an earlier one has lost.
 
-![Figure 88.1. Retrieval-augmented generation as a compound system. Ingestion turns sources into permissioned, versioned chunks in lexical and vector indexes; the query path retrieves, authorizes, re-ranks, packs a context, and generates a cited answer that is verified before it is returned.](../diagrams/sd-rag-pipeline.pdf)
+![Figure 88.1. Retrieval-augmented generation as a compound system. Ingestion turns sources into permissioned, versioned chunks in lexical and vector indexes; the query path retrieves, authorizes, re-ranks, packs a context, and generates a cited answer that is verified before it is returned.](../diagrams/sd-rag-pipeline.svg)
 
 ### Ingestion, parsing, and chunking
 

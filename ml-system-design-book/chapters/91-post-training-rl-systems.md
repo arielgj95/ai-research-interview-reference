@@ -10,7 +10,7 @@ A typical path from the raw model to a product has several stages, shown in Figu
 
 First comes **supervised fine-tuning** (SFT): the model learns from written example answers. Then comes **preference training**: it learns from comparisons, “answer A is better than answer B”. Then **reinforcement learning** (RL): it writes answers itself and gets a reward. For mathematics and programs a computer can check the result, and for tasks with tools an environment shows whether the goal was reached. **Safety training** runs through all stages. After each stage, tests decide whether the new model goes on.
 
-![Figure 91.1. A post-training pipeline. Data from human annotators, AI feedback, verifiers and environments feeds successive training stages; each candidate passes evaluation gates; production feedback, governed for privacy, informs the next iteration.](../diagrams/sd-post-training.pdf)
+![Figure 91.1. A post-training pipeline. Data from human annotators, AI feedback, verifiers and environments feeds successive training stages; each candidate passes evaluation gates; production feedback, governed for privacy, informs the next iteration.](../diagrams/sd-post-training.svg)
 
 Why this order? RL can only strengthen what the model sometimes does. If it solves a task in 0 of 1,000 attempts, there is no success to reward. SFT moves the model into a region where good answers occur. In the same way, post-training cannot create an ability for which the raw model has no basis. A simple test tells the two cases apart. If the model solves a task in 1 of 64 attempts, the ability is there but rarely used, and RL can help. If it never does, the model needs better pretraining, tools, or easier tasks first.
 
@@ -176,7 +176,7 @@ RL repeats two steps. The model writes answers, which are called **rollouts**, a
 
 So the system has separate parts, shown in Figure 91.2. **Rollout workers** run an inference engine with recent weights. **Environments** execute what the model wants to do, such as running a program or opening a page. **Reward services** grade the result. A **queue** stores the finished answers with all their data. The **learner** takes batches from the queue and changes the weights. **Weight publication** brings the new weights back to the workers.
 
-![Figure 91.2. Reinforcement-learning training for language models. Rollout workers generate trajectories with recent policy weights, environments execute actions, reward services score outcomes, and the learner consumes batches and publishes new weights. Every trajectory records the policy, environment and grader versions that produced it.](../diagrams/sd-rl-architecture.pdf)
+![Figure 91.2. Reinforcement-learning training for language models. Rollout workers generate trajectories with recent policy weights, environments execute actions, reward services score outcomes, and the learner consumes batches and publishes new weights. Every trajectory records the policy, environment and grader versions that produced it.](../diagrams/sd-rl-architecture.svg)
 
 There are two ways to place them. In a **colocated** design, the same accelerators first write and then learn. No accelerator belongs to one part only, but the memory must be cleared and the weights moved between two arrangements at each change. In a **separated** design, there is one pool for writing and one for learning. Both work at the same time, and each can have its own size. But the answers are then a little old when they are used.
 

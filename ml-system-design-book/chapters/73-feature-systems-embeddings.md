@@ -649,7 +649,7 @@ Team A needs “spending of the last 7 days”. It writes a query for the traini
 
 A **feature store** is a system in which each feature is defined *once*, calculated once, and delivered to both training and service. Figure 73.1 shows its parts.
 
-![Figure 73.1. A feature store. Definitions in the registry drive batch and streaming materialization into an offline store, which keeps full history with timestamps for point-in-time training retrieval, and an online store, which keeps the latest values for low-latency serving. Logged serving values close the loop for skew checks.](../diagrams/sd-feature-store.pdf)
+![Figure 73.1. A feature store. Definitions in the registry drive batch and streaming materialization into an offline store, which keeps full history with timestamps for point-in-time training retrieval, and an online store, which keeps the latest values for low-latency serving. Logged serving values close the loop for skew checks.](../diagrams/sd-feature-store.svg)
 
 The **registry** is the list of all definitions. For each feature it says what is calculated, for whom (a customer, a product or a pair), from which source, over which time, how fresh it must be, who is responsible, and which version this is. The **calculation** follows the definition, at night for slow features and with each event for fast ones. Writing the results into the stores is called **materialization**.
 

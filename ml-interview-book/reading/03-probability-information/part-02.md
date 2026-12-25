@@ -313,7 +313,7 @@ The tail bounds, coupon moments and counting identities are exact. The reflectio
 
 ## Changing probability laws without changing the question
 
-![Ordinary importance weighting preserves the target mean under support conditions; one-draw self-normalization does not.](../../diagrams/publication-importance-laws.pdf)
+![Ordinary importance weighting preserves the target mean under support conditions; one-draw self-normalization does not.](../../diagrams/publication-importance-laws.svg)
 
 Several ideas that look unrelated in ML share one operation: integrate the same function against a different measure. Importance sampling changes the sampling law, Bayesian inference changes a prior into a posterior, distribution shift changes the deployment population, and policy evaluation changes which actions are taken. The algebra is short; the support and integrability conditions determine whether it is valid.
 

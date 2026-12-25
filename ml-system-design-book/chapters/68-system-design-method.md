@@ -278,7 +278,7 @@ You do not have time to ask everything. A useful test is to imagine two differen
 
 Nearly every production system divides into two worlds with different constraints (Figure 68.1). The **offline world** collects logs, builds datasets, trains and evaluates models, and publishes versioned artifacts. It is throughput-bound: its jobs run for minutes to days, process terabytes, and can be retried. The **online world** answers requests: it reads fresh state, generates candidates, scores them, applies the decision policy, and returns a response, typically within tens to hundreds of milliseconds. It is latency-bound and must degrade gracefully when a dependency fails. Between them sit two interfaces that cause most production incidents: the **release** of artifacts from offline to online, and the **logging** of what the online system did and what happened afterwards.
 
-![Figure 68.1. The offline world turns logged exposures and outcomes into versioned artifacts; the online world combines released artifacts with fresh state to decide. The dashed path closes the loop: the deployed policy determines what is logged, and therefore what the next model learns from.](../diagrams/sd-two-worlds.pdf)
+![Figure 68.1. The offline world turns logged exposures and outcomes into versioned artifacts; the online world combines released artifacts with fresh state to decide. The dashed path closes the loop: the deployed policy determines what is logged, and therefore what the next model learns from.](../diagrams/sd-two-worlds.svg)
 
 The dashed arrow is the most important feature of the figure. A deployed policy decides which items users see, which transactions are approved, which ads win auctions. Only those exposures produce outcomes. The next model is trained on data whose distribution depends on the previous model:
 
@@ -767,7 +767,7 @@ A feature store is useful when it provides these contracts, rather than just two
 
 For delayed outcomes, label an example negative only after its specified observation horizon, or explicitly model censoring. If conversion is measured within seven days, an exposure from yesterday is not a completed negative. A training cutoff needs seven-day maturation plus ingestion allowance. A survival formulation can use incomplete follow-up under its assumptions; dropping unfinished cases changes the sampled population and may bias the estimate. Deletions and privacy changes need propagation into derived stores, training eligibility, evaluation sets and caches according to the system's stated retention policy.
 
-![An atomic release bundle binds preprocessing, model, index, policy, and schema before traffic is routed to it.](../../ml-interview-book/diagrams/integrated-release-bundle.pdf)
+![An atomic release bundle binds preprocessing, model, index, policy, and schema before traffic is routed to it.](../../ml-interview-book/diagrams/integrated-release-bundle.svg)
 
 ### A release is a compatible bundle, not one weight file
 

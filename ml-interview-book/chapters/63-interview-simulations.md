@@ -261,7 +261,7 @@ pp = np.pi / 4; sd1 = 4 * np.sqrt(pp * (1 - pp)); print("Q12 sd per point:", rou
 
 These are original exercises, not claims about questions asked by a particular employer. They develop three kinds of reasoning relevant to demanding research, quantitative, and analytical interviews: reconstructing a probability model, defending an inference procedure, and identifying what a product experiment actually estimates. They complement the role discussions earlier in this chapter. Read only the question first. State the sampling protocol and estimand before computing; after solving it, answer the follow-up without assuming that the original conclusion survives.
 
-![Selection changes the distribution being analyzed. Standard normal estimates have mean zero before selection; retaining only positive estimates gives a truncated distribution with positive mean.](../diagrams/statistical-selection.pdf)
+![Selection changes the distribution being analyzed. Standard normal estimates have mean zero before selection; retaining only positive estimates gives a truncated distribution with positive mean.](../diagrams/statistical-selection.svg)
 
 #### Sampling, conditioning, and estimation
 

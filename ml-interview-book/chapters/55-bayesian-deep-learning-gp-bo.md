@@ -219,7 +219,7 @@ H(Y\mid x,D)=\mathbb{E}_{\Theta\mid D}[H(Y\mid x,\Theta)]
 
 Two binary ensemble members predicting 0.01 and 0.99 have mixture probability 0.5, high predictive entropy, and strong disagreement. Two members both predicting 0.5 have the same predictive entropy but zero disagreement. Thus entropy of the averaged prediction cannot by itself distinguish uncertainty shared by all models from uncertainty caused by competing models. An ensemble can also agree confidently on the same shortcut and be wrong under shift.
 
-![The same averaged prediction can hide different uncertainty. Two confident disagreeing models and two equally uncertain models both average to probability one half, but their between-model information differs.](../diagrams/uncertainty-decomposition.pdf)
+![The same averaged prediction can hide different uncertainty. Two confident disagreeing models and two equally uncertain models both average to probability one half, but their between-model information differs.](../diagrams/uncertainty-decomposition.svg)
 
 ### Why a mean-field approximation can be too certain
 

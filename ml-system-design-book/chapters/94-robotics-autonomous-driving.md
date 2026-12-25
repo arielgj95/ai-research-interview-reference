@@ -840,7 +840,7 @@ When no more human demonstrations can be had, improvement can still come from th
 
 A fleet sees far more than it can send home. A single car with several cameras and lidars can produce terabytes per hour. Most of it is an empty road. The **data engine** is the process that decides what to keep and turns it into better models (Figure 94.1).
 
-![Figure 94.1. A fleet data engine. Triggers on the edge select scenes; offboard models auto-label them; mined scenarios feed training, regression suites and simulation; new models are evaluated in closed loop and in shadow mode before rollout to the fleet.](../diagrams/sd-av-data-engine.pdf)
+![Figure 94.1. A fleet data engine. Triggers on the edge select scenes; offboard models auto-label them; mined scenarios feed training, regression suites and simulation; new models are evaluated in closed loop and in shadow mode before rollout to the fleet.](../diagrams/sd-av-data-engine.svg)
 
 **Triggers.** Small programs on the robot watch for interesting moments: a human took over, the brakes were hit hard, two models disagree, the detector was unsure, a rare class appeared, or a condition that an engineer asked for ("construction sites at night"). The robot always keeps the last minute or so in a rolling buffer. When a trigger fires, the seconds before and after are saved and uploaded. Faces and licence plates are blurred, and how long the data may be kept is limited.
 

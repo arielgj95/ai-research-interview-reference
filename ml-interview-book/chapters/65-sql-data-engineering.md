@@ -171,7 +171,7 @@ On 523 synthetic events from 40 users, the top-two query, the 120 sessions, the 
 
 An event has an occurrence time and an availability time. A feature can describe yesterday but arrive tomorrow. Historical training must reproduce what the serving process could have read, including its ingestion delay. A point-in-time join for prediction at $t$ needs both the event-time condition and the availability condition. Versions may also contain corrections; select the appropriate revision among those available at $t$ under a stated precedence rule.
 
-![An event may precede the prediction while its feature arrives afterwards; only the feature available by the prediction is admissible.](../diagrams/interview-feature-time.pdf)
+![An event may precede the prediction while its feature arrives afterwards; only the feature available by the prediction is admissible.](../diagrams/interview-feature-time.svg)
 
 Let `features(user_id, event_time, available_time, revision, value)` have a unique composite key, and let each prediction have a unique `prediction_id`. In this example a feature is eligible when both times are at most the prediction time; order first by latest event time, then by revision, then by availability time. That is a chosen business rule, not a universal definition of latest. Do not partition the window by user alone: one user may have many predictions at different cutoffs.
 

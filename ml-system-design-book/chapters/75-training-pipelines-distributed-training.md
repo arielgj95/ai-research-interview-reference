@@ -84,7 +84,7 @@ for name, g in [("all four examples at once", full), ("2 + 2, each mean times 1/
 
 A model in production is not trained once. The readers of our news app change their interests, new topics appear, and the model of last month knows nothing about them. So the training is repeated, in our case every night, and it must run without anybody sitting beside it. The sequence of steps that takes new data and ends with a new model in service is called a **training pipeline** (Figure 75.1).
 
-![Figure 75.1. A continuous-training pipeline. Every stage can stop the pipeline; registration records lineage; release is a separate, gated process. Production logs feed the next snapshot.](../diagrams/sd-continuous-training.pdf)
+![Figure 75.1. A continuous-training pipeline. Every stage can stop the pipeline; registration records lineage; release is a separate, gated process. Production logs feed the next snapshot.](../diagrams/sd-continuous-training.svg)
 
 Let us walk through one night. At one o'clock the program takes a **snapshot** of the new data. This is a fixed copy with a name, so that everybody can say later which data were used. Then comes the **data validation**. Are there about as many rows as yesterday? Does every column have the expected type? Is the share of clicks, usually around 5 percent, still plausible? Do the inputs have similar distributions (Chapter 72)? Next is the **training**, either from zero or starting with yesterday's weights.
 

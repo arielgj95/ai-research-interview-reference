@@ -5,7 +5,7 @@ GitHub renders only a limited amount of mathematics on one page, so this chapter
 
 Two people are chosen from the same population. One is chosen uniformly at random. The other is chosen uniformly from people who tested positive for a rare condition. Even before we calculate anything, we know that the test result changes which people are eligible for the second draw. To find the chance that the second person has the condition, count the true positives and divide by everyone who tested positive. The denominator includes people who tested positive without having the condition. That choice of denominator is the idea behind conditional probability.
 
-![Base rates enter the denominator: among positive tests, most cases can still be false positives.](../../diagrams/foundation-bayes.pdf)
+![Base rates enter the denominator: among positive tests, most cases can still be false positives.](../../diagrams/foundation-bayes.svg)
 
 ## Contents
 

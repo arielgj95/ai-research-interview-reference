@@ -132,7 +132,7 @@ In a trace, locate when the next dependent operation becomes runnable. Attribute
 
 An Amdahl calculation provides a ceiling. If 70% of a step is a kernel family and an optimization halves its time, maximum speedup with all else fixed is $1/(0.3+0.7/2)=1.538$. If that work was hidden behind a longer network transfer, the realized speedup can be zero. Report model FLOPs using a stated convention, and do not compare a causal triangular-attention FLOP count with a full-attention count as if a change in utilization were a hardware improvement.
 
-![The same 30 ms transfer is hidden when launched early and adds 20 ms to the critical path when launched late. Durations alone do not identify exposed communication.](../diagrams/critical-path-overlap.pdf)
+![The same 30 ms transfer is hidden when launched early and adds 20 ms to the critical path when launched late. Durations alone do not identify exposed communication.](../diagrams/critical-path-overlap.svg)
 
 ### Strong scaling and useful training progress
 

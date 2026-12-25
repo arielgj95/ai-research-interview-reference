@@ -209,7 +209,7 @@ The transpose operation in backward is not generally an inverse permutation. Rep
 
 Padding slots must not contribute to combine or to the loss. If each expert buffer has capacity $C$ but only $n_e< C$ valid assignments, feeding zeros through a biased expert can produce nonzero padded outputs; they still must be removed by validity metadata. Treat dispatch indices, segment lengths and inverse mappings as part of the layer's correctness contract, rather than as an interchangeable optimization.
 
-![Expert dispatch repeats some tokens and the combine step must sum their contributions.](../diagrams/llm-expert-dispatch.pdf)
+![Expert dispatch repeats some tokens and the combine step must sum their contributions.](../diagrams/llm-expert-dispatch.svg)
 
 ### Follow tokens through two expert ranks
 

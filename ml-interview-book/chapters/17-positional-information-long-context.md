@@ -245,7 +245,7 @@ which is independent of $r$. With many frequencies and suitable content coeffici
 
 The example also explains an aliasing limitation. One plane cannot distinguish offsets separated by its period. Several frequencies greatly increase the range over which combinations are distinct, but finite precision and learned weights still limit their practical resolution. The model may suppress some frequency bands, so the nominal frequency schedule is not a complete description of the positional information it actually uses.
 
-![A single RoPE plane preserves vector norm but produces a periodic score, not universal monotonic decay.](../diagrams/llm-rope-distance.pdf)
+![A single RoPE plane preserves vector norm but produces a periodic score, not universal monotonic decay.](../diagrams/llm-rope-distance.svg)
 
 ### The layout is part of the checkpoint contract
 

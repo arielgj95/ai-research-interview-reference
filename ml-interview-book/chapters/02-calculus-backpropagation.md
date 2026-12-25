@@ -4,7 +4,7 @@ A model with one adjustable weight $w$ predicts $2w$ for a particular input. The
 
 A network may have many weights and several intermediate calculations between a weight and the loss. The chain rule lets us work through those calculations one at a time. For the example above, first compute the error $e=2w-6$, then square it. A change in $w$ changes $e$ at rate 2. A change in $e$ changes the squared error at rate $2e$. Multiply these rates to get $4e$, which is $-16$ at $w=1$, close to the finite-step estimate above. Backpropagation uses this idea to pass loss derivatives through an entire computation.
 
-![A scalar computational graph shows both the forward values and each local chain-rule contribution.](../diagrams/foundation-backprop.pdf)
+![A scalar computational graph shows both the forward values and each local chain-rule contribution.](../diagrams/foundation-backprop.svg)
 
 ## Derivatives and gradients
 

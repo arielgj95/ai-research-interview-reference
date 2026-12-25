@@ -681,7 +681,7 @@ Not every operation is a dense matrix multiplication. An embedding lookup gather
 
 ## A complete kernel contract: ownership, tails, and stream lifetime
 
-![A partial row changes data participation; it does not remove threads from the block barriers.](../diagrams/cuda-row-ownership.pdf)
+![A partial row changes data participation; it does not remove threads from the block barriers.](../diagrams/cuda-row-ownership.svg)
 
 
 A kernel's formula does not specify its legal executions. Before optimizing, write the input shape, physical layout, dtype, aliasing restrictions, output ownership, launch geometry, synchronization scope and numerical tolerance. The row-reduction laboratory below computes $y_r=\sum_{c=0}^{C-1}x_{r,c}$ from a row-strided matrix. It assumes `stride >= cols`, exactly 256 threads per block, one block per output row, finite representable input values, and disjoint input/output storage. It accepts zero columns and handles their sum as zero. The host skips launch when there are zero rows because a zero-sized grid is not a valid way to represent empty work.

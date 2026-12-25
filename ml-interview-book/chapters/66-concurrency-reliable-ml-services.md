@@ -10,7 +10,7 @@ Concurrency lets several operations make progress over overlapping lifetimes. Pa
 
 Identify the invariant before choosing a primitive. A mutex protects a critical section; a semaphore limits simultaneous holders; a bounded queue limits buffered work; an event signals a condition; a condition variable combines a predicate with coordinated waiting. A semaphore with capacity 8 does not bound the number of tasks waiting for it if the caller has already created a million tasks. Bound admission or use a small worker pool fed by a bounded queue. Conversely, a queue of capacity 8 does not mean only 8 jobs exist: workers can each hold another job, and the producer can hold one awaiting insertion.
 
-![A bounded admission queue feeds a fixed worker pool; locking must cover both reading and updating the shared state.](../diagrams/interview-service-bounds.pdf)
+![A bounded admission queue feeds a fixed worker pool; locking must cover both reading and updating the shared state.](../diagrams/interview-service-bounds.svg)
 
 Deadlock requires more than slowness: tasks can wait on one another in a cycle. If one operation locks A then B and another locks B then A, each may hold one lock while waiting for the other. A global lock order removes this acquisition cycle if all participants obey it. Avoid holding locks across remote calls or unbounded waits. Reentrant locks solve a narrower self-reentry problem; they do not repair arbitrary cycles. Livelock continually changes state without useful progress, and starvation delays one participant indefinitely despite progress elsewhere. These require scheduling and fairness analysis as well as mutual exclusion.
 

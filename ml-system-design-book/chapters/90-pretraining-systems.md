@@ -197,7 +197,7 @@ for r90b_inf in (0.0, 1e12, 1e13, 1e14):
 
 Data quality and composition are the largest determinants of model quality after scale, and the data pipeline is a large distributed system in its own right (Figure 90.1). For the running example, the pipeline must deliver 2 trillion tokens of good text. Since filtering and deduplication typically discard most of a raw web crawl, the crawl it starts from is many times larger.
 
-![Figure 90.1. A pretraining data pipeline. Each stage is versioned and auditable; deduplication and decontamination run at corpus scale; the mixture and tokenization produce deterministic, checksummed shards that the training input pipeline streams.](../diagrams/sd-pretraining-data.pdf)
+![Figure 90.1. A pretraining data pipeline. Each stage is versioned and auditable; deduplication and decontamination run at corpus scale; the mixture and tokenization produce deterministic, checksummed shards that the training input pipeline streams.](../diagrams/sd-pretraining-data.svg)
 
 ### Sources and extraction
 

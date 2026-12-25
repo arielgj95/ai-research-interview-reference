@@ -2,7 +2,7 @@
 
 A fraud detector flags ten transactions. Nine of those transactions are fraudulent. That tells us how often the detector is right when it raises an alert. It tells us nothing about the fraudulent transactions that the detector missed. To answer that question we need to know how many fraudulent transactions there were in total. Both measurements use the same nine correct alerts. They differ in what goes in the denominator.
 
-![A complete rare-event confusion matrix makes competing evaluation denominators visible.](../diagrams/foundation-rare-events.pdf)
+![A complete rare-event confusion matrix makes competing evaluation denominators visible.](../diagrams/foundation-rare-events.svg)
 
 ## Classification metrics
 
@@ -466,7 +466,7 @@ Metrics shape behaviour: when a measure becomes a target, it ceases to be a good
 
 ## Finite-sample prediction sets: the boundary cases are the theorem
 
-![Three finite calibration scores cannot generally give 90% marginal rank coverage using only their maximum.](../diagrams/publication-conformal-ranks.pdf)
+![Three finite calibration scores cannot generally give 90% marginal rank coverage using only their maximum.](../diagrams/publication-conformal-ranks.svg)
 
 The split-conformal threshold needs an important convention when the requested rank exceeds the calibration sample size. Let $k=\lceil(n+1)(1-\alpha)\rceil$. If $k\le n$, use the $k$-th calibration order statistic; if $k=n+1$, define the threshold as $+\infty$. This is not an inconvenient implementation detail to clip away. With only three calibration examples, a 90% marginal coverage guarantee cannot in general be obtained from their finite maximum: the test score is largest with probability one quarter under continuous exchangeability. An infinite threshold produces the whole label space or real line and preserves the guarantee at the cost of usefulness.
 

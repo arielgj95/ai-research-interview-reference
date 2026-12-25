@@ -317,7 +317,7 @@ A **fault domain** is a group of machines that can fail together, such as a rack
 
 Releasing a model carries two risks. The software can fail: it crashes, or it is too slow. And the software can work perfectly while the predictions are worse. A good release process looks for both kinds of fault in small steps (Figure 76.1). Each step lets the new version touch more users, and only after the step before has passed.
 
-![Figure 76.1. Progressive release of a model bundle. Offline gates qualify the artifact; shadow traffic tests mechanics and prediction differences without user impact; a canary exposes a small fraction of users with automated comparison; the experiment measures product impact; ramp-up and rollback are configuration changes, not deployments.](../diagrams/sd-release-pipeline.pdf)
+![Figure 76.1. Progressive release of a model bundle. Offline gates qualify the artifact; shadow traffic tests mechanics and prediction differences without user impact; a canary exposes a small fraction of users with automated comparison; the experiment measures product impact; ramp-up and rollback are configuration changes, not deployments.](../diagrams/sd-release-pipeline.svg)
 
 ### What exactly is released
 

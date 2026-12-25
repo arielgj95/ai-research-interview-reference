@@ -395,7 +395,7 @@ A reference implementation can first identify rows with at least one allowed key
 
 The same distinction matters for attention dropout. Dropping entries *after* softmax and rescaling by the keep probability does not preserve a row sum of one on each realization. It preserves the pre-dropout output in expectation under independent dropout, conditional on the original probabilities and values. Renormalizing the surviving entries would define a different random operator. Exact-kernel comparisons require consistent dropout state and conventions, or dropout disabled.
 
-![The attention calculation separates logical edges, probabilities and value aggregation.](../diagrams/llm-attention-contract.pdf)
+![The attention calculation separates logical edges, probabilities and value aggregation.](../diagrams/llm-attention-contract.svg)
 
 ## Exact attention without the quadratic probability array
 

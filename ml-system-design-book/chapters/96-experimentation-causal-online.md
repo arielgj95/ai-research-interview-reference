@@ -78,7 +78,7 @@ For a change of the page, this is the customer. If customers use several devices
 
 A large company runs hundreds of tests at the same time. Figure 96.1 shows the parts of the system that makes this possible.
 
-![Figure 96.1. An experimentation platform. Hash-based assignment in layers gives stable, independent randomization for concurrent experiments; exposure logs and outcome events are joined into per-unit metrics; the analysis service runs validity checks before reporting effects with confidence intervals.](../diagrams/sd-experimentation-platform.pdf)
+![Figure 96.1. An experimentation platform. Hash-based assignment in layers gives stable, independent randomization for concurrent experiments; exposure logs and outcome events are joined into per-unit metrics; the analysis service runs validity checks before reporting effects with confidence intervals.](../diagrams/sd-experimentation-platform.svg)
 
 **Assignment.** We could draw a random number for each customer and store it. But then each page request would have to look it up. A **hash** is simpler. It turns a text into a number that looks random but is always the same for the same text. Take the text “ranking test 17: customer 8412”, calculate the hash, and take the rest after a division by 1,000. This is a number from 0 to 999. Below 500 means old, and the others get the new version. No storage is needed, every server comes to the same result, and the same customer always gets the same version.
 

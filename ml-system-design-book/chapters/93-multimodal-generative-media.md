@@ -807,7 +807,7 @@ The free tier follows from the same calculation. A free user who makes 10 fast p
 
 Around the model stands a chain of smaller stations (Figure 93.1). Let us follow Tilda's first sentence.
 
-![Figure 93.1. A media-generation service. Prompts are checked and rewritten; the model generates candidates on accelerators; outputs pass safety classifiers and receive provenance marks before delivery. User selections feed preference data.](../diagrams/sd-media-generation.pdf)
+![Figure 93.1. A media-generation service. Prompts are checked and rewritten; the model generates candidates on accelerators; outputs pass safety classifiers and receive provenance marks before delivery. User selections feed preference data.](../diagrams/sd-media-generation.svg)
 
 **Check the wish.** A classifier reads the prompt and decides whether it asks for something forbidden. Uploaded pictures are checked as well. Typical rules concern sexual content, violence, hateful symbols, real persons, children, and protected characters or trademarks.
 

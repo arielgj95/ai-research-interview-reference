@@ -1184,7 +1184,7 @@ print("difference-in-differences coefficients (alpha, beta, gamma, tau):", p4_di
 
 ### Regression discontinuity and synthetic control
 
-![The cutoff jump is two, but fitting linear projections at a fixed bandwidth retains curvature bias in this constructed example.](../../diagrams/publication-rd-bandwidth.pdf)
+![The cutoff jump is two, but fitting linear projections at a fixed bandwidth retains curvature bias in this constructed example.](../../diagrams/publication-rd-bandwidth.svg)
 
 ### A cutoff identifies a local limit, not a randomized population
 
@@ -1213,7 +1213,7 @@ The laboratory fixes the design and uses independent Gaussian noise with known s
 
 ### Build a synthetic control using only the pre-period
 
-![The equal donor mixture fits all three pre-period values and predicts nine after treatment. The gap is causal only under the stated counterfactual assumptions.](../../diagrams/publication-synthetic-control.pdf)
+![The equal donor mixture fits all three pre-period values and predicts nine after treatment. The gap is causal only under the stated counterfactual assumptions.](../../diagrams/publication-synthetic-control.svg)
 
 Suppose the treated unit's three pre-period outcomes are $(3,5,7)$. Donor A has $(2,4,6)$ and donor B has $(4,6,8)$. Nonnegative weights summing to one reproduce the treated trajectory exactly with weights $(.5,.5)$. If post-period donor outcomes are 8 and 10, the synthetic counterfactual is nine. An observed treated outcome of twelve gives a gap of three.
 

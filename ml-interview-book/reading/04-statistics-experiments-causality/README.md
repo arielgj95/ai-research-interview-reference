@@ -7,7 +7,7 @@ Two classifiers answer the same 100 questions. Model A gets 80 right and Model B
 
 The way we collected the questions matters too. If they came in groups of near-duplicates, a set of 100 may contain much less independent evidence than 100 separately drawn questions. And if we picked the model using this same set, the result can exaggerate its advantage. To interpret a number, we need to say what we wanted to learn and how the observations were obtained.
 
-![The experimental unit follows randomization and dependence, not the number of rows in a data frame.](../../diagrams/foundation-cluster-units.pdf)
+![The experimental unit follows randomization and dependence, not the number of rows in a data frame.](../../diagrams/foundation-cluster-units.svg)
 
 ## Contents
 

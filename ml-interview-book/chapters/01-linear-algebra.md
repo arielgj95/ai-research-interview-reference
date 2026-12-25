@@ -14,7 +14,7 @@ X=\begin{bmatrix}60&2\cr80&3\end{bmatrix}.
 
 Then $Xw=(150,205)^\top$. To see why, compute the first output from the first row and the second output from the second row. More generally, if $X$ has $n$ rows and $d$ columns and $w$ has $d$ entries, output $i$ is $\sum_{k=1}^d X_{ik}w_k$. Here $i$ identifies the house and $k$ identifies the measurement. The sizes must agree along the measurement dimension because the sum needs one weight for every measurement. A useful interview check is to ask what each free index names. Here the only free index is $i$, so the answer has one entry per house.
 
-![In this least-squares example, the residual is orthogonal to the allowed model direction.](../diagrams/foundation-projection.pdf)
+![In this least-squares example, the residual is orthogonal to the allowed model direction.](../diagrams/foundation-projection.svg)
 
 ## Scalars, vectors, matrices, and tensors
 

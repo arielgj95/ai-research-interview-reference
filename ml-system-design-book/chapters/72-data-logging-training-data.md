@@ -847,7 +847,7 @@ Suppose that there are a million examples in English and 10,000 in Icelandic. In
 
 We can now put everything together. A training table is assembled from three parts (Figure 72.1).
 
-![Figure 72.1. Assembling a training dataset. The spine comes from decision logs, labels from outcome events after the window matures, and features from a point-in-time join against values available before each decision. The result is an immutable, versioned snapshot.](../diagrams/sd-dataset-assembly.pdf)
+![Figure 72.1. Assembling a training dataset. The spine comes from decision logs, labels from outcome events after the window matures, and features from a point-in-time join against values available before each decision. The result is an immutable, versioned snapshot.](../diagrams/sd-dataset-assembly.svg)
 
 The first part is the **backbone**: one row for each decision, with its number, its time, and what is known about the situation. It comes from the decision log. The second part is the **labels**. They are calculated from the later events, after the waiting time is over, and joined by the number of the request. The third part is the **inputs**, taken from the log if they were stored, or looked up as of the time of the decision.
 

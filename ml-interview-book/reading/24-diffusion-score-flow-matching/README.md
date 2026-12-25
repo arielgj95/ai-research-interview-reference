@@ -9,7 +9,7 @@ A diffusion model does this with data. We take a clean image and add a little ra
 
 Flow matching reaches the same goal with a slightly different question. It asks the network for a *velocity*: in which direction, and how fast, should this noisy point move now? Then it follows the arrows from noise to data.
 
-![Known noising dynamics construct training pairs; a learned reverse process defines generation.](../../diagrams/foundation-diffusion.pdf)
+![Known noising dynamics construct training pairs; a learned reverse process defines generation.](../../diagrams/foundation-diffusion.svg)
 
 **What you should know.** You need the mean, the variance and the Gaussian distribution (Chapter 3), the gradient (Chapter 2), and the idea that a network is trained by reducing a loss (Chapter 13). Everything else is built here. We start with one number instead of an image. All formulas are the same for an image, because the noise is added to each pixel value separately.
 

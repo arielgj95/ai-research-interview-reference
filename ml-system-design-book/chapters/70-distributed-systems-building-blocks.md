@@ -58,7 +58,7 @@ Then the request reaches the ranking service. It has no list of the addresses of
 
 The services speak to each other through **remote procedure calls (RPC)**. The program calls a function, and the function runs on another machine. Inside a company, gRPC with Protocol Buffers is common. The messages are described in a file, are short binary data on the wire, and the code of the client is generated from the description. For the outside world one usually takes HTTP with JSON (“REST”), which is longer but readable for everybody. The danger of a remote call is that it *looks* like a local one. A local function returns or fails. A remote one can also remain silent.
 
-![Figure 70.1. Common building blocks of an online service with its data plane. Stateless services scale by replication behind load balancers; state lives in caches, replicated databases, partitioned logs, and object storage; stream and batch processors derive new state from the log.](../diagrams/sd-building-blocks.pdf)
+![Figure 70.1. Common building blocks of an online service with its data plane. Stateless services scale by replication behind load balancers; state lives in caches, replicated databases, partitioned logs, and object storage; stream and batch processors derive new state from the log.](../diagrams/sd-building-blocks.svg)
 
 In the figure, the services in the middle keep nothing between two requests. Such a service is called **stateless**. Any replica can answer any request, a dead one can be replaced by a new one, and more load needs only more replicas. The state has not disappeared, of course. It has moved into the caches, databases and logs behind the services, and there the difficult questions begin.
 

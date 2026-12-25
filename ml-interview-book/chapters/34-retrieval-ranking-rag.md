@@ -339,7 +339,7 @@ If quality falls in production, replay the same queries through the old and the 
 
 Test sets should contain separate groups: questions without an answer in the corpus, recent facts, exact identifiers, negations, other languages, long documents, questions with several steps, and documents with restricted access. A system with a high average can fail badly on rare identifier searches or leak restricted text. Permissions must be applied before any text reaches the generator, and logs, caches and debug traces must respect the same rules. Filtering after generation cannot reliably remove information that has already shaped an answer.
 
-![A RAG failure can arise before retrieval, during context selection or after the correct evidence reaches the generator.](../diagrams/llm-rag-interventions.pdf)
+![A RAG failure can arise before retrieval, during context selection or after the correct evidence reaches the generator.](../diagrams/llm-rag-interventions.svg)
 
 ### Follow one relevant passage through the cascade
 

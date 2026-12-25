@@ -1101,7 +1101,7 @@ And we keep two kinds of stored state strictly apart. The *recovery* checkpoint 
 
 The interviewer hands over a list. When was each anomaly seen for the *first* time?
 
-![The first observed anomaly precedes the round step boundary; align raw observations before assigning a scheduled cause.](../../ml-interview-book/diagrams/publication-incident-timeline.pdf)
+![The first observed anomaly precedes the round step boundary; align raw observations before assigning a scheduled cause.](../../ml-interview-book/diagrams/publication-incident-timeline.svg)
 
 | First seen at step | What |
 |---|---|
@@ -1262,7 +1262,7 @@ And the *witnesses*: the second judge agrees with the first. Is that reassuring?
 
 The model has gone through several stages, and of each we have a stored version. So test all of them, with exactly the same test. This is the **checkpoint ladder**.
 
-![A fixed-harness ladder localizes a regression to a stage comparison; multiple simultaneous changes still require controlled follow-up.](../../ml-interview-book/diagrams/publication-checkpoint-ladder.pdf)
+![A fixed-harness ladder localizes a regression to a stage comparison; multiple simultaneous changes still require controlled follow-up.](../../ml-interview-book/diagrams/publication-checkpoint-ladder.svg)
 
 | Stage | Tool tasks solved | Harmless questions refused |
 |---|---:|---:|
@@ -1403,7 +1403,7 @@ A score is not a propensity. If a rule says “with probability $1-\varepsilon$ 
 
 Weights have a price. If the new system shows an item with probability 0.5 and the old one did so with 0.001, each such observation gets the weight 500. A single sale then counts as much as 500 others.
 
-![Clipping improves this weight-concentration diagnostic while changing the estimator. The diagram does not establish unbiasedness or function-specific precision.](../../ml-interview-book/diagrams/publication-weight-concentration.pdf)
+![Clipping improves this weight-concentration diagnostic while changing the estimator. The diagram does not establish unbiasedness or function-specific precision.](../../ml-interview-book/diagrams/publication-weight-concentration.svg)
 
 Take 100 observations. 99 have the weight 1, and one has 500. How many observations is this really worth? A usual measure is the **effective sample size** of Kish: $(\sum w)^2/\sum w^2$. If all weights are equal, it is the number of observations. Here it is $599^2/(99+500^2)=358{,}801/250{,}099=1.43$. We have 100 rows and know about as much as from one and a half.
 
@@ -1514,7 +1514,7 @@ And write down the version of every part: model, system prompt, model for the qu
 
 Take 100 questions for which we know a document that contains the answer and that this user may read. This is the **gold document**. Follow it. Is it in the collection? Was it read correctly? Is the passage still in one piece after the cutting? Does it have a vector from the right model? Is it in the active index? Was it found? Did it survive the check of the rights, the second sorting and the packing? Was it used? Was it cited?
 
-![Cumulative evidence retention uses one authorized gold-query denominator. Nested stages make the absolute losses comparable.](../../ml-interview-book/diagrams/publication-rag-funnel.pdf)
+![Cumulative evidence retention uses one authorized gold-query denominator. Nested stages make the absolute losses comparable.](../../ml-interview-book/diagrams/publication-rag-funnel.svg)
 
 | Stage | Of 100 questions, the evidence is still there | Lost here |
 |---|---:|---:|

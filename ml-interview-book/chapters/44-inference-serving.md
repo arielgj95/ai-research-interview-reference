@@ -249,7 +249,7 @@ In ragged batches, each request needs its own prefix length, chunk offsets, and 
 
 Chunking bounds newly admitted prefill work per iteration, but does not by itself impose a TPOT bound: attention cost still depends on the accumulated prefix and the active decodes. A practical scheduler budgets tokens and predicted time, measures actual iteration time, and adjusts the prefill allowance. A small chunk can lower decode interference while raising the long request's TTFT through more launches and scheduling waits.
 
-![A cached four-token prefix and three-token chunk need an offset causal mask. The ordinary upper-left triangle hides valid prefix keys from the new queries.](../diagrams/cached-chunk-mask.pdf)
+![A cached four-token prefix and three-token chunk need an offset causal mask. The ordinary upper-left triangle hides valid prefix keys from the new queries.](../diagrams/cached-chunk-mask.svg)
 
 ### When disaggregation repays the transfer
 

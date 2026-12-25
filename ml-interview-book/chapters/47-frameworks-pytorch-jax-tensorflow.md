@@ -192,7 +192,7 @@ The checks compare each derivation with PyTorch's own autograd or with an exact 
 
 ## Framework engineering: preserve the objective across implementations
 
-![The global denominator belongs to the objective, even when execution is split into unequal microbatches.](../diagrams/framework-objective.pdf)
+![The global denominator belongs to the objective, even when execution is split into unequal microbatches.](../diagrams/framework-objective.svg)
 
 
 A framework is more than an API for multiplying tensors. It defines how a mathematical program becomes a graph, how that graph refers to mutable state, how derivatives are accumulated, and how work is scheduled. Porting a model therefore requires preserving a *training transition*: parameters, optimizer state, running statistics and random state enter a step; updated versions and measured losses leave it. Two implementations that match one forward pass can still train differently because their reductions, random draws or state updates differ.

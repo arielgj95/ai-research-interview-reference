@@ -154,7 +154,7 @@ But each step down the funnel has a price. There were 2,000 clicks, only 100 pur
 
 Figure 80.1 shows the way of one request. The app reports: “a person who reads about cycling in Italy has an empty place in the feed”. Then the following happens, usually within some tens of milliseconds.
 
-![Figure 80.1. An ad-serving system. Prediction estimates value; the auction and pacing decide allocation and price; billing and attribution turn events into money and labels. Prediction, policy, pricing and budget state are separate components.](../diagrams/sd-ads-architecture.pdf)
+![Figure 80.1. An ad-serving system. Prediction estimates value; the auction and pacing decide allocation and price; billing and attribution turn events into money and labels. Prediction, policy, pricing and budget state are separate components.](../diagrams/sd-ads-architecture.svg)
 
 First the system collects the campaigns that *may* take part. This is **eligibility**. The advertiser has described whom it wants to reach, by place, language, interests or search words. This description is called **targeting**. A campaign also needs money left in its budget, must be within its dates, must be allowed for this person by law and by the rules of the platform, and must not have been shown to this person too often already.
 

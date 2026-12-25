@@ -115,6 +115,8 @@ class Renderer(common.Latex):
                 start,target,raw=stack.pop();body=''.join(out[start:]);out[start:]=[self.href(target,body,''.join(raw))]
             elif typ=='image':
                 src=dict(token['attrs']).get('src','');path=(BOOK/self.path).parent.joinpath(src).resolve()
+                # Chapters link to the SVG export for GitHub; LaTeX needs the vector PDF beside it.
+                if path.suffix=='.svg':path=path.with_suffix('.pdf')
                 if not path.is_relative_to(BOOK) or not path.exists():raise ValueError(src)
                 # Keep the caption with the vector figure when a page fills.
                 out.append(r'\par\begin{center}\begin{minipage}{\linewidth}\centering'

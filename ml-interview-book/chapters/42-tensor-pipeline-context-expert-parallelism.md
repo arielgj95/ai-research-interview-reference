@@ -240,7 +240,7 @@ A fully masked block has zero mass and must contribute zero. Representing it by 
 
 The causal workload of a token at zero-based position $j$ is $j+1$ allowed keys. For a sequence of 128 tokens on four ranks, contiguous 32-token chunks have counts 528, 1,552, 2,576, and 3,600. Pairing early and late chunks gives 2,064 pairs per rank. This balances the exact unmasked work count, not necessarily wall time: kernels may compute masked tiles, and communication, tile shapes, and scheduling still matter. GQA reduces KV traffic but does not reduce the number of query heads whose score products must be computed.
 
-![Attention states merge after rescaling to a common maximum. The final normalization produces the same mathematical output as attention over all key blocks.](../diagrams/attention-state-merge.pdf)
+![Attention states merge after rescaling to a common maximum. The final normalization produces the same mathematical output as attention over all key blocks.](../diagrams/attention-state-merge.svg)
 
 ### Expert capacity, dropped assignments, and group ownership
 

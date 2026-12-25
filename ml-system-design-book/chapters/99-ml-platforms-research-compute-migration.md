@@ -2244,7 +2244,7 @@ If a missing coat costs 9 and one too many costs 1, this is $9/10$. So order as 
 
 The two halves of this chapter fit into a few sentences each. For the shared cluster: the control plane decides, and the data plane works. “Eight GPUs with a fast connection” is one wish for one place, and not eight single wishes. A user's dominant share is $\max_jr_{ij}/C_j$, where $r_{ij}$ is what user $i$ holds of resource $j$ and $C_j$ is all there is. Fairness in these shares does not remove holes. A job starts completely or not at all. A stop needs a warning, a tested checkpoint and an honest account of the lost work. A job that has filled the memory and hangs looks fully busy in the display. A training started by one user may not reach the data of another through a common cache. And who wants to repeat a result needs program, data, order of the data, hardware and the way of testing. The same bits on another kind of hardware are a much stronger demand than the same conclusion.
 
-![A migration prepares and catches up state before shifting traffic, while keeping a compatible rollback path.](../../ml-interview-book/diagrams/integrated-migration.pdf)
+![A migration prepares and catches up state before shifting traffic, while keeping a compatible rollback path.](../../ml-interview-book/diagrams/integrated-migration.svg)
 
 For the migration, the picture shows the order: copy, catch up, ready, canary, all. “Ready” is not one lamp but five that must all be green: the past is copied, the log is caught up, the forms fit, the comparison is clean, and the way back works. Traffic is switched by one pointer to a complete release, and not by one switch for each part. Chapter 68 explains the release as one bundle, and Chapters 102 and 142 contain interviews about it.
 

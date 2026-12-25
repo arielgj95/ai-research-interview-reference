@@ -68,7 +68,7 @@ A **2-SAT** instance is a conjunction of clauses, each the OR of two literals ($
 
 A **flow network** is a directed graph with a capacity $c(u,v)\ge0$ on each edge, a source $s$ and a sink $t$. A **flow** assigns $f(u,v)$ with $0\le f(u,v)\le c(u,v)$ such that, at every vertex other than $s$ and $t$, inflow equals outflow (conservation). The **value** is the net flow out of $s$. The maximum-flow problem asks for the largest value.
 
-![Matching primal and cut certificates prove a flow optimum.](../diagrams/dsa-flow-cut.pdf)
+![Matching primal and cut certificates prove a flow optimum.](../diagrams/dsa-flow-cut.svg)
 
 **Residual graph.** For a flow $f$, the residual capacity of $(u,v)$ is $c(u,v)-f(u,v)$ (room to push more) and of the reverse edge $(v,u)$ is $f(u,v)$ (room to cancel). An **augmenting path** is an $s$–$`t`$ path in the residual graph with positive capacities; pushing the bottleneck amount along it increases the flow value and keeps the flow feasible. Reverse edges are essential: they let a later path redirect flow that an earlier path sent the wrong way, which is why a greedy "find any path and saturate it" without reverse edges can get stuck below the maximum.
 
