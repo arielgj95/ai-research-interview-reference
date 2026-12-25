@@ -1,260 +1,829 @@
 # Generative modelling and variational autoencoders
 
-Suppose we want a model that can draw new pictures of simple shapes. One way to describe the pictures is to first choose things we cannot observe directly in the finished image, such as a center, a size, and an orientation. Then draw an image using those choices. A **latent variable** plays the role of one of those unobserved choices. A variational autoencoder uses this construction even when the latent coordinates have no names humans can assign to them.
+Suppose we want a model that can draw new pictures of simple shapes. One way to do it has two steps. First choose things that nobody will see directly in the finished picture: a centre, a size, an angle. Then draw the picture from these choices. A **latent variable** plays the role of such a hidden choice. "Latent" only means hidden. A variational autoencoder uses this construction even when its hidden numbers have no names that a person could give them.
 
-Drawing a picture from known latent values is one operation. Given a real picture, figuring out which latent values are plausible is another. Training needs to connect the two. The central calculation is a bound that can be evaluated using an approximate distribution over the latent values.
+Drawing a picture from known hidden values is one task. The other task goes backwards: given a real picture, which hidden values are plausible? Training needs both. The central calculation of this chapter is a number that we *can* compute, that is never larger than the number we really want, and that connects the two tasks. It is called the evidence lower bound.
+
+The chapter starts with a model so small that every quantity fits on a sheet of paper. We then give each of these quantities a name, and we follow the same small model, and its continuous twin, through the bound, the gap, the gradient, and the ways in which training fails. After that come models with discrete hidden codes, the tokenizers that turn images into tokens, the question of how to judge a generative model, and the older family of energy-based models, which leads to Hopfield networks and Boltzmann machines.
+
+**What you should know.** You need conditional probability, Bayes' rule, the mean and the variance, the Gaussian distribution, and the idea of an expectation (Chapter 3). You also need to know that a network is trained by following the gradient of a loss (Chapters 2 and 13). Everything about generative models is built here. "log" is the natural logarithm, so information is measured in **nats**. One nat is $1/\ln2\approx1.443$ bits.
+
+**The letters of this chapter.**
+
+| Symbol | Meaning |
+|---|---|
+| $x$ | one observation, for example an image with $D$ numbers |
+| $z$ | the latent variable, with $J$ numbers or with a few discrete values |
+| $p(z)$ | the prior: how $z$ is drawn when the model generates |
+| $p_\theta(x\mid z)$ | the decoder, a network with weights $\theta$ |
+| $p_\theta(x)$ | the evidence, or marginal likelihood: the probability of $x$ with $z$ summed out |
+| $p_\theta(z\mid x)$ | the posterior: which $z$ is plausible after we saw $x$ |
+| $q_\phi(z\mid x)$ | the encoder, an approximation of the posterior, with weights $\phi$ |
+| $p_{\text{data}}(x)$ | the unknown distribution from which the training data come |
+| $\beta$ | the weight of the KL term, and from the Hopfield section on an inverse temperature |
+
+## A generative model small enough for paper
+
+### Two boxes and one coin
+
+There are two boxes. Box 0 contains a coin that shows heads with probability $1/4$. Box 1 contains a coin that shows heads with probability $3/4$. Somebody picks a box at random, throws the coin from it, and tells us only the result. We write $z$ for the box, which stays hidden, and $x$ for the result, with $x=1$ for heads.
+
+*Generating* is easy. Draw $z$, then draw $x$ given $z$. This order, from the causes to the effect, is called **ancestral sampling**.
+
+*Evaluating* is a second question: how probable is the observation $x=1$ under this model? We do not know the box, so we add up both possibilities:
+
+```math
+p(x=1)=\underbrace{\tfrac12\cdot\tfrac14}_{\text{box 0}}+\underbrace{\tfrac12\cdot\tfrac34}_{\text{box 1}}=\tfrac18+\tfrac38=\tfrac12 .
+```
+
+This number is the **evidence**, or **marginal likelihood**. "Marginal" means that the hidden variable was summed out. The two products $1/8$ and $3/8$ are the joint probabilities $p(x=1,z)=p(z)\thinspace p(x=1\mid z)$.
+
+*Inferring* is the third question: we saw heads, so which box was it? Bayes' rule divides each joint probability by their sum:
+
+```math
+p(z=0\mid x=1)=\frac{1/8}{1/2}=\frac14,\qquad p(z=1\mid x=1)=\frac{3/8}{1/2}=\frac34 .
+```
+
+This is the **posterior**. Before the throw both boxes were equally likely. After heads, box 1 is three times as likely as box 0.
+
+Everything in this chapter is one of these three questions, asked about models in which the sum is too long to write down.
+
+### The same model with a continuous hidden value
+
+Now let the hidden value be a real number. We take
+
+```math
+z\sim\mathcal N(0,1),\qquad x\mid z\sim\mathcal N(wz,\sigma^2),
+```
+
+which says: draw a standard Gaussian number, multiply it by $w$, and add noise with standard deviation $\sigma$. We use $w=2$, $\sigma=1$, and we observe $x=1.5$. This **linear-Gaussian model** is our second companion.
+
+*Evidence.* We can write $x=wz+\sigma\epsilon$ with a second standard Gaussian number $\epsilon$ that is independent of $z$. A sum of independent Gaussian numbers is Gaussian, and the variances add. So $x\sim\mathcal N(0,w^2+\sigma^2)=\mathcal N(0,5)$, and
+
+```math
+\log p(x)=-\tfrac12\log(2\pi\cdot5)-\frac{1.5^2}{2\cdot5}=-1.7237-0.2250=-1.9487 .
+```
+
+*Posterior.* Bayes' rule says that the posterior is proportional to prior times likelihood. We collect the exponent as a function of $z$:
+
+```math
+-\frac{z^2}{2}-\frac{(x-wz)^2}{2\sigma^2}
+=-\frac12\Big(1+\frac{w^2}{\sigma^2}\Big)z^2+\frac{wx}{\sigma^2}z+\text{const}.
+```
+
+A Gaussian with mean $m$ and variance $s^2$ has the exponent $-\frac{z^2}{2s^2}+\frac{m}{s^2}z+\text{const}$. We compare the two. The factor of $z^2$ gives $1/s^2=1+w^2/\sigma^2=(\sigma^2+w^2)/\sigma^2$. The factor of $z$ gives $m=s^2\thinspace wx/\sigma^2$. Therefore
+
+```math
+z\mid x\sim\mathcal N\Big(\frac{wx}{w^2+\sigma^2},\ \frac{\sigma^2}{w^2+\sigma^2}\Big)=\mathcal N(0.6,\ 0.2).
+```
+
+Without noise we would say $z=1.5/2=0.75$. The posterior mean 0.6 is a little closer to zero, because the prior says that values near zero are more common. The variance dropped from 1 to 0.2: the observation told us a lot about $z$.
+
+### Why the sum becomes impossible
+
+With two boxes the evidence is a sum of two terms. With a latent vector of $J$ numbers and a neural decoder it is the integral
+
+```math
+p_\theta(x)=\int p_\theta(x\mid z)\thinspace p(z)\thinspace dz,
+```
+
+and nobody can solve it on paper, because $p_\theta(x\mid z)$ contains a network. We could approximate the integral on a grid. With 10 points per coordinate and $J=20$ coordinates this needs $10^{20}$ network calls for one image.
+
+The next idea is sampling. The integral is the average of $p_\theta(x\mid z)$ over draws from the prior, so draw many $z$ and average. This is unbiased, but it fails in practice, and it is important to see why. For a given image, almost every random $z$ decodes to a completely different image, and $p_\theta(x\mid z)$ is practically zero. The average is carried by a few lucky draws. In many dimensions the lucky draws never come.
+
+The program tests this with the linear-Gaussian model, copied $d$ times: every coordinate has its own latent. The exact answer is known. We compare two estimates with 10,000 draws. The first draws from the prior. The second draws from a guide that is close to the posterior, only 20% wider in variance, and corrects for the difference with the weight $p(x,z)/q(z)$. This correction is **importance sampling** (Chapter 3): $\int p(x,z)\thinspace dz=\int q(z)\frac{p(x,z)}{q(z)}dz$, so the average of the weights under $q$ is again the evidence.
+
+```python
+# Averaging p(x|z) over draws from the prior: fine in 1 dimension, hopeless in 50.
+import numpy as np
+
+
+def evidence_by_prior_sampling(d, proposal, draws=10_000, repeats=200, w=2.0):
+    rng = np.random.default_rng(d)
+    x = rng.normal(size=d) * np.sqrt(w**2 + 1)        # one observation of the model
+    exact = -0.5 * np.sum(x**2 / (w**2 + 1) + np.log(2 * np.pi * (w**2 + 1)))
+    if proposal == "prior":
+        m, v = np.zeros(d), 1.0
+    else:                                             # a little wider than exact
+        m, v = w * x / (w**2 + 1), 1.2 / (w**2 + 1)
+    estimates = []
+    for _ in range(repeats):
+        z = m + np.sqrt(v) * rng.normal(size=(draws, d))
+        log_w = (-0.5 * ((x - w * z)**2 + np.log(2 * np.pi)).sum(1)
+                 - 0.5 * (z**2).sum(1)
+                 + 0.5 * ((z - m)**2 / v + np.log(v)).sum(1))
+        top = log_w.max()
+        estimates.append(top + np.log(np.mean(np.exp(log_w - top))))
+    return exact, np.mean(estimates) - exact
+
+
+print("dimension  exact log p(x)   error with prior draws   error with guided draws")
+for d in (1, 5, 20, 50):
+    exact, err_prior = evidence_by_prior_sampling(d, "prior")
+    _, err_guided = evidence_by_prior_sampling(d, "guided")
+    print(f"{d:6d} {exact:16.2f} {err_prior:20.3f} {err_guided:24.4f}")
+```
+
+| Dimension $d$ | Exact $\log p(x)$ | Average error, draws from the prior | Average error, guided draws |
+|---|---|---|---|
+| 1 | -1.78 | 0.002 | 0.0002 |
+| 5 | -10.58 | 0.004 | below 0.0001 |
+| 20 | -40.44 | -3.152 | -0.0002 |
+| 50 | -115.64 | -58.379 | 0.0003 |
+
+In 50 dimensions, blind sampling misses the log-evidence by 58 nats. The guided estimate is almost exact with the same number of draws. The lesson is the idea of the whole chapter: **to evaluate or train a model with hidden variables, learn a guide that proposes good hidden values for each observation.** The guide is the encoder. The next sections define the goal, and then the guide enters.
 
 ## What "generative model" means
 
-A generative model specifies, explicitly or implicitly, a distribution $p_\theta(x)$ intended to match the data distribution $p_{\text{data}}(x)$. Conditional generative models specify $p_\theta(x\mid c)$ for a condition $c$, such as a class label, a text prompt, or a preceding context. The questions to ask about any family are: can it evaluate $p_\theta(x)$ exactly, approximately, or not at all; how fast can it sample; how is it trained; and what failure modes does its training objective encourage.
+A generative model describes a distribution $p_\theta(x)$ that should match the data distribution $p_{\text{data}}(x)$. It can do so explicitly, with a formula for the density, or implicitly, with a program that draws samples but cannot tell how probable they are. A **conditional** generative model describes $p_\theta(x\mid c)$ for a condition $c$: a class label, a text prompt, or the beginning of a document.
+
+Four questions sort all families. Can the model evaluate $p_\theta(x)$ exactly, approximately, or not at all? How fast can it sample? How is it trained? And which mistakes does its training objective forgive?
+
+**Maximum likelihood** is the most common objective. We choose the weights that make the training data as probable as possible, which means that we maximize the average of $\log p_\theta(x)$ over the data. In the example of the two boxes, the data are coin results. If heads appear in half of the throws, any model with $p(x=1)=1/2$ has the largest likelihood. Note already now that this does not say which *hidden* story is right. A single fair coin without any boxes gives the same likelihood. We will need this remark when we discuss collapse.
 
 ### Autoregressive models
 
-By the chain rule (Chapter 3), any distribution over a sequence factorizes as $p(x_{1:T})=\prod_tp(x_t\mid x_{< t})$. An autoregressive model parameterizes each conditional with a network and is trained by maximum likelihood with teacher forcing, which is parallel across positions (Chapters 15 and 16). It gives exact log-likelihoods, is stable to train, and is the dominant approach for text, code, and increasingly for audio and images via discrete tokens. Sampling is sequential: $T$ network evaluations for $T$ tokens. Errors can compound because generation conditions on the model's own samples (exposure bias). The probability of any one complete sequence is tiny: if each of 100 tokens has probability 0.9, the most probable sequence has probability $0.9^{100}\approx2.7\times10^{-5}$, and most of the probability mass lies on a "typical set" of sequences each individually improbable. This is why the highest-probability output (sought by beam search) can be degenerate, repetitive, or short, and why sampling with temperature or nucleus truncation often gives better text than mode-seeking decoding (Chapter 33).
+By the chain rule of probability, every distribution over a sequence can be written as a product of next-element predictions:
+
+```math
+p(x_{1:T})=p(x_1)\thinspace p(x_2\mid x_1)\cdots p(x_T\mid x_1,\ldots,x_{T-1})=\prod_{t=1}^Tp(x_t\mid x_{< t}).
+```
+
+Here $x_{< t}$ means all elements before position $t$. Nothing is approximated. An **autoregressive model** uses a network for each factor. This gives an exact likelihood, because each factor is a softmax or another normalized distribution, and a product of normalized conditional distributions is normalized automatically.
+
+Take three bits with $p(x_1=1)=0.6$, then $p(x_2=1\mid x_1)=0.3$ or $0.8$ for $x_1=0$ or $1$, and $p(x_3=1\mid x_1,x_2)$ equal to 0.1, 0.5, 0.5 and 0.9 for the pasts 00, 01, 10 and 11. Then $p(1,1,1)=0.6\cdot0.8\cdot0.9=0.432$ and $p(0,0,0)=0.4\cdot0.7\cdot0.9=0.252$. The program checks that the eight products add up to 1 and that sampling one bit after the other produces these frequencies.
+
+Training uses **teacher forcing**: every position is predicted from the *true* earlier elements. All positions can therefore be computed in one parallel pass (Chapters 15 and 16). Sampling is different. It is sequential, with one network call per element, because each element must exist before the next one can be predicted. Also, the model now conditions on its own outputs. Early mistakes lead it into pasts that it never saw in training. This is called **exposure bias**.
+
+**The most probable sequence is not a typical one.** Suppose each of 100 tokens has a likely value with probability 0.9 and a rare value with probability 0.1. The single most probable sequence uses the likely value 100 times. Its probability is only $0.9^{100}\approx2.7\times10^{-5}$. Almost all sequences that we sample contain several rare values: with probability 0.936 there are between 5 and 15 of them. Each such sequence is less probable than the best one, but there are enormously many. This large group is called the **typical set**. It explains a surprise of text generation. A decoder that searches for the most probable text (beam search) finds something that no person would write: short, generic, or repetitive. Sampling with a temperature, or from the smallest set of tokens that holds for example 90% of the probability, stays close to typical text (Chapter 33). The same happens with Gaussian latents. The most probable point of $\mathcal N(0,I)$ in $J$ dimensions is the origin, but samples have a length near $\sqrt J$, because the expected squared length is $J$. In 100 dimensions a sample has length about 10 and is never near the origin.
+
+```python
+# An autoregressive model of three bits, and the typical set of a long sequence.
+from itertools import product
+from math import comb
+import numpy as np
+
+
+def autoregressive_bits():
+    first = 0.6                                       # p(x1 = 1)
+    second = {0: 0.3, 1: 0.8}                         # p(x2 = 1 | x1)
+    third = {(0, 0): 0.1, (0, 1): 0.5, (1, 0): 0.5, (1, 1): 0.9}
+    pick = lambda p, bit: p if bit else 1 - p
+    joint = {(a, b, c): pick(first, a) * pick(second[a], b) * pick(third[a, b], c)
+             for a, b, c in product((0, 1), repeat=3)}
+    assert np.isclose(sum(joint.values()), 1)         # no normalizer is needed
+    rng = np.random.default_rng(0)
+    counts = dict.fromkeys(joint, 0)
+    for _ in range(100_000):                          # ancestral sampling
+        a = int(rng.random() < first)
+        b = int(rng.random() < second[a])
+        c = int(rng.random() < third[a, b])
+        counts[a, b, c] += 1
+    assert max(abs(counts[k] / 1e5 - joint[k]) for k in joint) < 0.005
+    print("p(1,1,1) =", round(joint[1, 1, 1], 4),
+          " p(0,0,0) =", round(joint[0, 0, 0], 4))
+
+
+autoregressive_bits()
+# 100 independent tokens; the likely word has probability 0.9 at every place.
+number_rare = [comb(100, k) * 0.1**k * 0.9**(100 - k) for k in range(101)]
+print("most probable sequence:", f"{number_rare[0]:.2e}",
+      " P(5 to 15 rare words):", round(sum(number_rare[5:16]), 3))
+```
 
 ### Autoregressive image and audio models: PixelCNN and WaveNet
 
-Autoregressive modelling of images and audio needs networks whose output at position $t$ depends only on positions before $t$ in a chosen order, while still computing all conditionals in one parallel pass during training. **PixelCNN** orders pixels in raster order (and colour channels within a pixel) and uses **masked convolutions**: the kernel weights at the centre and at all positions after it in raster order are set to zero, so the output at a pixel sees only pixels above it and to its left. Stacking plain masked convolutions leaves a blind spot (pixels above and to the right are never seen); Gated PixelCNN fixes it with separate vertical and horizontal stacks and adds gated activations $`\tanh(W_f*x)\odot\sigma(W_g*x)`$. The output at each pixel is a 256-way softmax over intensities (or a discretised logistic mixture in PixelCNN++). Sampling needs one network evaluation per pixel and channel, $3\times256\times256\approx200{,}000$ for a small colour image, which is why later image models moved to latents, diffusion or parallel decoding of discrete tokens.
+Images and sounds have no natural reading order, so we choose one. Then we need a network whose output at position $t$ depends only on earlier positions, but which computes all outputs in one pass during training. The trick is to cut connections.
 
-**WaveNet** generates raw audio sample by sample (16,000 or more per second) with **dilated causal convolutions**: a causal convolution pads only on the left, so output $t$ depends on inputs at most $t$, and a dilation $d$ skips $d-1$ inputs between taps. With kernel size $k$ and dilations doubling $1,2,4,\dots,2^{L-1}$, the receptive field is $1+(k-1)(2^L-1)$ samples, exponential in depth: ten layers of kernel 2 see 1,024 samples, and repeating the stack extends it further. Outputs are a 256-way softmax over $\mu$-law companded amplitudes, $f(x)=\mathrm{sign}(x)\frac{\ln(1+\mu\lvert x\rvert)}{\ln(1+\mu)}$ with $\mu=255$, which allocates more levels to quiet sounds. Training is parallel; naive sampling is sequential and slow, which led to caching of intermediate activations, distillation into parallel models (Parallel WaveNet), and later to neural codecs whose discrete tokens are modelled by Transformers (Chapter 52). Both models show the general recipe of autoregressive generation: order the variables, mask the network so each output sees only its predecessors, and train with teacher forcing.
+**PixelCNN** (van den Oord et al., 2016) reads pixels row by row, from left to right. It uses **masked convolutions**: the weights of the kernel that touch later pixels are set to zero. In the first layer the centre is also set to zero, because the output for a pixel must not see the pixel itself. In later layers the centre is allowed, since the features there no longer contain it. The output at each pixel is a softmax over the 256 intensities. PixelCNN++ replaces this by a mixture of logistic distributions whose probability is integrated over each intensity cell.
+
+A stack of these plain masked convolutions has a **blind spot**. A $3\times3$ kernel moves information down only from the row above, and at most one column to the side per row. So the pixel one row up can be reached one column to the right, and two rows up two columns to the right, but not further. Pixels that lie far to the right in the nearby rows above are never seen, no matter how many layers we use. **Gated PixelCNN** repairs this with two stacks. A vertical stack looks at all rows above without any mask inside a row. A horizontal stack looks at the pixels to the left in the current row and receives the vertical stack as an additional input. The model also uses the gate $`\tanh(W_f\ast x)\odot\sigma(W_g\ast x)`$: one convolution computes features, the other one computes numbers between 0 and 1 that let them pass. Here $\ast$ is a convolution, $\odot$ multiplies element by element, and $\sigma$ is the sigmoid.
+
+Sampling needs one network call per pixel and colour channel. For an image with 256 by 256 pixels and 3 channels this is $196{,}608$ calls. This price is the reason why later image models moved to compact latents, to diffusion, or to the parallel decoding of tokens.
+
+**WaveNet** (van den Oord et al., 2016) generates sound sample by sample, 16,000 or more per second. It uses **dilated causal convolutions**. "Causal" means that the convolution is padded only on the left, so output $t$ sees inputs up to $t$. "Dilation $d$" means that the kernel skips $d-1$ inputs between its taps. A layer with kernel size $k$ and dilation $d$ extends the view into the past by $(k-1)d$ samples. If the dilations are $1,2,4,\ldots,2^{L-1}$, these extensions add up to $(k-1)(1+2+\cdots+2^{L-1})=(k-1)(2^L-1)$. With the current sample itself, the **receptive field** is
+
+```math
+1+(k-1)(2^L-1).
+```
+
+It grows exponentially with the number of layers $L$. Ten layers with kernel size 2 see 1,024 samples. That is 64 milliseconds at 16,000 samples per second, so WaveNet repeats the stack several times.
+
+The output is again a softmax over 256 values. Before that, the amplitude $x\in[-1,1]$ is **companded** with the $\mu$-law
+
+```math
+f(x)=\mathrm{sign}(x)\thinspace\frac{\ln(1+\mu\lvert x\rvert)}{\ln(1+\mu)},\qquad\mu=255 .
+```
+
+It spends more of the 256 levels on quiet sounds, where the ear notices errors. For example, the quiet amplitude 0.01 becomes $\ln(3.55)/\ln(256)=0.228$, so the lowest 1% of the amplitude range receives almost 23% of the levels. Naive sampling is slow. Implementations store the activations that will be needed again. Parallel WaveNet distilled the slow model into a parallel one that its authors report to be more than 20 times faster than real time. Later systems model the discrete tokens of a neural codec with a Transformer (Chapters 52 and 159).
+
+The program uses the gradient as a detector: an input pixel is seen exactly if the output has a nonzero derivative with respect to it. Look at the printed triangle that is missing on the right.
+
+```python
+# Which pixels can a stack of masked convolutions see? Ask the gradient.
+import torch
+import torch.nn.functional as F
+
+
+def seen_pixels(stack, size=9, row=5, col=4, layers=6):
+    image = torch.zeros(1, 1, size, size, requires_grad=True)
+    stack(image, layers)[0, 0, row, col].backward()
+    return (image.grad[0, 0] != 0).int()
+
+
+def plain_stack(x, layers):
+    # The first layer hides the centre; later layers may use it.
+    for layer in range(layers):
+        kernel = torch.ones(1, 1, 3, 3)
+        kernel[0, 0, 1, 1 if layer == 0 else 2:] = 0
+        kernel[0, 0, 2] = 0
+        x = F.conv2d(x, kernel, padding=1)
+    return x
+
+
+def two_stacks(x, layers):
+    # Vertical stack: all rows above. Horizontal stack: the row to the left.
+    vertical = horizontal = x
+    for layer in range(layers):
+        above = F.conv2d(F.pad(vertical, (1, 1, 1, 0)), torch.ones(1, 1, 2, 3))
+        if layer == 0:                                # rows above, not this one
+            above = F.pad(vertical, (0, 0, 1, 0))[:, :, :-1]
+        row = torch.tensor([[[[1.0, 0.0]]]]) if layer == 0 else torch.ones(1, 1, 1, 2)
+        horizontal = F.conv2d(F.pad(horizontal, (1, 0)), row) + above
+        vertical = above
+    return horizontal
+
+
+allowed = torch.zeros(9, 9, dtype=torch.int)
+allowed[:5] = 1
+allowed[5, :4] = 1
+for name, stack in (("plain", plain_stack), ("two stacks", two_stacks)):
+    seen = seen_pixels(stack)
+    assert torch.all(seen <= allowed)                 # never the pixel or its future
+    print(f"{name:10s} sees {int(seen.sum())} of {int(allowed.sum())} earlier pixels")
+    if name == "plain":
+        print("\n".join(" ".join(".#"[v] for v in line) for line in seen[:6].tolist()))
+
+
+def wavenet_receptive_field(kernel, layers):
+    x = torch.zeros(1, 1, 3000, requires_grad=True)
+    y = x
+    for layer in range(layers):
+        d = 2**layer
+        y = F.conv1d(F.pad(y, ((kernel - 1) * d, 0)), torch.ones(1, 1, kernel),
+                     dilation=d)
+    y[0, 0, -1].backward()
+    return int((x.grad != 0).sum())
+
+
+for kernel, layers in ((2, 10), (3, 6)):
+    assert wavenet_receptive_field(kernel, layers) == 1 + (kernel - 1) * (2**layers - 1)
+print("ten causal layers of kernel 2 see", wavenet_receptive_field(2, 10), "samples")
+```
+
+| Network | Result |
+|---|---|
+| Plain masked convolutions, 6 layers | sees 43 of 49 earlier pixels; the missing 6 are the blind spot |
+| Vertical and horizontal stack | sees all 49 |
+| Causal dilated convolutions, kernel 2, 10 layers | sees 1,024 samples, as the formula says |
+
+The general recipe of autoregressive generation is always the same: choose an order, mask the network so that every output sees only its past, and train with teacher forcing.
 
 ### The other families in brief
 
-**Variational autoencoders** introduce latent variables $z$ with a simple prior and a decoder $p_\theta(x\mid z)$, trained by maximizing a lower bound on the likelihood (below). Sampling is one decoder pass. Likelihoods are approximate (bounded). Outputs from Gaussian decoders tend to be blurry.
+**Variational autoencoders** add latent variables $z$ with a simple prior and a decoder $p_\theta(x\mid z)$. They are trained by maximizing a lower bound on the likelihood. Sampling takes one pass through the decoder. With a simple Gaussian decoder the images tend to be blurry, and we will see exactly why.
 
-**Generative adversarial networks** train a generator $x=G(z)$ against a discriminator that tries to tell real from generated samples (Chapter 23). They are implicit models: they sample in one pass but provide no density. They produce sharp images but are unstable to train and prone to mode collapse.
+**Generative adversarial networks** train a generator $x=G(z)$ against a discriminator, a classifier that tries to tell real from generated samples (Chapter 23). They are implicit: they sample in one pass, but give no density. Their images are sharp. Training can be unstable, and the generator may produce only a part of the variety in the data. This is **mode collapse**, where a *mode* is a peak or a separate group of the distribution.
 
-**Normalizing flows** transform a simple base distribution through an invertible network with a tractable Jacobian determinant, giving exact likelihoods and one-pass sampling, at the cost of architectural restrictions (Chapter 23).
+**Normalizing flows** push a simple distribution through an invertible network whose change of volume can be computed (Chapter 23). They give exact likelihoods. The price is that every layer must be invertible, so the latent has as many numbers as the data.
 
-**Diffusion models** learn to reverse a gradual noising process, trained by denoising regression; sampling requires many network evaluations (dozens to thousands, fewer with distillation), and likelihoods are available through bounds or an associated ODE (Chapter 24). **Flow matching** trains a continuous-time flow by regressing a velocity field along chosen interpolation paths, closely related to diffusion (Chapter 24).
+**Diffusion models** learn to reverse a gradual addition of noise. Training is a simple regression. Sampling needs many network calls, often dozens, or only a few after distillation (Chapter 24). **Flow matching** learns a velocity field along chosen paths from noise to data and is closely related.
 
-**Energy-based models** define $p_\theta(x)\propto e^{-E_\theta(x)}$ with an unnormalized energy; the normalizer is intractable, so training needs MCMC or score matching, and sampling is slow.
+**Energy-based models** define $p_\theta(x)\propto e^{-E_\theta(x)}$ with an arbitrary network $E_\theta$ that gives a low number, the *energy*, to plausible inputs. The factor that would make the probabilities sum to one is unknown, which makes training and sampling hard. They have their own section at the end of this chapter.
 
 | Property | Autoregressive | VAE | GAN | Flow | Diffusion / flow matching |
 |---|---|---|---|---|---|
-| Likelihood | exact | lower bound | none | exact | bound / via ODE |
-| Sampling cost | sequential, $T$ passes | one pass | one pass | one pass | many passes |
-| Training | MLE, stable | ELBO, stable | adversarial, unstable | MLE, stable | regression, stable |
-| Sample quality (images) | good with tokenization | blurry | sharp | moderate | state of the art |
-| Mode coverage | good | good | mode collapse risk | good | good |
+| Likelihood | exact | lower bound | none | exact | bound, or via an ODE |
+| Sampling cost | sequential, $T$ passes | one pass | one pass | one pass (some designs: $T$) | many passes |
+| Training | maximum likelihood, stable | bound, stable | adversarial, unstable | maximum likelihood, stable | regression, stable |
+| Sample quality (images) | good with a tokenizer | blurry with a simple decoder | sharp | moderate | very good |
+| Coverage of the modes | good | good | may drop modes | good | good |
 | Latent space | none | yes, low-dimensional | yes | same dimension as data | noise, same dimension |
+
+The table describes tendencies and not laws. Modern systems combine the columns. A typical text-to-image model uses a VAE to compress images, a GAN loss to sharpen its decoder, and a diffusion or autoregressive model on the compressed codes.
 
 ### Fidelity versus diversity
 
-Generative quality has two axes. Fidelity (precision) asks whether samples look like real data; diversity (recall) asks whether the samples cover the variety of real data. Maximum-likelihood training minimizes the forward KL divergence $D_{\mathrm{KL}}(p_{\text{data}}\Vert p_\theta)$, which heavily penalizes assigning low probability to real data, so it favours coverage and tends to spread mass into low-quality regions (Chapter 3). Adversarial and mode-seeking objectives favour fidelity and can drop modes. Precision and recall for generative models (Sajjadi et al., 2018; Kynkäänniemi et al., 2019) estimate the two separately, using nearest-neighbour manifolds of real and generated features; the Fréchet Inception Distance mixes them in one number (Chapter 24). Truncation, temperature, and guidance trade diversity for fidelity at sampling time.
+A generator can fail in two different ways. Its samples may look wrong. This is a lack of **fidelity**, also called precision. Or its samples may look fine but always show the same few things. This is a lack of **diversity**, also called recall. A model that prints one perfect photograph of a cat again and again has perfect fidelity and almost no diversity. A model that prints random noise in half of the cases and otherwise covers the whole data set has good diversity and poor fidelity.
+
+Maximum likelihood punishes missing diversity very strongly, because a real image with probability near zero costs an unlimited number of nats. It is much more tolerant towards bad samples. The next section derives this. Adversarial training has the opposite tendency. At sampling time one can also trade one for the other. A lower temperature, truncation of the latent, and guidance (Chapter 24) all give up diversity to gain fidelity. The section on evaluation shows how to measure the two separately.
+
+## Which mistakes does training forgive?
+
+Every family compares two distributions, the data and the model, and reduces some measure of their difference. If the model were flexible enough, all sensible measures would lead to the same perfect answer. Real models are not flexible enough, so the measure decides *which* error remains. Interviewers like this topic because it explains blurry images, dropped modes and the differences between VAEs, GANs and diffusion models with one idea.
+
+### Two directions of the same divergence
+
+The Kullback–Leibler divergence from $p$ to $q$ is
+
+```math
+D_{\mathrm{KL}}(p\Vert q)=\mathbb E_{x\sim p}\left[\log\frac{p(x)}{q(x)}\right].
+```
+
+It is zero only if the two distributions are equal, and positive otherwise (Chapter 3). The average runs over the *first* distribution. This small detail has large consequences.
+
+Take three cells: a left mode, an empty valley, and a right mode. The target is $p=(0.49,\ 0.02,\ 0.49)$. Imagine a poor model that can only do one of two things. It can *cover* everything with one broad hill, $q_1=(0.25,\ 0.50,\ 0.25)$. Or it can sit on *one mode*, $q_2=(0.96,\ 0.02,\ 0.02)$.
+
+*Forward KL: average over the target.* For the broad hill,
+
+```math
+D_{\mathrm{KL}}(p\Vert q_1)=2\cdot0.49\log\frac{0.49}{0.25}+0.02\log\frac{0.02}{0.50}=0.659-0.064=0.595 .
+```
+
+For the single mode, the right cell contributes $0.49\log(0.49/0.02)=1.567$, the left one $0.49\log(0.49/0.96)=-0.330$, and the sum is $1.238$. The forward KL prefers the broad hill. Half of the data lie in the right cell, and a model that calls them almost impossible is punished heavily.
+
+*Reverse KL: average over the model.* Now the roles change:
+
+```math
+D_{\mathrm{KL}}(q_1\Vert p)=0.50\log\frac{0.50}{0.02}+2\cdot0.25\log\frac{0.25}{0.49}=1.609-0.336=1.273,
+```
+
+while $D_{\mathrm{KL}}(q_2\Vert p)=0.582$. The reverse KL prefers the single mode. The broad hill puts half of its samples into the valley, where the target says that nothing should be. The missing right mode costs little, because the model never goes there.
+
+```python
+# Forward and reverse KL on three cells: left mode, empty valley, right mode.
+import numpy as np
+
+target = np.array([0.49, 0.02, 0.49])
+kl = lambda a, b: float(np.sum(a * np.log(a / b)))
+cover = np.array([0.25, 0.50, 0.25])                  # a broad hill over everything
+one_mode = np.array([0.96, 0.02, 0.02])               # sits on the left mode
+print("candidate   KL(target||q)   KL(q||target)")
+for name, q in (("cover", cover), ("one mode", one_mode)):
+    print(f"{name:9s} {kl(target, q):12.3f} {kl(q, target):15.3f}")
+assert kl(target, cover) < kl(target, one_mode)
+assert kl(one_mode, target) < kl(cover, target)
+```
+
+In words: the forward KL is **mode covering**, also called mass covering. It says "never call a real example impossible". The reverse KL is **mode seeking**. It says "never produce something that is not real". Maximum likelihood uses the forward direction. Variational inference uses the reverse direction for the posterior, and we will meet it soon.
+
+### What each family minimises
+
+**Maximum likelihood is forward KL.** Write the average negative log-likelihood and add and subtract $\log p_{\text{data}}$:
+
+```math
+\mathbb E_{p_{\text{data}}}[-\log p_\theta(x)]=\underbrace{\mathbb E_{p_{\text{data}}}[-\log p_{\text{data}}(x)]}_{H(p_{\text{data}})}+D_{\mathrm{KL}}(p_{\text{data}}\Vert p_\theta).
+```
+
+The first term is the entropy of the data. It does not depend on $\theta$. So maximizing the likelihood is the same as minimizing the forward KL. Autoregressive models and flows do this exactly. A VAE minimizes an upper bound of it. Diffusion models minimize a bound too, which is a weighted sum over noise levels.
+
+**One Gaussian for two modes.** Let us fit $q=\mathcal N(m,s^2)$ to a density $p$. Only one term of the forward KL depends on $q$:
+
+```math
+D_{\mathrm{KL}}(p\Vert q)=-H(p)+\tfrac12\log(2\pi s^2)+\frac{\mathbb E_p[(x-m)^2]}{2s^2}.
+```
+
+The derivative with respect to $m$ is $-\mathbb E_p[x-m]/s^2$. It is zero for $m=\mathbb E_p[x]$. The derivative with respect to $s^2$ is $\frac1{2s^2}-\frac{\mathbb E_p[(x-m)^2]}{2s^4}$. It is zero for $`s^2=\mathrm{Var}_p(x)`$. So the forward fit copies the mean and the variance. This is called **moment matching**.
+
+Take the mixture $p=\frac12\mathcal N(-2,0.5^2)+\frac12\mathcal N(2,0.5^2)$. Its mean is 0. Its variance has two parts: $0.25$ inside each component, and $2^2=4$ from the distance of the components to the middle. The forward fit is therefore $\mathcal N(0,4.25)$. It puts 37% of its samples between $-1$ and $1$, where the data have only 2%. For images, such samples lie between the real images and look wrong.
+
+The reverse fit sits on one component. There $p\approx q/2$, because the component has weight one half. So $D_{\mathrm{KL}}(q\Vert p)\approx\mathbb E_q[\log 2]=\log2=0.693$. The model pays 0.693 nats for ignoring half of the data, and nothing more.
+
+**Jensen–Shannon.** The original GAN game leads, for a perfect discriminator, to the Jensen–Shannon divergence. It compares both distributions with their average $m=\frac12(p+q)$:
+
+```math
+\mathrm{JS}(p,q)=\tfrac12D_{\mathrm{KL}}(p\Vert m)+\tfrac12D_{\mathrm{KL}}(q\Vert m).
+```
+
+It is symmetric. It is also at most $\log2$: since $m\ge p/2$, the ratio $p/m$ is at most 2 everywhere, and the same holds for $q$. A missing mode therefore costs only a limited amount. It is often said that "GANs drop modes because of the divergence they minimise". This needs care. In the program below, the *best* single Gaussian for JS is the broad, covering one (JS 0.201). A fit on one mode has JS 0.216. It is only a local minimum, where a gradient method stops if it started off centre. Two other reasons explain dropped modes better. The generator loss used in practice, called non-saturating, corresponds to $D_{\mathrm{KL}}(p_\theta\Vert p_{\text{data}})-2\thinspace\mathrm{JS}$, which contains the mode-seeking reverse KL. And the generator plays against a discriminator that changes all the time (Chapter 23).
+
+```python
+# Divergences: fitting one Gaussian to a two-component mixture by forward KL, reverse KL and Jensen-Shannon.
+def divergence_fits():
+    import numpy as np
+    from scipy.optimize import minimize
+    from scipy.stats import norm
+    xg = np.linspace(-12, 12, 24001); dx = xg[1] - xg[0]
+    p = 0.5 * norm.pdf(xg, -2, 0.5) + 0.5 * norm.pdf(xg, 2, 0.5)          # modes at -2 and +2, std 0.5
+    def q_of(th): return norm.pdf(xg, th[0], np.exp(th[1]))
+    def kl(a, b): m = a > 1e-300; return np.sum(a[m] * (np.log(a[m]) - np.log(np.maximum(b[m], 1e-300)))) * dx
+    def js(a, b): mix = 0.5 * (a + b); return 0.5 * kl(a, mix) + 0.5 * kl(b, mix)
+    opts = dict(method='Nelder-Mead', options={'xatol': 1e-8, 'fatol': 1e-12})
+    fits = {'forward KL(p||q)': minimize(lambda th: kl(p, q_of(th)), [0.3, 0.0], **opts).x,
+            'reverse KL(q||p)': minimize(lambda th: kl(q_of(th), p), [0.3, 0.0], **opts).x,
+            'JS, start (0.3, 1)': minimize(lambda th: js(p, q_of(th)), [0.3, 0.0], **opts).x,
+            'JS, start (0, 1.5)': minimize(lambda th: js(p, q_of(th)), [0.0, np.log(1.5)], **opts).x}
+    for name, th in fits.items():
+        q = q_of(th)
+        print(f"{name:19s}: mean {th[0]:+.3f}, std {np.exp(th[1]):.3f}, q-mass in the gap |x|<1 {np.sum(q[np.abs(xg) < 1]) * dx:.3f}, "
+              f"forward KL {kl(p, q):.3f}, reverse KL {kl(q, p):.3f}, JS {js(p, q):.3f}")
+    print(f"p-mass in the gap |x|<1: {np.sum(p[np.abs(xg) < 1]) * dx:.3f}")
+    th_f = fits['forward KL(p||q)']
+    assert abs(th_f[0]) < 1e-3 and abs(np.exp(th_f[1]) - np.sqrt(4.25)) < 1e-3    # moment matching: variance 0.25 + 4
+    assert abs(abs(fits['reverse KL(q||p)'][0]) - 2) < 0.01 and abs(kl(q_of(fits['reverse KL(q||p)']), p) - np.log(2)) < 1e-3
+    assert js(p, q_of(fits['JS, start (0, 1.5)'])) < js(p, q_of(fits['JS, start (0.3, 1)']))
+divergence_fits()
+```
+
+| Fit | Mean | Standard deviation | Samples in the gap | Forward KL | Reverse KL | JS |
+|---|---|---|---|---|---|---|
+| Forward KL | 0.000 | 2.062 | 0.372 | 0.724 | 2.098 | 0.201 |
+| Reverse KL | 2.000 | 0.500 | 0.023 | 15.280 | 0.693 | 0.216 |
+| JS, started near one mode | 2.000 | 0.501 | 0.023 | 15.259 | 0.693 | 0.216 |
+| JS, started broad | 0.000 | 2.042 | 0.375 | 0.724 | 2.072 | 0.201 |
+
+**The Fisher divergence and the bridge to diffusion.** The **score** of a density is the gradient of its logarithm, $\nabla_x\log p(x)$. It is an arrow that points towards more probable places. The Fisher divergence compares arrows instead of probabilities:
+
+```math
+F(p\Vert q)=\tfrac12\mathbb E_{x\sim p}\big\Vert\nabla\log p(x)-\nabla\log q(x)\big\Vert^2 .
+```
+
+Its advantage is that an unknown normalizing constant of $q$ disappears, because the gradient of a constant is zero. Its weakness appears with two modes that lie far apart. Inside each mode the arrows do not depend on how much weight the mode has. A model with the right shapes and the wrong weights, for example 90% and 10% instead of half and half, has a Fisher divergence near zero.
+
+Noise repairs this. If we blur both distributions, the modes begin to overlap, and then their weights do influence the arrows. The following identity makes this precise. Let $p_t$ and $q_t$ be the densities of $x+\sqrt t\thinspace\epsilon$, that is, $p$ and $q$ after adding Gaussian noise of variance $t$. Then
+
+```math
+D_{\mathrm{KL}}(p\Vert q)=\int_0^\infty F(p_t\Vert q_t)\thinspace dt .
+```
+
+In words: matching the arrows at *every* noise level, with equal weight per unit of variance, is maximum likelihood. This is the reason why a diffusion model, which learns scores at all noise levels, has a bound on its likelihood (Chapter 24).
+
+*Derivation.* Adding noise spreads a density like heat. In formulas, $\partial_tp_t=\frac12\Delta p_t$, where $\Delta$ is the sum of the second derivatives. The same equation holds for $q_t$. We differentiate the KL divergence $\int p_t\log\frac{p_t}{q_t}$ with the product rule. The change of $p_t$ in front of the logarithm gives the first integral below. The change of $p_t$ inside the logarithm gives $\int\partial_tp_t=0$, because the total mass stays 1. The change of $q_t$ gives the second integral:
+
+```math
+\frac{d}{dt}D_{\mathrm{KL}}(p_t\Vert q_t)=\int\tfrac12\Delta p_t\thinspace\log\frac{p_t}{q_t}\thinspace dx-\int\frac{p_t}{q_t}\thinspace\tfrac12\Delta q_t\thinspace dx .
+```
+
+Now integrate by parts. This moves one derivative to the other factor and changes the sign. We assume that the densities fall fast enough for the boundary terms to vanish. Write $r=\nabla\log\frac{p_t}{q_t}=\nabla\log p_t-\nabla\log q_t$. We also use $\nabla p_t=p_t\nabla\log p_t$ and $\nabla\frac{p_t}{q_t}=\frac{p_t}{q_t}r$. The first integral becomes $-\frac12\int p_t\thinspace\nabla\log p_t\cdot r$, and the second one, with its minus sign, $+\frac12\int p_t\thinspace\nabla\log q_t\cdot r$. Together this is $-\frac12\int p_t\Vert r\Vert^2=-F(p_t\Vert q_t)$. After a very long time both densities are the same wide hill, and the divergence is zero (this holds under mild conditions on the moments). So the divergence at time 0 is the sum of all later decreases, which is the identity.
+
+*Check with numbers.* Let $p=\mathcal N(0,1)$ and $q=\mathcal N(1,1)$. The KL divergence of two Gaussians with equal variance is the squared distance of the means divided by twice the variance, here $1/2$. After noise of variance $t$ both variances are $1+t$, the scores are $-x/(1+t)$ and $-(x-1)/(1+t)$, and their difference is $1/(1+t)$ in absolute value. So $F=\frac1{2(1+t)^2}$, and $\int_0^\infty\frac{dt}{2(1+t)^2}=\frac12$. It agrees.
+
+| Family | What training minimises | Consequence |
+|---|---|---|
+| Autoregressive, flow | the forward KL, exactly | covers all data; exact likelihood |
+| VAE | an upper bound of the forward KL; the gap is a KL between posteriors | covers all data; blur comes from the simple decoder |
+| GAN | original game: JS. Non-saturating: $D_{\mathrm{KL}}(p_\theta\Vert p_{\text{data}})-2\thinspace\mathrm{JS}$. WGAN: the Wasserstein-1 distance. $f$-GAN: an $f$-divergence | sharp samples; the non-saturating loss seeks modes |
+| Energy-based model with score matching | the Fisher divergence | no normalizer needed; blind to the weights of separated modes |
+| Diffusion | a weighted integral of Fisher divergences over noise levels | covers all data with the likelihood weights; other weights give up likelihood for sample quality |
+| Noise-contrastive estimation | a logistic loss of data against noise | learns a density ratio; quality depends on the noise |
 
 ## Variational autoencoders
 
 ### From autoencoders to a generative model
 
-An ordinary autoencoder maps $x$ to a code $z=e(x)$ and back, $\hat x=d(z)$, trained to minimize reconstruction error. It is not a generative model: nothing specifies which codes are valid, decoding a random $z$ usually produces garbage, and the code space can be irregular, with holes between training codes. A variational autoencoder (Kingma and Welling, 2014; Rezende, Mohamed, and Wierstra, 2014) makes the latent space probabilistic. The generative process is
+An ordinary **autoencoder** consists of two networks. The encoder maps $x$ to a short code $z=e(x)$, and the decoder maps the code back, $\hat x=d(z)$. Training reduces the reconstruction error. The code must be short or restricted in another way. Otherwise the networks could simply copy the input.
+
+This is not a generative model. Nothing says which codes are valid. If we train on digits and then decode a random code, we usually get garbage, because the codes of the training images may lie on thin curves with large empty regions between them.
+
+A **variational autoencoder**, or VAE (Kingma and Welling, 2013; Rezende, Mohamed and Wierstra, 2014), starts from the other end. It first writes down how data are generated:
 
 ```math
-z\sim p(z)=\mathcal{N}(0,I),\qquad x\sim p_\theta(x\mid z),
+z\sim p(z)=\mathcal N(0,I),\qquad x\sim p_\theta(x\mid z).
 ```
 
-so the model's marginal likelihood is
+This is the model of the two boxes with a Gaussian vector in place of the box and a neural network in place of the two coins. The **decoder** network receives $z$ and returns the parameters of a distribution over $x$, for example the mean of every pixel. The evidence is the integral $p_\theta(x)=\int p_\theta(x\mid z)p(z)\thinspace dz$. We saw that this integral cannot be computed by blind sampling. So we add a guide: an **encoder** network that receives $x$ and returns a distribution $q_\phi(z\mid x)$, usually a Gaussian with mean $\mu_\phi(x)$ and with its own variance for each coordinate, $\sigma_\phi^2(x)$. It should put its mass where the posterior does.
 
-```math
-p_\theta(x)=\int p_\theta(x\mid z)\thinspace p(z)\thinspace dz.
-```
-
-The integral is intractable for a neural decoder, and so is the posterior $p_\theta(z\mid x)=p_\theta(x\mid z)p(z)/p_\theta(x)$. Sampling is easy (draw $z$, decode), but training by maximum likelihood requires the intractable integral.
+So the VAE looks like an autoencoder with noise in the middle, but the roles differ. The decoder *is* the model. The encoder is a tool for training it and for analysing data.
 
 ### The evidence lower bound
 
-Fix an observed $x$ with finite positive marginal likelihood $p_\theta(x)$. The exact posterior $p_\theta(z\mid x)$ describes plausible latent values for this observation. Let $q=q_\phi(z\mid x)$ be a distribution we can sample from and evaluate, such as a Gaussian whose mean and variance come from the encoder. Define
+We want to maximize $\log p_\theta(x)$, which we cannot compute. We now derive something computable that is never larger. We write $q(z)$ for the encoder's distribution for this one $x$.
+
+*Step 1: insert the guide.* Multiply and divide by $q(z)$:
 
 ```math
-\mathcal L(x)=\mathbb E_{z\sim q}\bigl[\log p_\theta(x,z)-\log q(z\mid x)\bigr].
+\log p_\theta(x)=\log\int q(z)\thinspace\frac{p_\theta(x,z)}{q(z)}\thinspace dz=\log\mathbb E_{z\sim q}\left[\frac{p_\theta(x,z)}{q(z)}\right].
 ```
 
-Assume these expectations are well defined. For a finite bound we need $q$ to put no mass on impossible latents under the true posterior. When $q$ gives positive mass where the posterior gives none, the bound is $-\infty$ under the usual extended-value convention.
+*Step 2: exchange the logarithm and the average.* The logarithm is concave: it bends downwards. So the logarithm of an average is at least the average of the logarithms. This is Jensen's inequality. For example, $\log\frac{1+4}{2}=0.916$, but $\frac{\log1+\log4}{2}=0.693$. We get
 
-To see why $\mathcal L$ is a lower bound, use the product rule $p_\theta(x,z)=p_\theta(x)p_\theta(z\mid x)$. The first factor is constant in $z$, so
+```math
+\log p_\theta(x)\ \ge\ \mathcal L(x)=\mathbb E_{z\sim q}\big[\log p_\theta(x,z)-\log q(z)\big].
+```
+
+$\mathcal L(x)$ is the **evidence lower bound**, or **ELBO**. We need that $q$ gives no probability to values of $z$ that are impossible under the posterior. Otherwise the bound is $-\infty$, which is true but useless.
+
+**How large is the gap?** Jensen's inequality tells us the direction but not the size. The product rule tells us both. Write $p_\theta(x,z)=p_\theta(x)\thinspace p_\theta(z\mid x)$. The first factor does not contain $z$, so it leaves the average:
+
+```math
+\mathcal L(x)=\log p_\theta(x)-\mathbb E_q\left[\log\frac{q(z)}{p_\theta(z\mid x)}\right]
+=\log p_\theta(x)-D_{\mathrm{KL}}\big(q(z)\Vert p_\theta(z\mid x)\big).
+```
+
+This is an equation, not an inequality. **The gap is exactly the divergence from the guide to the true posterior.** It is the reverse direction of the KL, averaged over the guide. The bound is tight if and only if the guide equals the posterior.
+
+**The form that we train.** The posterior is unknown, so we split the joint probability in the other way, $p_\theta(x,z)=p_\theta(x\mid z)\thinspace p(z)$. This gives
 
 ```math
 \mathcal L(x)
-=\log p_\theta(x)-
-\mathbb E_q\!\left[\log \frac{q(z\mid x)}{p_\theta(z\mid x)}\right]
-=\log p_\theta(x)-D_{\mathrm{KL}}\bigl(q\Vert p_\theta(\cdot\mid x)\bigr).
+=\underbrace{\mathbb E_{z\sim q}[\log p_\theta(x\mid z)]}_{\text{reconstruction term}}
+-\underbrace{D_{\mathrm{KL}}\big(q(z)\Vert p(z)\big)}_{\text{prior term}} .
 ```
 
-The divergence is nonnegative. One way to see the sign is to apply concavity of the logarithm to the ratio of posterior density to $q$ on the support of $q$. Its expectation is the posterior mass on that support, at most one. The expected logarithm is therefore at most $\log1=0$. The bound is exact if $q$ equals the posterior. It is called the **evidence lower bound**, or ELBO, because the marginal likelihood of the observation is also called its evidence.
+Everything here can be computed. The reconstruction term asks: if we encode $x$ and decode again, how probable is $x$? The prior term is a price. It measures how far the guide for this $x$ moved away from the prior, from which we draw at generation time. The two terms pull in different directions. A guide that points exactly at one $z$ helps the reconstruction but is expensive. A guide equal to the prior is free but says nothing about $x$.
 
-There is a second way to split the joint density. Write $p_\theta(x,z)=p_\theta(x\mid z)p(z)$ and separate the logarithms. This gives
+**Example: the two boxes.** We saw heads. The evidence is $1/2$, so $\log p(x)=-0.6931$. We try guides that say "box 1 with probability $q_1$".
+
+*The point guess*, $q_1=1$. The only $z$ is box 1, with joint probability $3/8$. So $\mathcal L=\log\frac38-\log1=-0.9808$. The gap is $\log\frac12-\log\frac38=\log\frac43=0.2877$. The omitted box contributes to the evidence, but this guide cannot see it.
+
+*The undecided guide*, $q_1=1/2$. The reconstruction term is $\frac12\log\frac14+\frac12\log\frac34=-0.8370$. The prior term is zero, because the guide equals the prior. So $\mathcal L=-0.8370$, and the gap is $0.1438$.
+
+*The posterior*, $q_1=3/4$. The reconstruction term is $\frac14\log\frac14+\frac34\log\frac34=-0.5623$, the prior term is $\frac14\log\frac{1/4}{1/2}+\frac34\log\frac{3/4}{1/2}=0.1308$, and $\mathcal L=-0.6931$. The gap is zero.
+
+```python
+# The two-box model: evidence, posterior and the bound for several choices of q.
+import numpy as np
+
+
+def two_box_model(q1):
+    prior = np.array([0.5, 0.5])
+    likelihood = np.array([0.25, 0.75])       # p(x = 1 | z) for z = 0 and z = 1
+    joint = prior * likelihood
+    evidence = joint.sum()
+    posterior = joint / evidence
+    q = np.array([1 - q1, q1])
+    used = q > 0                              # 0 log 0 counts as 0
+    kl = lambda a, b: np.sum(a[used] * np.log(a[used] / b[used]))
+    reconstruction = np.sum(q * np.log(likelihood))
+    bound = reconstruction - kl(q, prior)
+    # First form of the bound, and the gap.
+    assert np.isclose(bound, np.sum(q[used] * np.log(joint[used] / q[used])))
+    assert np.isclose(np.log(evidence) - bound, kl(q, posterior))
+    return reconstruction, kl(q, prior), bound, kl(q, posterior)
+
+
+print("q(z=1)  reconstruction  KL to prior    ELBO  gap to log(1/2)")
+for q1 in (0.0, 0.5, 0.75, 0.9, 1.0):
+    rec, rate, bound, gap = two_box_model(q1)
+    print(f"{q1:5.2f} {rec:14.4f} {rate:13.4f} {bound:9.4f} {gap:12.4f}")
+```
+
+| $q(z=1)$ | Reconstruction | Prior term | ELBO | Gap to $\log\frac12$ |
+|---|---|---|---|---|
+| 0.00 | -1.3863 | 0.6931 | -2.0794 | 1.3863 |
+| 0.50 | -0.8370 | 0.0000 | -0.8370 | 0.1438 |
+| 0.75 | -0.5623 | 0.1308 | -0.6931 | 0.0000 |
+| 0.90 | -0.3975 | 0.3681 | -0.7656 | 0.0725 |
+| 1.00 | -0.2877 | 0.6931 | -0.9808 | 0.2877 |
+
+Look at the reconstruction column. It gets better and better towards $q_1=1$, but the best bound is at $3/4$. The best reconstruction does not give the best model of the data.
+
+**The two jobs of the bound.** Rearranged, the equation is $\log p_\theta(x)=\mathcal L(x)+D_{\mathrm{KL}}(q\Vert p_\theta(z\mid x))$. If we change only the encoder, the left side is fixed, so raising $\mathcal L$ must lower the divergence. The encoder learns the posterior. If we change the decoder, raising $\mathcal L$ pushes a lower bound of the likelihood upwards. The EM algorithm (Chapter 10) does the same two jobs in turns: the E-step sets $q$ to the exact posterior, and the M-step changes $\theta$. A VAE does both at once, with an approximate posterior.
+
+**What an imperfect guide does to the decoder.** For a fixed $q$, only $\log p_\theta(x,z)$ depends on $\theta$, so $\nabla_\theta\mathcal L=\mathbb E_q[\nabla_\theta\log p_\theta(x,z)]$. If $q$ is the exact posterior, this equals the true gradient $\nabla_\theta\log p_\theta(x)$. We test this on the parameter $a=p(x=1\mid z=1)$, whose value is $3/4$. The evidence is $\frac12\cdot\frac14+\frac12a$, so the derivative of its logarithm is $\frac{1/2}{1/2}=1$. The bound with the posterior gives $q_1/a=\frac{3/4}{3/4}=1$. Correct. With the undecided guide it gives $\frac{1/2}{3/4}=0.667$. The decoder learns with a wrong gradient. In general it is pulled towards models whose posteriors are easy for the guide. A restricted encoder does not only waste some nats. It distorts the model that we learn.
+
+### An exact ELBO on a linear-Gaussian model
+
+For the continuous companion, $z\sim\mathcal N(0,1)$ and $x\mid z\sim\mathcal N(wz,\sigma^2)$, we can write the bound for any Gaussian guide $q=\mathcal N(m,s^2)$. In the reconstruction term we need the average of $(x-wz)^2$ under $q$. Write $z=m+s\epsilon$ with a standard Gaussian $\epsilon$. Then $x-wz=(x-wm)-ws\epsilon$. Squared and averaged, the mixed term vanishes because $\epsilon$ has mean zero, and $\epsilon^2$ has mean 1:
 
 ```math
-\mathcal L(x)
-=\underbrace{\mathbb E_q[\log p_\theta(x\mid z)]}_{\text{reconstruction term}}
--\underbrace{D_{\mathrm{KL}}(q\Vert p(z))}_{\text{prior term}}.
+\mathbb E_q[\log p(x\mid z)]=-\tfrac12\log(2\pi\sigma^2)-\frac{(x-wm)^2+w^2s^2}{2\sigma^2}.
 ```
 
-The reconstruction term rewards latent samples that help the decoder assign probability to the observed $x$. The prior term charges for using a distribution that differs from the one we will sample at generation time. The two terms can pull in different directions. The objective lets the decoder and encoder trade reconstruction fidelity against use of the latent variable.
+The prior term is $\frac12(m^2+s^2-1-\log s^2)$. We derive it in the next section.
 
-**Example.** Give the two latent values 0 and 1 equal prior probabilities. Suppose the observed outcome $x=1$ has likelihood $1/4$ at $z=0$ and $3/4$ at $z=1$. The evidence is $(1/2)(1/4)+(1/2)(3/4)=1/2$. The posterior probabilities are $1/4$ and $3/4$ because the two joint probabilities are $1/8$ and $3/8$. Take $q$ to put all its mass on $z=1$. The ELBO is $\log(3/8)$, since $q(1)=1$ and the joint at that point is $3/8$. The gap to $\log(1/2)$ is $\log(4/3)$, exactly the divergence of that point mass from the posterior. The omitted latent value contributes to the evidence even though it contributes nothing to this ELBO.
+Now put in $w=2$, $\sigma=1$, $x=1.5$ and the exact posterior $m=0.6$, $s^2=0.2$. The reconstruction term is $-0.9189-\frac{0.3^2+4\cdot0.2}{2}=-1.3639$. The prior term is $\frac12(0.36+0.2-1+1.6094)=0.5847$. The difference is $-1.9487$, exactly the log-evidence that we computed at the beginning. For every other $m$ and $s^2$ the bound is smaller, and the program at the end of this group of sections confirms that the missing amount is $D_{\mathrm{KL}}(q\Vert p(z\mid x))$.
 
-### Amortized inference and its two gaps
-
-Classical variational inference optimizes a separate $q(z)$ for each data point. A VAE amortizes inference: a single encoder network outputs the parameters of $q_\phi(z\mid x)$ for any $x$ in one pass. The total inference error, $D_{\mathrm{KL}}(q_\phi(z\mid x)\Vert p_\theta(z\mid x))$, has two parts (Cremer, Li, and Duvenaud, 2018). The approximation gap arises because the true posterior may not be in the variational family at all (a diagonal Gaussian cannot represent a multimodal or correlated posterior). The amortization gap arises because the encoder may not output the best member of the family for each $x$. Richer families (normalizing-flow posteriors, Chapter 23), iterative refinement of the encoder's output, and importance-weighted bounds reduce them. The importance-weighted bound (IWAE; Burda et al., 2016),
-
-```math
-\mathcal{L}_K=\mathbb{E}_{z_{1:K}\sim q}\Big[\log\frac1K\sum_{k=1}^K\frac{p_\theta(x,z_k)}{q_\phi(z_k\mid x)}\Big],
-```
-
-satisfies $`\mathrm{ELBO}=\mathcal{L}_1\le\mathcal{L}_K\le\log p_\theta(x)`$ and approaches the log-likelihood as $K\to\infty$; it is also the standard way to estimate a trained VAE's log-likelihood.
-
-### The reparameterization trick
-
-The ELBO's reconstruction term is an expectation over $z\sim q_\phi(z\mid x)$, which depends on the encoder parameters, so its gradient with respect to $\phi$ cannot be obtained by backpropagating through a sampling operation. With a Gaussian encoder, $q_\phi(z\mid x)=\mathcal{N}(\mu_\phi(x),\mathrm{diag}(\sigma_\phi^2(x)))$, write the sample as a deterministic function of the parameters and independent noise:
-
-```math
-z=\mu_\phi(x)+\sigma_\phi(x)\odot\epsilon,\qquad\epsilon\sim\mathcal{N}(0,I).
-```
-
-Then $`\mathbb{E}_{q_\phi}[f(z)]=\mathbb{E}_\epsilon[f(\mu_\phi(x)+\sigma_\phi(x)\odot\epsilon)]`$, and the gradient moves inside the expectation over a distribution that does not depend on $\phi$, estimated by ordinary backpropagation with one or a few samples of $\epsilon$. As Chapter 3 showed, this pathwise estimator uses the gradient of the decoder's log-likelihood and typically has far lower variance than the score-function estimator. The encoder outputs $\log\sigma^2$ (or uses a softplus) to keep $\sigma$ positive and numerically stable.
+The formulas also show how the uncertainty $s^2$ is chosen. The reconstruction term punishes it through $w^2s^2/(2\sigma^2)$: noise in $z$ becomes an error in $x$. The prior term rewards it through $\frac12\log s^2$. Setting the derivative of the bound to zero, $-\frac{w^2}{2\sigma^2}-\frac12+\frac1{2s^2}=0$, gives $s^2=\frac{\sigma^2}{w^2+\sigma^2}$, the posterior variance. If the decoder reacts strongly to $z$ (large $w$) or if the data have little noise (small $\sigma$), the encoder must be precise.
 
 ### The KL term in closed form
 
-Start with one coordinate. Under the encoder, $z\sim\mathcal N(\mu,\sigma^2)$, whereas the prior is $\mathcal N(0,1)$. Subtract their Gaussian log densities. The shared $-\log(2\pi)/2$ term cancels, leaving $-\log\sigma-(z-\mu)^2/(2\sigma^2)+z^2/2$. Average under the encoder. Its centered second moment is $\mathbb E[(z-\mu)^2]=\sigma^2$, and its second moment about zero is $\mathbb E[z^2]=\mu^2+\sigma^2$. Substitute those two moments and write $2\log\sigma=\log\sigma^2$. If both distributions factor across the $J$ latent coordinates, their log densities and their KL contributions add:
+Start with one coordinate. The encoder says $\mathcal N(\mu,\sigma^2)$, and the prior is $\mathcal N(0,1)$. The two log densities are
+
+```math
+\log q(z)=-\tfrac12\log(2\pi)-\log\sigma-\frac{(z-\mu)^2}{2\sigma^2},\qquad
+\log p(z)=-\tfrac12\log(2\pi)-\frac{z^2}{2}.
+```
+
+We subtract. The constant $-\frac12\log(2\pi)$ cancels:
+
+```math
+\log\frac{q(z)}{p(z)}=-\log\sigma-\frac{(z-\mu)^2}{2\sigma^2}+\frac{z^2}{2}.
+```
+
+Now we average over $z\sim q$. The average of $(z-\mu)^2$ is the variance $\sigma^2$, so the second term becomes $-\frac12$. The average of $z^2$ is $\mu^2+\sigma^2$, because the variance is $\mathbb E[z^2]-\mu^2$. With $\log\sigma=\frac12\log\sigma^2$ we get $\frac12(\mu^2+\sigma^2-\log\sigma^2-1)$. If the encoder treats the $J$ coordinates independently, the log densities are sums, and so is the divergence:
 
 ```math
 D_{\mathrm{KL}}(q\Vert p)=\frac12\sum_{j=1}^J\big(\mu_j^2+\sigma_j^2-\log\sigma_j^2-1\big).
 ```
 
-Each term is zero at $\mu_j=0,\sigma_j=1$. The variance term grows without bound as $\sigma_j$ approaches zero because of $-\log\sigma_j^2$. This is the cost of making a continuous posterior concentrate near a point when the prior has a smooth density there.
+*Numbers.* For $\mu=0.6$ and $\sigma^2=0.2$ this is $0.5847$ nats, as above. For $\mu=0,\sigma=1$ it is zero. For $\mu=3,\sigma^2=0.01$ it is $\frac12(9+0.01+4.605-1)=6.31$ nats.
+
+Read the terms as prices. Moving the mean away from zero costs $\mu^2/2$. Being very precise costs $-\frac12\log\sigma^2$, which grows without limit as $\sigma\to0$, but slowly: ten times smaller $\sigma$ costs $\log10=2.3$ nats more. This is the reason why the encoder stays blurred. A guide that points at a single value would cost infinitely much.
+
+In code the encoder returns $\log\sigma^2$, often called `logvar`. Any real number is allowed there, and $\sigma=e^{\text{logvar}/2}$ is always positive.
 
 ### The decoder likelihood determines the loss
 
-The reconstruction term is the decoder's log-likelihood, and its form follows from the assumed observation model. A Gaussian decoder with fixed variance, $p_\theta(x\mid z)=\mathcal{N}(x;\mu_\theta(z),\sigma^2I)$, gives $-\log p=\frac{1}{2\sigma^2}\Vert x-\mu_\theta(z)\Vert^2+\frac D2\log(2\pi\sigma^2)$: mean squared error weighted by $1/(2\sigma^2)$. The weight matters. Using a summed squared error with coefficient one, equivalent to $\sigma^2=\frac12$ when the KL weight is one fixes a particular balance between reconstruction and regularization; a learned or tuned $\sigma$ changes the trade-off, and "the VAE loss is MSE plus KL" hides that choice. A Bernoulli decoder for binary pixels gives binary cross-entropy, computed from logits for stability. Fractional targets in $[0,1]$ can be used as soft labels or as an expected loss under stochastic binarization. The resulting calculation is not a continuous density for the original pixel value. A categorical decoder over 256 intensity levels gives softmax cross-entropy per pixel and is a proper discrete likelihood. A learned decoder variance, per pixel or per image, lets the model calibrate its own reconstruction uncertainty but needs a lower bound on $\sigma$ to avoid degenerate solutions on data with zero-variance regions.
+The reconstruction term is $\log p_\theta(x\mid z)$. Its form follows from the distribution that we choose for the pixels. "The VAE loss is squared error plus KL" hides this choice, and the hidden choice causes many failures.
 
-Write $S=\sum_{i=1}^{D}(x_i-\mu_i(z))^2$ for the sum of squared errors across the $D$ observed coordinates of one example. If your code computes the mean, its value is $S/D$. Ignoring a fixed Gaussian normalization constant, the negative ELBO is $S/(2\sigma^2)+\mathrm{KL}$. A loss written as $S+\beta\thinspace\mathrm{KL}$ with $\beta>0$ has the same relative weights when divided by $\beta$, which gives $\sigma^2=\beta/2$. A loss written as $S/D+\beta\thinspace\mathrm{KL}$ instead gives $\sigma^2=D\beta/2$. Check what the library reduces over before choosing the KL weight. Averaging both terms across the batch leaves their relative weights unchanged.
-
-**Why Gaussian VAEs produce blurry samples.** With a fixed-variance Gaussian decoder, the optimal decoder mean for a latent is the conditional mean of $x$ given that latent. When the encoder's posterior is broad, several distinct images share similar latents, and their average is a blurred image; the decoder is rewarded for predicting it. Reconstructions are blurred for this reason. Samples, meanwhile, are drawn from the prior, and regions of the prior that no training posterior covered well (the "holes" left by the mismatch between the aggregate posterior and the prior) decode to implausible images. Better likelihoods (autoregressive or diffusion decoders, perceptual or adversarial losses), richer priors, and hierarchical latents address these.
-
-### Posterior collapse
-
-If the decoder is powerful enough to model the data without the latent, as an autoregressive decoder is for text, the optimum can set $q_\phi(z\mid x)=p(z)$ for every $x$, making the KL term zero, and ignore $z$ entirely. This is posterior collapse: the latent carries no information, and the VAE degenerates into an unconditional decoder. It is detected by a near-zero KL term, by latent dimensions whose posterior means do not vary across inputs ("inactive units", measured by $`\mathrm{Var}_x(\mathbb{E}_q[z_j])`$), or by mutual information between $x$ and $z$ near zero.
-
-Remedies change the optimization or the objective. KL annealing starts with a KL weight of 0 and increases it to 1, letting the model learn to use the latent before the penalty bites. With free bits, choose a threshold $\lambda$ and a grouping of latent coordinates. One version computes the mean KL across examples for each group, then contributes $`\max(\lambda,\overline{\mathrm{KL}}_j)`$ to the loss. Below the threshold that term is constant, so its gradient is zero. For one group with two examples at 0 and 2 nats and $\lambda=1$, averaging first gives a contribution of 1 nat. Clipping each example first would give $(1+2)/2=1.5$ nats, with a different gradient on the second example. State the order of clipping and averaging in the experiment. A weaker decoder (limited receptive field, word dropout for text) forces reliance on $z$. Skip connections from $z$ to every decoder layer, aggressive encoder updates, and $\delta$-VAEs, which constrain the posterior family so that the KL cannot reach zero, are other options.
-
-### Separate prior, reconstruction and swapping tests
-
-Choose inputs A and B. Encode each and hold the sampled latents $z_A$ and $z_B$ fixed. If the decoder sees both a context and a latent, evaluate it on $(A,z_A)$ and $(A,z_B)$ while holding A's context and decoding randomness fixed. Compare the output feature the latent is supposed to affect. Repeat in the other direction and compare with replacing the latent by zeros or a fresh prior draw. In a decoder that sees only $z$, swapping the latent simply swaps the entire input to the decoder. A targeted test then needs an external measurement of the attribute of interest.
-
-For example, the context might specify a shape while the latent carries its color. If a red circle becomes blue when its latent is replaced with one from a blue triangle, the output has used the latent and retained the shape supplied by context. If color stays fixed under both swaps, the decoder may be ignoring the latent for that attribute. A separate prior-sampling test checks whether colors and shapes drawn without an encoded example are plausible. Good reconstructions only assess the parts of latent space the encoder visits.
-
-### The information-theoretic view
-
-Averaging the ELBO over the data distribution and writing $`q(z)=\mathbb{E}_{p_{\text{data}}}[q_\phi(z\mid x)]`$ for the aggregate posterior, the KL term decomposes as
+**Gaussian decoder.** Let $\hat x=\mu_\theta(z)$ be the output of the network and let every one of the $D$ values have the same noise variance $\sigma^2$. Then
 
 ```math
-\mathbb{E}_{p_{\text{data}}}\big[D_{\mathrm{KL}}(q_\phi(z\mid x)\Vert p(z))\big]=I_q(x;z)+D_{\mathrm{KL}}(q(z)\Vert p(z)),
+-\log p_\theta(x\mid z)=\frac{\Vert x-\mu_\theta(z)\Vert^2}{2\sigma^2}+\frac D2\log(2\pi\sigma^2).
 ```
 
-the mutual information between data and latent under the encoder plus the mismatch between the aggregate posterior and the prior (Hoffman and Johnson, 2016). The KL term thus penalizes the information the latent carries about $x$, which is why posterior collapse is the optimum when the decoder does not need that information. In rate-distortion terms, the KL is the rate (the average number of nats needed to communicate $z$ given the prior) and the negative reconstruction term is the distortion. The $\beta$-VAE (Higgins et al., 2017) weights the KL by $\beta$: $\beta>1$ lowers the rate and pushes toward more compressed, sometimes more disentangled latents at the cost of reconstruction; $\beta<1$ does the reverse. Different $\beta$ trace a rate-distortion curve (Alemi et al., 2018), and the ELBO ($\beta=1$) corresponds to one point on it. This view also explains why VAEs are useful for compression: with bits-back coding, the ELBO in bits is achievable as a lossless code length (Townsend, Bird, and Barber, 2019).
+So we get a squared error, but with the weight $1/(2\sigma^2)$. The variance is an assumption about the data: how far may a real image differ from the decoder's output and still count as normal?
 
-**Disentanglement is not guaranteed.** The hope that each latent dimension captures one interpretable factor of variation (pose, lighting, colour) is not supported by the objective alone: the prior $\mathcal{N}(0,I)$ is rotation-invariant, so any rotation of a good latent space is equally good, and Locatello et al. (2019) proved that unsupervised disentanglement is impossible without inductive biases or supervision. Empirical disentanglement results depend heavily on architectures, hyperparameters, and datasets.
+**Bernoulli decoder.** For binary pixels the decoder returns one logit per pixel, and the loss is the binary cross-entropy, computed from logits for stability. People also use it for grey values between 0 and 1. The numbers are then a useful loss, but not a likelihood of the grey values, because the Bernoulli distribution knows only 0 and 1.
 
-### Variants
+**Categorical decoder.** A softmax over the 256 intensity levels of each pixel gives a proper probability for 8-bit images.
 
-**Conditional VAEs** condition both encoder and decoder on side information $c$: $q_\phi(z\mid x,c)$ and $p_\theta(x\mid z,c)$, with prior $p(z\mid c)$ or $p(z)$. The latent then captures variation not explained by $c$, which makes conditional VAEs a standard tool for multimodal prediction, for example future trajectories given a scene, where a deterministic regressor trained with squared error would average the modes (the latent selects among plausible futures).
+**Learned variance.** $\sigma$ can be one learned number, or one number per pixel. A lower limit is needed. If some pixels are constant in the data, for example a black border, the model can predict them exactly, and the likelihood grows without limit as $\sigma\to0$.
 
-**Hierarchical VAEs** use several layers of latents, $p(z_1)p(z_2\mid z_1)\cdots p(x\mid z_{1:L})$, with top-down inference networks sharing structure with the generator. NVAE and Very Deep VAEs, with dozens of latent layers and careful normalization, reach image quality and likelihoods competitive with autoregressive models. Diffusion models can be viewed as hierarchical VAEs with a fixed encoder and many layers (Chapter 24).
+**Why Gaussian VAEs produce blurry samples.** Suppose the encoder's uncertainty is so large that two different images share the same region of the latent space. In the first image a certain pixel is black, $x=0$, and in the second it is white, $x=1$. The decoder sees the same $z$ and must return one number $m$. The average squared error is $\frac12\big(m^2+(1-m)^2\big)$. Its derivative is $2m-1$, so the best answer is $m=0.5$: grey. **With a squared error, the best prediction is the average of all possible answers, and the average of several sharp images is a blurry image.** The same happens in every model that predicts an uncertain image with a squared error. A sharper edge at the wrong place would cost more than a soft edge everywhere.
 
-**Sequence VAEs** encode a sentence or a time series into a latent and decode it with an RNN or Transformer; they are prone to posterior collapse because the autoregressive decoder is strong.
+There is a second effect for *samples*. They start from the prior, and the prior may put mass on places where no training image was encoded. The decoder never learned what to do there. We come back to these holes below.
 
-**Set and permutation-invariant VAEs** encode a set with a permutation-invariant encoder (Chapter 13) and decode with a set generator, matching outputs to targets with a permutation-invariant loss such as Chamfer distance or Hungarian matching.
-
-### VQ-VAE: discrete latents
-
-The vector-quantized VAE (van den Oord, Vinyals, and Kavukcuoglu, 2017) replaces the continuous Gaussian latent with a discrete one. The encoder outputs a vector $z_e(x)$ at each spatial position, which is replaced by its nearest codebook entry,
-
-```math
-z_q=e_k,\qquad k=\arg\min_j\Vert z_e(x)-e_j\Vert,
-```
-
-from a learned codebook $\lbrace e_1,\ldots,e_K\rbrace$. The argmin has no gradient, so training uses the straight-through estimator, copying the decoder's gradient with respect to $z_q$ to $z_e$ (implemented as $z_q=z_e+\mathrm{sg}(e_k-z_e)$, where $\mathrm{sg}$ is stop-gradient). The loss is
-
-```math
-\mathcal{L}=-\log p_\theta(x\mid z_q)+\Vert\mathrm{sg}(z_e)-e_k\Vert^2+\beta\Vert z_e-\mathrm{sg}(e_k)\Vert^2.
-```
-
-The second term moves codebook vectors toward encoder outputs (often replaced by an exponential moving average of the assigned encoder outputs); the third, the commitment loss with $\beta\approx0.25$, keeps encoder outputs close to their chosen codes. A VQ-VAE is not a standard VAE: with a uniform prior over codes and deterministic quantization, the KL term is the constant $\log K$ and drops out, so there is no stochastic encoder or ELBO trade-off during training. The generative model is completed by training a separate prior over the discrete code grid, typically an autoregressive Transformer or a diffusion model. Discrete tokenizers of this kind (VQ-GAN with adversarial and perceptual losses, and audio codecs with residual vector quantization) turn images and audio into token sequences that language-model-style Transformers can generate (Chapters 26 and 52). Codebook collapse, where few codes are used, is a common failure, addressed by code reinitialization, lower-dimensional codes, cosine similarity, or alternatives such as finite scalar quantization.
-
-**Gumbel-softmax** offers another route to discrete latents: sampling $\arg\max_k(\log\pi_k+g_k)$ with Gumbel noise $g_k$ gives a categorical sample (Chapter 3), and replacing the argmax with a softmax at temperature $\tau$ gives a differentiable relaxation, with bias that vanishes and variance that grows as $\tau\to0$.
-
-## Mechanisms in depth: the ELBO on models we can solve exactly
-
-Variational autoencoders are usually discussed with neural networks whose posteriors cannot be computed. The quantities in the ELBO become much clearer on a model where everything is available in closed form. This section uses a linear-Gaussian model to compute the ELBO and its gap exactly, measures the cost of a mean-field posterior, compares gradient estimators, and connects loss weightings to the decoder's noise model.
-
-### An exact ELBO on a linear-Gaussian model
-
-Let $z\sim\mathcal N(0,1)$ and $x\mid z\sim\mathcal N(wz,\sigma^2)$. The evidence is Gaussian, $x\sim\mathcal N(0,w^2+\sigma^2)$, and the posterior is Gaussian with
-
-```math
-z\mid x\sim\mathcal N\Big(\frac{wx}{w^2+\sigma^2},\ \frac{\sigma^2}{w^2+\sigma^2}\Big).
-```
-
-For any Gaussian $q(z)=\mathcal N(m,s^2)$, every term of the ELBO has a closed form: $\mathbb E_q[\log p(x\mid z)]=-\frac12\log(2\pi\sigma^2)-\frac{(x-wm)^2+w^2s^2}{2\sigma^2}$ and $\mathrm{KL}(q\Vert p(z))=\frac12(m^2+s^2-1-\log s^2)$. With $w=2$, $\sigma=1$ and $x=1.5$, the log evidence is $\log\mathcal N(1.5;0,5)\approx-1.948$. Setting $q$ to the exact posterior $\mathcal N(0.6,0.2)$ makes the ELBO equal to this value, and any other $q$ gives a smaller value whose deficit is exactly $\mathrm{KL}(q\Vert p(z\mid x))$; the executable check confirms both statements. Two interview points follow from the formulas. The reconstruction term penalizes posterior variance through $w^2s^2/\sigma^2$, while the KL term rewards it through $-\log s^2$; the optimal $s^2$ balances them at the true posterior variance. And maximizing the ELBO over the model parameters $w$ and $\sigma$ with $q$ fixed would bias the model toward parameters under which the chosen $q$ is accurate, which is the general mechanism by which an inflexible encoder distorts the learned decoder.
-
-### The price of a mean-field posterior
-
-Suppose the true posterior over two latent variables is Gaussian with unit variances and correlation $\rho$, and $q$ is restricted to a factorized Gaussian. Minimizing $\mathrm{KL}(q\Vert p)$, the direction used in the ELBO, sets each factor's precision to the corresponding diagonal entry of the posterior precision matrix $\Lambda=\Sigma^{-1}$, which here is $1/(1-\rho^2)$. The minimal KL, and hence the ELBO's irreducible gap for this family, is
-
-```math
-\mathrm{KL}_{\min}=\frac12\Big(\sum_i\log\Lambda_{ii}-\log\det\Lambda\Big)=-\frac12\log(1-\rho^2).
-```
-
-At $\rho=0.9$ the gap is about $0.83$ nats; at $\rho=0.99$ about $1.96$ nats. The fitted marginal variances are $1-\rho^2$, far smaller than the true marginal variance of 1: reverse-KL mean-field fits are overconfident, matching the conditional rather than the marginal spread. In a VAE, this pushes training toward decoders whose posteriors are nearly factorized, which is one reason VAE latents look disentangled even without any disentanglement objective, and one reason richer posteriors (normalizing-flow encoders, hierarchical latents) improve likelihood.
-
-### Two gradient estimators with very different variances
-
-To differentiate $\mathbb E_{z\sim\mathcal N(\mu,1)}[f(z)]$ with respect to $\mu$, the reparameterization estimator writes $z=\mu+\varepsilon$ and uses $f'(\mu+\varepsilon)$, while the score-function (REINFORCE) estimator uses $f(z)(z-\mu)$. Both are unbiased. For $f(z)=z^2$ at $\mu=0$, the true gradient is $2\mu=0$. The reparameterization estimator is $2\varepsilon$, with variance 4. The score-function estimator is $z^3$, with variance $\mathbb E[z^6]=15$. On this simple quadratic, reparameterization has almost four times lower variance, and the gap typically widens in higher dimensions and for functions with large values, because the score-function estimator multiplies the whole function value by a noisy factor. Reparameterization needs a differentiable $f$ and a continuous latent; for discrete latents, score-function estimators with baselines, relaxations such as Gumbel-softmax, or straight-through estimators are used, each with its own bias-variance trade-off.
+The remedies follow from the causes. A decoder that can express dependent pixels (autoregressive or diffusion) may choose *one* sharp answer. A perceptual or adversarial loss does not reward averages. A richer prior fills the holes, and more latent layers reduce the uncertainty that has to be averaged.
 
 ### A weighted loss is a choice of decoder noise
 
-Let $D$ be the number of real-valued coordinates reconstructed for one example. A Gaussian decoder with a fixed variance $\sigma^2$ per coordinate has negative log-likelihood
+Most code contains something like `loss = squared_error + beta*kl`. Which model does it train? Let $S=\Vert x-\hat x\Vert^2$ be the *sum* of the squared errors over the $D$ values of one example. The true loss, without the constant, is
 
 ```math
-\frac{\|x-\mu(z)\|_2^2}{2\sigma^2}+\frac D2\log(2\pi\sigma^2).
+\frac{S}{2\sigma^2}+\mathrm{KL}.
 ```
 
-For fixed $\sigma^2$, multiply the negative ELBO by $2\sigma^2$ and drop the additive constant. The objective becomes $\Vert x-\mu(z)\Vert_2^2+2\sigma^2\mathrm{KL}$, with the reconstruction term averaged over latent draws. A sum of squared errors plus $\beta\mathrm{KL}$ therefore corresponds to $\sigma^2=\beta/2$. If the code uses the mean over the $D$ outputs instead, multiply that code’s loss by $D$ before matching coefficients, which gives $\sigma^2=D\beta/2$.
+If we multiply a loss by a positive constant, its minimum stays at the same place. Multiplying by $2\sigma^2$ gives $S+2\sigma^2\thinspace\mathrm{KL}$. We compare this with $S+\beta\thinspace\mathrm{KL}$ and find $\sigma^2=\beta/2$. So `sum of squared errors + KL` assumes the noise variance $1/2$. For pixels between 0 and 1 that is enormous. A standard deviation of 0.71 means that black and white can hardly be told apart.
 
-**Practice.** An implementation averages squared error across 784 pixels and adds $0.01$ times the per-example KL. You switch to summing squared error. What KL coefficient preserves the objective up to an overall factor?
+If the code uses the *mean* over the $D$ values, $S/D+\beta\thinspace\mathrm{KL}$, multiply by $D$ first: $S+D\beta\thinspace\mathrm{KL}$, so $\sigma^2=D\beta/2$. For a digit image with $D=784$ and $\beta=1$ this is a noise variance of 392. The model believes that pixels are pure noise and ignores the latent. Averaging *both* terms over the batch changes nothing, because it scales them equally.
 
-**Solution.** Multiply both terms by 784. The new coefficient is $7.84$. Using $0.01$ with the summed error would reduce the relative KL penalty by 784. Keep the batch reduction the same in both runs.
+**Practice.** An implementation averages the squared error over 784 pixels and adds $0.01$ times the KL of the example. You switch to summing the squared error. Which KL coefficient keeps the same objective, up to a common factor?
 
-If $\sigma^2$ is learned, the logarithmic term is part of the objective. For fixed reconstruction errors, write $R$ for their expected squared sum and differentiate with respect to $s=\sigma^2$: the derivative is $-R/(2s^2)+D/(2s)$. It vanishes at $s=R/D$, the mean squared error per coordinate. If $R=0$, the likelihood rewards taking $s$ toward zero, which motivates constraining the variance in a flexible decoder.
+**Solution.** Multiply both terms by 784. The new coefficient is $7.84$. If you keep $0.01$ with the summed error, the relative KL price becomes 784 times smaller. Keep the reduction over the batch the same in both runs.
 
-### Importance weighting tightens the bound
+**A learned variance chooses the weight itself.** Now the term $\frac D2\log(2\pi\sigma^2)$ matters. Let $R$ be the expected squared error $\mathbb E[S]$, and write $s=\sigma^2$. The derivative of $\frac{R}{2s}+\frac D2\log s$ is $-\frac{R}{2s^2}+\frac{D}{2s}$. It vanishes at $s=R/D$, the mean squared error per value. So the best noise variance is the error that the decoder really makes. Rybkin, Daniilidis and Levine (2020) recommend such calibrated decoders and compute this variance directly. If $R$ can go to zero, $s$ follows it to zero and the likelihood explodes. This is the case that needs a lower limit.
 
-The importance-weighted bound with $K$ samples,
+### The reparameterization trick
+
+We want the gradient of the bound with respect to the encoder weights $\phi$. The reconstruction term is $\mathbb E_{z\sim q_\phi}[f(z)]$ with $f(z)=\log p_\theta(x\mid z)$. The difficulty is that $\phi$ decides which $z$ we draw. Automatic differentiation can follow calculations, but a random draw is not a calculation with a derivative.
+
+The trick is to separate the randomness from the parameters. Instead of drawing $z$ from $\mathcal N(\mu,\sigma^2)$, draw a standard Gaussian number and compute
 
 ```math
-\mathcal L_K=\mathbb E\Big[\log\frac1K\sum_{k=1}^K\frac{p(x,z_k)}{q(z_k\mid x)}\Big],
+z=\mu_\phi(x)+\sigma_\phi(x)\odot\epsilon,\qquad\epsilon\sim\mathcal N(0,I).
 ```
 
-equals the ELBO for $K=1$. If $q$ covers the support of the joint density at the observed $x$, each importance weight $w_i=p_\theta(x,z_i)/q_\phi(z_i\mid x)$ has expectation $p_\theta(x)$. Jensen’s inequality then bounds the expected log of their mean by $\log p_\theta(x)$.
+This $z$ has the right distribution. But now the random part $\epsilon$ does not depend on $\phi$, and $z$ is an ordinary function of $\mu$ and $\sigma$. So the derivative may move inside the average:
 
-For monotonicity, first draw $K+1$ weights and form the $K+1$ averages obtained by leaving out one weight at a time. Their mean is the full average because every weight appears in exactly $K$ of the leave-one-out sums. By concavity of the logarithm, the log of the full average is at least the average of the logs of those smaller averages. Taking expectations gives $\mathcal L_{K+1}\ge\mathcal L_K$, since each smaller average has the law of an average of $K$ independent draws. For convergence of the expected log, one simple sufficient condition is that the weights are bounded above and bounded away from zero. The sample average then converges to the evidence by the law of large numbers, and its log is bounded, so the expectations also converge. With weights arbitrarily close to zero, convergence of their sample averages alone does not justify moving the limit through the expected log. [Importance Weighted Autoencoders](https://arxiv.org/abs/1509.00519).
+```math
+\nabla_\phi\thinspace\mathbb E_{\epsilon}\big[f(\mu_\phi+\sigma_\phi\odot\epsilon)\big]=\mathbb E_\epsilon\big[\nabla_\phi f(\mu_\phi+\sigma_\phi\odot\epsilon)\big].
+```
 
-The lab estimates the three bounds for a linear-Gaussian example. A finite Monte Carlo estimate can fluctuate even when its expectation is monotone. Larger $K$ can also weaken the encoder’s gradient signal during training, so smaller bias in the bound and easier optimization are separate goals.
+One draw of $\epsilon$ per example gives an unbiased estimate, and ordinary backpropagation computes it. The chain rule gives $\partial z/\partial\mu=1$ and $\partial z/\partial\sigma=\epsilon$.
 
-### Measuring posterior collapse and codebook use
+*Example.* Let $f(z)=z^2$, $\mu=0.5$, $\sigma=1$. We draw $\epsilon=0.3$, so $z=0.8$ and $f'(z)=1.6$. The estimate of the derivative with respect to $\mu$ is $1.6$. The derivative with respect to $\sigma$ is estimated by $1.6\cdot0.3=0.48$. The exact average is $\mathbb E[z^2]=\mu^2+\sigma^2$, with the derivatives $2\mu=1$ and $2\sigma=2$. A single draw is noisy, but on average it is right.
 
-Posterior collapse is visible directly in two statistics. The KL term per latent dimension shows which dimensions carry information: a dimension with KL near zero for all inputs has collapsed to the prior. The *active-unit* count measures the same through the encoder means: a unit is active if $`\mathrm{Var}_x(\mathbb E_q[z_i\mid x])`$ exceeds a small threshold such as $0.01$. This statistic measures variation in posterior means. It can miss information carried by the posterior scale. For example, two input classes can both have posterior mean zero while one has standard deviation $0.2$ and the other has standard deviation $2$. The variance of the means is zero, yet the magnitude of a draw from the latent carries some class information.
+The trick needs two things: a differentiable $f$, and a distribution that can be written as a smooth function of fixed noise. A discrete $z$ has no such form. If $\mu$ moves a little, a drawn class either stays the same or jumps.
 
-For VQ-VAE, the analogue is codebook usage. If code $k$ is selected with frequency $\pi_k$, the usage perplexity $\exp(-\sum_k\pi_k\log\pi_k)$ is the effective number of codes. A codebook of 512 entries with perplexity 40 is mostly unused, which wastes capacity and limits reconstruction quality. Dead codes arise because codebook vectors far from any encoder output are never selected and never updated. Remedies include initializing codes from encoder outputs (k-means), resetting dead codes to recent encoder outputs, exponential-moving-average codebook updates, lower-dimensional or normalized code lookups, and replacing the learned codebook by fixed scalar quantization (FSQ), which avoids the collapse mechanism entirely.
+### Two gradient estimators with very different variances
 
-### A worked investigation: a VAE with sharp reconstructions and poor samples
+There is an older estimator that needs no derivative of $f$ at all. Differentiate the density instead of the sample. Because $\nabla q=q\nabla\log q$,
 
-A candidate's VAE reconstructs test images well, but samples from the prior are incoherent. The interviewer asks why both can be true. Good reconstructions mean the decoder can map encoder outputs to images; poor samples mean that prior draws land where the decoder has not learned to produce images. This happens when the aggregate posterior $q(z)=\mathbb E_x[q(z\mid x)]$ does not match the prior: the encodings occupy a small or irregular region, and much of the prior's mass lies in "holes". The KL term per example penalizes each $q(z\mid x)$, not the mismatch of the aggregate, so a small $\beta$ or a weak KL weight produces exactly this symptom.
+```math
+\nabla_\phi\int f(z)q_\phi(z)\thinspace dz=\int f(z)\nabla_\phi q_\phi(z)\thinspace dz=\mathbb E_{z\sim q_\phi}\big[f(z)\thinspace\nabla_\phi\log q_\phi(z)\big].
+```
 
-A diagnosis plan: plot or summarize the aggregate posterior against the prior (for example, compare the covariance of encoder means with the identity), decode interpolations between encodings and samples from the fitted aggregate distribution to see whether the holes explain the failures, and measure the KL per dimension. Interventions include increasing $\beta$ toward 1, learning a richer prior (a mixture or an autoregressive prior over latents, as in VQ-VAE with a PixelCNN or Transformer prior), or fitting a second-stage density model to the encodings. The decision criterion should be sample quality and held-out likelihood together, since either alone can be optimized at the expense of the other.
+This is the **score-function estimator**, called REINFORCE in reinforcement learning. For $q=\mathcal N(\mu,1)$ the derivative of $\log q=-\frac12(z-\mu)^2+\text{const}$ with respect to $\mu$ is $z-\mu$. So the estimate is $f(z)(z-\mu)$.
+
+Compare the two for $f(z)=z^2$ at $\mu=0$, where the true derivative is 0. The reparameterized estimate is $2z=2\epsilon$, with variance 4. The score-function estimate is $z^2\cdot z=\epsilon^3$, with variance $\mathbb E[\epsilon^6]=15$. (The even moments of a standard Gaussian are $1,\ 3,\ 15$ for the powers 2, 4 and 6.) Both are right on average. The second is almost four times noisier.
+
+In many dimensions the difference becomes dramatic. The program uses $f(z)=\Vert z\Vert^2$ with $\mu=0.5$ in each of $d$ coordinates, and asks only for the derivative with respect to the first coordinate, whose true value is 1.
+
+```python
+# Two unbiased estimates of one gradient: how the noise grows with the dimension.
+import numpy as np
+
+print("   d   variance, pathwise   variance, score function   with mean baseline")
+for d in (1, 10, 100):
+    eps = np.random.default_rng(d).normal(size=(200_000, d))
+    z = 0.5 + eps                                     # z ~ N(0.5, I), f(z) = |z|^2
+    f = (z**2).sum(1)
+    pathwise = 2 * z[:, 0]                            # estimates of d/d mu_1 = 1
+    score = f * eps[:, 0]
+    baseline = (f - 1.25 * d) * eps[:, 0]             # E f = d (0.25 + 1)
+    for estimate in (pathwise, score, baseline):
+        assert abs(estimate.mean() - 1) < 5 * estimate.std() / np.sqrt(len(eps))
+    print(f"{d:4d} {pathwise.var():16.2f} {score.var():24.1f} {baseline.var():22.1f}")
+```
+
+| $d$ | Pathwise (reparameterized) | Score function | Score function with mean baseline |
+|---|---|---|---|
+| 1 | 3.99 | 18.8 | 12.2 |
+| 10 | 3.99 | 243.3 | 38.4 |
+| 100 | 4.00 | 16,434.6 | 310.5 |
+
+The pathwise estimate looks at the slope of $f$ in the first coordinate only. The other 99 coordinates do not matter. The score-function estimate multiplies the *whole* value of $f$, which contains the noise of all coordinates, by the noise of the first one. Subtracting the average of $f$, a **baseline**, removes the largest part of this and keeps the estimate unbiased, but it remains far noisier. This is why VAEs with continuous latents are easy to train with one sample per image.
+
+### A VAE without a framework
+
+We now put the pieces together for a model with a known answer. The data are points in the plane. The latent is one number, the decoder is $\mathcal N(zw,\sigma^2I)$ with a vector $w\in\mathbb R^2$, and the encoder is $\mathcal N(v^\top x,s^2)$. This is a VAE in which both networks are linear. The model for $x$ is Gaussian with covariance $ww^\top+\sigma^2I$. It is known as probabilistic PCA. Its best parameters are known: if the data covariance has the eigenvalues $\lambda_1>\lambda_2$, then $w$ points along the first eigenvector, $\sigma^2=\lambda_2$, and $\Vert w\Vert^2=\lambda_1-\lambda_2$. Then the model covariance has exactly the eigenvalues $\lambda_1$ and $\lambda_2$ of the data. The posterior variance is $\sigma^2/(\Vert w\Vert^2+\sigma^2)=\lambda_2/\lambda_1$.
+
+The program computes all gradients by hand. Follow the line `d_z`: it is the derivative of the loss with respect to the sample. From there one path goes to $\mu$ with the factor 1, and one to the log-variance $c$ with the factor $\frac{\partial z}{\partial c}=\frac12e^{c/2}\epsilon$. That is the whole reparameterization trick.
+
+```python
+# A VAE without a framework: all gradients by hand, compared with the exact answer.
+import numpy as np
+
+
+def negative_elbo_and_grads(p, x, eps):
+    """x: (n, 2). Decoder N(z w, s2 I), encoder N(x v, e^c). p = (w, log s2, v, c)."""
+    w, log_s2, v, c = p[:2], p[2], p[3:5], p[5]
+    s2, std, n = np.exp(log_s2), np.exp(c / 2), len(x)
+    mu = x @ v
+    z = mu + std * eps                                # reparameterized sample
+    error = x - z[:, None] * w
+    loss = np.mean((error**2).sum(1) / (2 * s2) + np.log(2 * np.pi * s2)
+                   + 0.5 * (mu**2 + std**2 - c - 1))
+    d_z = -(error @ w) / s2                           # d loss / d z, per example
+    d_mu = d_z + mu                                   # dz/dmu = 1, plus the KL term
+    d_w = -(z[:, None] * error).mean(0) / s2
+    d_log_s2 = np.mean(1 - (error**2).sum(1) / (2 * s2))
+    d_v = (x * d_mu[:, None]).mean(0)
+    d_c = np.mean(d_z * eps * std / 2) + 0.5 * (std**2 - 1)
+    return loss, np.array([*d_w, d_log_s2, *d_v, d_c])
+
+
+rng = np.random.default_rng(6)
+true_cov = np.array([[2.0, 1.2], [1.2, 1.5]])
+data = rng.multivariate_normal([0, 0], true_cov, size=4000)
+data -= data.mean(0)
+# Check the hand-made gradient against finite differences.
+p, eps = rng.normal(size=6), rng.normal(size=4000)
+grad = negative_elbo_and_grads(p, data, eps)[1]
+numeric = [(negative_elbo_and_grads(p + h, data, eps)[0]
+            - negative_elbo_and_grads(p - h, data, eps)[0]) / 2e-5
+           for h in 1e-5 * np.eye(6)]
+assert np.allclose(grad, numeric, atol=1e-6)
+p, m, v = np.array([0.1, 0.1, 0.0, 0.0, 0.0, 0.0]), np.zeros(6), np.zeros(6)
+for t in range(1, 6001):                              # Adam with a falling step size
+    x = data[rng.integers(0, 4000, 200)]
+    g = negative_elbo_and_grads(p, x, rng.normal(size=200))[1]
+    m, v = 0.9 * m + 0.1 * g, 0.999 * v + 0.001 * g**2
+    p -= 0.02 * (1 - t / 6000) * m / (1 - 0.9**t) / (np.sqrt(v / (1 - 0.999**t)) + 1e-8)
+lam, vec = np.linalg.eigh(data.T @ data / 4000)       # lam[0] < lam[1]
+w, s2 = p[:2], np.exp(p[2])
+bound = -np.mean([negative_elbo_and_grads(p, data, rng.normal(size=4000))[0]
+                  for _ in range(200)])
+exact = -0.5 * (np.log(lam).sum() + 2 * np.log(2 * np.pi) + 2)
+print("                 learned     exact optimum")
+print(f"noise variance  {s2:8.4f}  {lam[0]:12.4f}")
+print(f"squared length  {w @ w:8.4f}  {lam[1] - lam[0]:12.4f}")
+print(f"direction match {abs(w @ vec[:, 1]) / np.sqrt(w @ w):8.4f}  {1:12.4f}")
+print(f"encoder var     {np.exp(p[5]):8.4f}  {lam[0] / lam[1]:12.4f}")
+print(f"ELBO per point  {bound:8.4f}  {exact:12.4f}  (= mean log-likelihood)")
+assert abs(bound - exact) < 0.005
+```
+
+| Quantity | Learned with noisy gradients | Exact optimum |
+|---|---|---|
+| Noise variance $\sigma^2$ | 0.5200 | 0.5178 |
+| $\Vert w\Vert^2$ | 2.5103 | 2.5013 |
+| Direction of $w$, cosine with the first eigenvector | 1.0000 | 1 |
+| Encoder variance | 0.1732 | 0.1715 |
+| ELBO per point | -3.0622 | -3.0613, the best mean log-likelihood |
+
+The bound reaches the exact log-likelihood. This is possible here because the true posterior is Gaussian with a mean that is linear in $x$, so the encoder can represent it exactly. With a neural decoder it usually cannot.
+
+### Amortized inference and its two gaps
+
+Classical variational inference solves a new optimization problem for each observation: find the best $q$ for this $x$. A VAE trains one encoder that returns a good $q$ for every $x$ in one pass. The cost of inference is spread over all examples, like a debt that is paid in small parts. This is called **amortized inference**.
+
+The total gap $D_{\mathrm{KL}}(q_\phi(z\mid x)\Vert p_\theta(z\mid x))$ has two causes (Cremer, Li and Duvenaud, 2018). First, the true posterior may not be a Gaussian with independent coordinates. Even the best member of our family then differs from it. This is the **approximation gap**. Second, the encoder may not return the best member for this particular $x$. This is the **amortization gap**. Cremer and coauthors found that the second cause is often the more important one.
+
+The remedies are different. Richer families reduce the first gap, for example posteriors built with a normalizing flow. A larger encoder reduces the second one. So does **semi-amortized inference** (Kim et al., 2018): start from the encoder's answer and improve it with a few gradient steps for this example. The section "Inference gaps and gradient estimators" measures both gaps.
+
+### The price of a mean-field posterior
+
+An encoder with independent coordinates is called **mean-field**. What does it cost if the true posterior has correlated coordinates? Take two latent variables whose posterior is Gaussian with mean zero, variances 1 and correlation $\rho$:
+
+```math
+\Sigma=\begin{pmatrix}1&\rho\cr\rho&1\end{pmatrix},\qquad
+\Lambda=\Sigma^{-1}=\frac1{1-\rho^2}\begin{pmatrix}1&-\rho\cr-\rho&1\end{pmatrix}.
+```
+
+$\Lambda$ is called the precision matrix. Let $q$ have the variances $v_1$ and $v_2$ and no correlation. For two Gaussians with mean zero in two dimensions,
+
+```math
+D_{\mathrm{KL}}(q\Vert p)=\tfrac12\big(\Lambda_{11}v_1+\Lambda_{22}v_2-2-\log\det\Lambda-\log v_1-\log v_2\big).
+```
+
+The derivative with respect to $v_1$ is $\frac12(\Lambda_{11}-1/v_1)$, so the best choice is $v_1=1/\Lambda_{11}=1-\rho^2$. We put this in. The first two terms become $1+1$ and cancel the $-2$:
+
+```math
+\mathrm{KL}_{\min}=\tfrac12\Big(\log\Lambda_{11}+\log\Lambda_{22}-\log\det\Lambda\Big)=-\tfrac12\log(1-\rho^2),
+```
+
+where we used $\Lambda_{11}=\Lambda_{22}=\frac1{1-\rho^2}$ and $\det\Lambda=\frac1{1-\rho^2}$.
+
+At $\rho=0.9$ the gap is $0.83$ nats, at $\rho=0.99$ it is $1.96$ nats. No training can remove it. Look also at the fitted variance $1-\rho^2=0.19$ for $\rho=0.9$. The true variance of each coordinate is 1. The fit is far too certain. This is the mode-seeking direction of the KL at work: the guide must stay inside the narrow diagonal cloud of the posterior, so it shrinks.
+
+In a VAE the decoder can react. It can choose a representation in which the posterior has almost independent coordinates, because then the bound is tighter. This is one reason why VAE latents sometimes look nicely separated although nothing in the loss asks for it.
 
 ### Executable VAE checks
+
+The program checks the statements of the last sections: the exact bound on the linear-Gaussian model, the gap, the mean-field price, the two variances, and the importance-weighted bounds that we introduce later.
 
 ```python
 # VAE derivation checks: exact ELBO, mean-field gap, estimator variance, IWAE monotonicity.
@@ -293,130 +862,250 @@ def vae_derivation_checks():
 vae_derivation_checks()
 ```
 
-The ELBO, KL and mean-field results are exact; the estimator-variance and IWAE checks are seeded Monte Carlo estimates whose ordering is many standard errors apart.
+The bound, the gap and the mean-field price are exact calculations. The variances and the last three numbers are Monte Carlo estimates with a fixed seed. The three bounds $-4.079$, $-2.006$ and $-1.954$ use 1, 10 and 100 samples from the prior as a guide. They rise towards the exact value $-1.9487$.
 
-## Theory in depth: divergences, collapse, estimators, hierarchies, tokenizers and evaluation
+### Variants
 
-The sections above define the objects; this part derives the results an expert interviewer uses to test whether a candidate understands why the objects behave as they do. It covers which divergence each family of models minimises and what that implies for mode coverage, the exact solution of a linear VAE (which explains posterior collapse and gives the rate–distortion curve in closed form), the gaps of amortised inference and the variance of gradient estimators, hierarchical VAEs, discrete tokenizers as vector quantisers, and the estimators used to evaluate generative models. Each claim that can be tested on a CPU is followed by a laboratory, and every number quoted is printed by it.
+**Conditional VAEs** give side information $c$ to all parts: the encoder $q_\phi(z\mid x,c)$, the decoder $p_\theta(x\mid z,c)$, and often a learned prior $p(z\mid c)$. The latent then describes what $c$ does not determine. A typical use is the prediction of future paths. A car in front of a junction may turn left or go straight. A regression with squared error predicts the average, a path into the middle of the junction, for the same reason that averages of images are blurry. In a conditional VAE the latent chooses one of the possible futures, and the decoder draws this one.
 
-### What each family minimises
+**Hierarchical VAEs** use several layers of latents. They have their own section below. Diffusion models can be seen as hierarchical VAEs with a fixed encoder and very many layers (Chapter 24).
 
-Maximum likelihood minimises the forward KL divergence. For data drawn from $p_{\text{data}}$,
+**Sequence VAEs** encode a sentence or a time series into a latent vector and decode it with a recurrent network or a Transformer (Bowman et al., 2015). They suffer often from posterior collapse, because the decoder already sees the earlier words.
+
+**A VAE over time** has one latent per time step and a prior that depends on the past, $p(z_t\mid z_{< t},\text{action})$. The bound is then a sum over time: reconstruct each observation, and pay the divergence between the guide, which has seen the new observation, and the prediction, which has not. World models for reinforcement learning such as Dreamer are trained in this way (Chapter 30). The KL term has a direct meaning there: it is the surprise that the new observation brings.
+
+**Set VAEs** encode a set of elements with an encoder whose output does not depend on their order (Chapter 13). The decoder returns a set, and the loss must not depend on the order either. It first matches the generated elements to the true ones, for example with the Hungarian algorithm, or it sums the distances to the nearest neighbours in both directions, which is the Chamfer distance.
+
+## Does the model use its latent variable?
+
+### Posterior collapse
+
+Return to the boxes, but now the hidden coin is thrown *twice*, and we see the pair $(x_1,x_2)$. Two heads have the probability $\frac12\cdot\frac1{16}+\frac12\cdot\frac9{16}=0.3125$, and so do two tails. Each mixed pair has $\frac12\cdot\frac3{16}+\frac12\cdot\frac3{16}=0.1875$. The two results are correlated: if the first is heads, we probably have box 1, and the second is probably heads too.
+
+Two different models describe these data perfectly.
+
+*Model A uses the box.* It draws $z$ and then both results independently given $z$. After two heads the posterior says box 1 with probability $\frac{9/32}{10/32}=0.9$. The prior term for this pair is $0.9\log\frac{0.9}{0.5}+0.1\log\frac{0.1}{0.5}=0.368$ nats. For a mixed pair the posterior stays at one half, and the prior term is 0. The average over all pairs is $0.625\cdot0.368=0.230$ nats.
+
+*Model B ignores the box.* Its decoder is autoregressive. It draws $x_1$ with probability $1/2$, and then $x_2$ equal to $x_1$ with probability $0.3125/0.5=0.625$. It never looks at $z$. The posterior is then equal to the prior, the prior term is zero, and the bound is tight.
+
+Both models give every pair the same probability, so both reach the same ELBO, $-1.355$ nats per pair, which is minus the entropy of the data. Nothing in the objective prefers A. This situation, in which the posterior is equal to the prior and the latent carries no information, is called **posterior collapse**. If the decoder can model the data alone, a VAE has no reason to pay for the latent. And if the encoder is imperfect, model A pays an additional gap that model B avoids. Then collapse is *better* for the bound.
+
+A second road leads to collapse even with a weak decoder. If the assumed pixel noise is large, the reconstruction gains little from a precise latent, and the price is not worth it. We solve this case exactly below.
+
+**How to see it.** The prior term is close to zero, for all inputs or for single coordinates. Or the encoder means do not change from input to input. Or an exchange of the latents changes nothing in the output. The next sections define these tests.
+
+**Remedies** change the path of the optimization, the objective, or the decoder.
+
+*KL annealing*, also called warm-up, starts with the weight 0 for the prior term and raises it slowly to 1. The latent becomes useful before it has to be paid for (Bowman et al., 2015).
+
+*Free bits* (Kingma et al., 2016) make the first $\lambda$ nats of a group of latent coordinates free. The code averages the KL of each group over the batch and puts $`\max(\lambda,\overline{\mathrm{KL}}_j)`$ into the loss. Below the threshold this is a constant, its gradient is zero, and there is no pressure to remove information. The order matters. Take one group, two examples with 0 and 2 nats, and $\lambda=1$. Averaging first gives $\max(1,1)=1$. Clipping each example first gives $(1+2)/2=1.5$, and a different gradient for the second example. State in a report which version was used.
+
+*A weaker decoder* must ask the latent. One can limit how far it looks back, or hide a part of the earlier words or pixels during training (word dropout). Chen et al. (2016) use this on purpose: a decoder that models only local texture leaves the global structure to the latent.
+
+*Other options* are connections from $z$ to every layer of the decoder; several encoder updates per decoder update; and $\delta$-VAEs (Razavi et al., 2019), which choose a family of posteriors that cannot come closer to the prior than a fixed distance $\delta$.
+
+A remedy costs something. Free bits change the objective, and a weaker decoder is a weaker model. Ask first whether the latent is needed at all. For pure density modelling, model B is as good as model A. If you want a representation or control over the output, then the latent must carry information.
+
+### Measuring posterior collapse and codebook use
+
+*KL per coordinate.* Average $\frac12(\mu_j^2+\sigma_j^2-\log\sigma_j^2-1)$ over the data for each coordinate $j$. A coordinate near zero has collapsed.
+
+*Active units* (Burda et al., 2015). Coordinate $j$ counts as active if the encoder mean varies between inputs, $`\mathrm{Var}_x(\mathbb E_q[z_j\mid x])>0.01`$. This test looks at means only and can miss information that is stored in the spread. Suppose two classes both have posterior mean 0, but standard deviations 0.2 and 2. The variance of the means is zero. Still, one draw of $z$ tells us something: a value like 3 can hardly come from the first class.
+
+*Codebook perplexity.* Later we meet models whose latent is an entry of a list, the codebook. If entry $k$ is chosen with frequency $\pi_k$, then
 
 ```math
-\mathbb E_{p_{\text{data}}}[-\log p_\theta(x)]=H(p_{\text{data}})+\mathrm{KL}(p_{\text{data}}\Vert p_\theta),
+\exp\Big(-\sum_k\pi_k\log\pi_k\Big)
 ```
 
-and the entropy does not depend on $\theta$. Autoregressive models and flows minimise this exactly; VAEs minimise an upper bound on it; diffusion models minimise a bound that, as shown below and in Chapter 24, is a weighted integral of score errors. GANs minimise other divergences: the Jensen–Shannon divergence at the optimal discriminator of the minimax game, an $f$-divergence in the $f$-GAN family, the Wasserstein-1 distance in the WGAN, and with the non-saturating generator loss a combination that contains the reverse KL $\mathrm{KL}(p_\theta\Vert p_{\text{data}})$ (Chapter 23 derives each).
+is the effective number of entries in use. If four entries are used equally often and the others never, the entropy is $\log4$ and the perplexity is 4. A codebook with 512 entries and perplexity 40 is mostly wasted.
 
-The direction of a KL divergence decides what a model of limited capacity sacrifices. Fit a single Gaussian $q=\mathcal N(m,s^2)$ to a target $p$. Under the forward KL, only the cross-entropy term depends on $q$,
+### Laboratory: a strong decoder on digits
 
-```math
-\mathrm{KL}(p\Vert q)=-H(p)+\tfrac12\log(2\pi s^2)+\frac{\mathbb E_p[(x-m)^2]}{2s^2},
-```
-
-and setting the derivatives to zero gives $m=\mathbb E_p[x]$ and $`s^2=\mathrm{Var}_p(x)`$: the forward KL matches moments. Because the expectation is under $p$, any region where $p$ has mass and $q$ has almost none is penalised without bound, so the fit must cover every mode, and when one Gaussian cannot cover two separated modes it puts mass between them. The reverse KL, $\mathrm{KL}(q\Vert p)=\mathbb E_q[\log q-\log p]$, averages under $q$; it is unbounded where $q$ has mass and $p$ has none, and indifferent to regions of $p$ that $q$ ignores, so the fit locks onto one mode. For a mixture $p=\frac12\mathcal N(-2,0.5^2)+\frac12\mathcal N(2,0.5^2)$, the forward fit is $\mathcal N(0,4.25)$ (variance $0.25$ within components plus $4$ between them), and a reverse fit that sits on one component has $p\approx q/2$ wherever $q$ has mass, hence $\mathrm{KL}(q\Vert p)\approx\log2$.
-
-The Jensen–Shannon divergence is symmetric and bounded by $\log2$, so neither argument applies, and the textbook statement that "GANs drop modes because of the divergence they minimise" needs care. In the laboratory the global JS minimiser on this mixture is the broad, covering fit (JS 0.201), close to the forward-KL fit, but there is also a local minimum on a single mode (JS 0.216) where a gradient method started off-centre stops. Mode dropping in GANs is better explained by the non-saturating loss, whose divergence contains the reverse KL, and by the game dynamics (Chapter 23), than by the minimiser of JS.
-
-**The Fisher divergence and the bridge to diffusion.** Score matching minimises the Fisher divergence $F(p\Vert q)=\frac12\mathbb E_p\Vert\nabla\log p-\nabla\log q\Vert^2$, which does not involve the normalising constant of $q$ (Chapter 24). Its link to the KL divergence is an identity worth deriving. Let $p_t$ and $q_t$ be $p$ and $q$ convolved with $\mathcal N(0,tI)$, so both satisfy the heat equation $\partial_tp_t=\frac12\Delta p_t$. Differentiating under the integral and integrating by parts, with boundary terms assumed to vanish,
-
-```math
-\frac{d}{dt}\mathrm{KL}(p_t\Vert q_t)=\int\tfrac12\Delta p_t\log\frac{p_t}{q_t}-\int\frac{p_t}{q_t}\tfrac12\Delta q_t
-=-\tfrac12\int p_t\thinspace\nabla\log\frac{p_t}{q_t}\cdot\big(\nabla\log p_t-\nabla\log q_t\big)=-F(p_t\Vert q_t).
-```
-
-Under mild moment conditions both distributions approach the same increasingly wide Gaussian, so $\mathrm{KL}(p_t\Vert q_t)\to0$ as $t\to\infty$, and integrating gives $\mathrm{KL}(p\Vert q)=\int_0^\infty F(p_t\Vert q_t)\thinspace dt$. Matching scores at every noise level, with the right weighting, is therefore maximum likelihood; this is the reason a diffusion model trained by denoising score matching across noise levels has a likelihood bound (Chapter 24 derives the discrete-time and continuous-time versions).
-
-| Family | What training minimises | Consequence |
-|---|---|---|
-| Autoregressive, flow | $\mathrm{KL}(p_{\text{data}}\Vert p_\theta)$ exactly | Mass covering; exact likelihood |
-| VAE | Upper bound on the forward KL (gap = posterior KL) | Covering, plus blur from the decoder likelihood |
-| GAN (minimax / non-saturating / WGAN / $f$-GAN) | JS / $\mathrm{KL}(p_\theta\Vert p_{\text{data}})-2\mathrm{JS}$ / $W_1$ / $D_f$ | Sharp samples; non-saturating loss is mode seeking |
-| Score-based EBM | Fisher divergence | No normaliser needed; blind to the relative mass of separated modes |
-| Diffusion | Weighted integral of Fisher divergences across noise levels (a KL bound for the ELBO weighting) | Covering at the likelihood weighting; other weightings trade likelihood for sample quality |
-| NCE | Logistic loss of data against noise | Density ratio; quality depends on the noise distribution |
-
-The Fisher divergence's blindness deserves a sentence: for two well-separated modes, the score inside each mode does not depend on the mixture weights, so a model with the right shapes and the wrong weights has a near-zero Fisher divergence. Annealing over noise levels fixes this because at large noise the modes overlap and their weights affect the score.
+We train VAEs on 1,400 images of handwritten digits with 8 by 8 pixels, made black and white, and test on 397 others. The latent has 8 coordinates. We compare two decoders. In the first, the pixels are independent once $z$ is known. In the second, each pixel may also look at the earlier pixels, through masked weights as in PixelCNN. Then we try three remedies on the second decoder. The estimate of $\log p(x)$ uses 500 importance samples per image. The *probe* is a linear classifier that predicts the digit from the encoder means, a test of what the latent knows. The *swap loss* says how many nats of $\log p(x\mid z)$ we lose if we give the decoder the latent of another image.
 
 ```python
-# Divergences: fitting one Gaussian to a two-component mixture by forward KL, reverse KL and Jensen-Shannon.
-def divergence_fits():
-    import numpy as np
-    from scipy.optimize import minimize
-    from scipy.stats import norm
-    xg = np.linspace(-12, 12, 24001); dx = xg[1] - xg[0]
-    p = 0.5 * norm.pdf(xg, -2, 0.5) + 0.5 * norm.pdf(xg, 2, 0.5)          # modes at -2 and +2, std 0.5
-    def q_of(th): return norm.pdf(xg, th[0], np.exp(th[1]))
-    def kl(a, b): m = a > 1e-300; return np.sum(a[m] * (np.log(a[m]) - np.log(np.maximum(b[m], 1e-300)))) * dx
-    def js(a, b): mix = 0.5 * (a + b); return 0.5 * kl(a, mix) + 0.5 * kl(b, mix)
-    opts = dict(method='Nelder-Mead', options={'xatol': 1e-8, 'fatol': 1e-12})
-    fits = {'forward KL(p||q)': minimize(lambda th: kl(p, q_of(th)), [0.3, 0.0], **opts).x,
-            'reverse KL(q||p)': minimize(lambda th: kl(q_of(th), p), [0.3, 0.0], **opts).x,
-            'JS, start (0.3, 1)': minimize(lambda th: js(p, q_of(th)), [0.3, 0.0], **opts).x,
-            'JS, start (0, 1.5)': minimize(lambda th: js(p, q_of(th)), [0.0, np.log(1.5)], **opts).x}
-    for name, th in fits.items():
-        q = q_of(th)
-        print(f"{name:19s}: mean {th[0]:+.3f}, std {np.exp(th[1]):.3f}, q-mass in the gap |x|<1 {np.sum(q[np.abs(xg) < 1]) * dx:.3f}, "
-              f"forward KL {kl(p, q):.3f}, reverse KL {kl(q, p):.3f}, JS {js(p, q):.3f}")
-    print(f"p-mass in the gap |x|<1: {np.sum(p[np.abs(xg) < 1]) * dx:.3f}")
-    th_f = fits['forward KL(p||q)']
-    assert abs(th_f[0]) < 1e-3 and abs(np.exp(th_f[1]) - np.sqrt(4.25)) < 1e-3    # moment matching: variance 0.25 + 4
-    assert abs(abs(fits['reverse KL(q||p)'][0]) - 2) < 0.01 and abs(kl(q_of(fits['reverse KL(q||p)']), p) - np.log(2)) < 1e-3
-    assert js(p, q_of(fits['JS, start (0, 1.5)'])) < js(p, q_of(fits['JS, start (0.3, 1)']))
-divergence_fits()
+# A VAE on 8x8 digits whose decoder may also look at the earlier pixels.
+import math
+import numpy as np
+import torch
+import torch.nn as nn
+from sklearn.datasets import load_digits
+from sklearn.linear_model import LogisticRegression
+
+torch.set_num_threads(4)
+digits_x, digits_y = load_digits(return_X_y=True)
+order = np.random.default_rng(2201).permutation(len(digits_x))
+bits = torch.tensor((digits_x >= 8)[order], dtype=torch.float32)
+labels = digits_y[order]
+train_x, test_x = bits[:1400], bits[1400:]
+
+
+class DigitVAE(nn.Module):
+    def __init__(self, context, z_dim=8, hidden=256):
+        super().__init__()
+        self.encoder = nn.Sequential(
+            nn.Linear(64, 128), nn.ReLU(), nn.Linear(128, 2 * z_dim))
+        self.from_z = nn.Linear(z_dim, hidden)
+        self.into = nn.Parameter(0.05 * torch.randn(hidden, 64))
+        self.out = nn.Parameter(0.05 * torch.randn(64, hidden))
+        self.skip = nn.Parameter(torch.zeros(64, 64))
+        self.bias = nn.Parameter(torch.zeros(64))
+        # Hidden unit h sees the first limit[h] pixels. Pixel i listens only
+        # to hidden units with limit < i, so it never sees itself or the future.
+        limit = torch.randint(1, 64, (hidden,))
+        pixel = torch.arange(1, 65)
+        see = (pixel[None, :] <= limit[:, None]).float()
+        self.register_buffer("into_mask", see if context else 0 * see)
+        listen = (limit[None, :] < pixel[:, None]).float()
+        self.register_buffer("out_mask", listen if context else 1 + 0 * listen)
+        earlier = torch.tril(torch.ones(64, 64), -1)
+        self.register_buffer("skip_mask", earlier if context else 0 * earlier)
+
+    def posterior(self, x):
+        mu, logvar = self.encoder(x).chunk(2, -1)
+        return mu, logvar.clamp(-8, 4)
+
+    def log_px_given_z(self, x, z, seen=None):
+        seen = x if seen is None else seen
+        h = torch.relu(seen @ (self.into * self.into_mask).T + self.from_z(z))
+        logits = h @ (self.out * self.out_mask).T + self.bias
+        logits = logits + seen @ (self.skip * self.skip_mask).T
+        return -nn.functional.binary_cross_entropy_with_logits(
+            logits, x.expand_as(logits), reduction="none").sum(-1)
+
+    def terms(self, x, hide=0.0):
+        mu, logvar = self.posterior(x)
+        z = mu + torch.exp(0.5 * logvar) * torch.randn_like(mu)
+        kl = 0.5 * (mu**2 + logvar.exp() - logvar - 1)
+        seen = x * (torch.rand_like(x) >= hide)
+        return self.log_px_given_z(x, z, seen), kl
+
+    @torch.no_grad()
+    def log_px(self, x, samples=500):
+        """Importance-weighted estimate of log p(x)."""
+        mu, logvar = self.posterior(x)
+        q = torch.distributions.Normal(mu, torch.exp(0.5 * logvar))
+        prior = torch.distributions.Normal(0.0, 1.0)
+        z = q.sample((samples,))
+        log_w = (self.log_px_given_z(x, z) + prior.log_prob(z).sum(-1)
+                 - q.log_prob(z).sum(-1))
+        return (torch.logsumexp(log_w, 0) - math.log(samples)).mean().item()
+
+
+def train_digit_vae(context, seed, free=0.0, warmup=0, hide=0.0, epochs=100):
+    torch.manual_seed(seed)
+    model = DigitVAE(context)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=0.05)
+    step = 0
+    for epoch in range(epochs):
+        for index in torch.randperm(1400).split(50):
+            rec, kl = model.terms(train_x[index], hide)
+            # Free bits: average over the batch first, then clip each coordinate.
+            kl_term = kl.mean(0).clamp(min=free).sum()
+            beta = min(1.0, step / warmup) if warmup else 1.0
+            loss = -rec.mean() + beta * kl_term
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+            step += 1
+    return model
+
+
+@torch.no_grad()
+def digit_report(model):
+    rec, kl = model.terms(test_x)
+    mu_train, mu_test = model.posterior(train_x)[0], model.posterior(test_x)[0]
+    probe = LogisticRegression(max_iter=2000).fit(mu_train, labels[:1400])
+    # Swap test: use the latent of another test image and see what is lost.
+    kept = model.log_px_given_z(test_x, mu_test)
+    swapped = model.log_px_given_z(test_x, mu_test.roll(1, 0))
+    return [rec.mean().item(), kl.sum(1).mean().item(), model.log_px(test_x),
+            probe.score(mu_test, labels[1400:]), (kept - swapped).mean().item()]
+
+
+settings = {"pixels independent given z": dict(context=False),
+            "sees earlier pixels": dict(context=True),
+            "  + KL warm-up": dict(context=True, warmup=1500),
+            "  + free bits, 0.6 each": dict(context=True, free=0.6),
+            "  + half of the pixels hidden": dict(context=True, hide=0.5)}
+digit_models, digit_results = {}, {}
+print("decoder                        log p(x|z)    KL  log p(x)  probe  swap loss")
+for name, options in settings.items():
+    models = [train_digit_vae(seed=s, **options) for s in range(3)]
+    rows = np.array([digit_report(m) for m in models])
+    digit_models[name], digit_results[name] = models[0], rows
+    rec, kl, log_px, accuracy, loss = rows.mean(0)
+    print(f"{name:30s} {rec:9.2f} {kl:6.2f} {log_px:8.2f}  {accuracy:.3f} {loss:9.1f}"
+          f"   sd: KL {rows[:, 1].std(ddof=1):.2f}, log p {rows[:, 2].std(ddof=1):.2f}")
+# The causal masks work: changing pixel 30 cannot change the terms of pixels 1-30.
+model = digit_models["sees earlier pixels"]
+a, b = test_x[:1].clone(), test_x[:1].clone()
+b[0, 29] = 1 - b[0, 29]
+path = model.out * model.out_mask @ (model.into * model.into_mask)
+assert torch.all(torch.triu(path) == 0)
 ```
+
+| Decoder (means over 3 seeds) | $\log p(x\mid z)$ | KL | $\log p(x)$ | Probe | Swap loss |
+|---|---|---|---|---|---|
+| Pixels independent given $z$ | -11.63 | 6.68 | -17.24 | 0.904 | 47.9 |
+| Sees earlier pixels | -14.81 | 2.31 | -16.81 | 0.842 | 8.0 |
+| Sees earlier pixels, KL warm-up | -12.28 | 5.17 | -16.85 | 0.849 | 26.0 |
+| Sees earlier pixels, 0.6 free nats per coordinate | -12.12 | 5.27 | -16.80 | 0.850 | 22.0 |
+| Sees earlier pixels, half of them hidden in training | -12.24 | 5.87 | -17.23 | 0.889 | 35.7 |
+
+The strong decoder has the better likelihood, and it uses its latent much less. The KL falls from 6.7 to 2.3 nats, and a wrong latent costs 8 nats instead of 48. This is a partial collapse. With this small network and data set we did not see a complete one.
+
+Now compare the second row with the third and fourth. Their likelihoods agree within 0.05 nats, but the KL is more than twice as large with a remedy. So the likelihood really does not tell whether the latent is used. Hiding pixels gives the most informative latent among the strong decoders, but it costs 0.4 nats of likelihood, because this decoder is not trained on complete pasts. The experiment is small: one data set, one architecture, three seeds. It shows the mechanism and not the size of the effect in other models.
+
+As a comparison, on the same split a model with independent pixels and no latent reaches $-25.30$ nats, and the restricted Boltzmann machine at the end of the chapter $-20.14$.
 
 ### The linear VAE solved: posterior collapse as an optimum, and the rate–distortion curve
 
-The clearest theory of posterior collapse comes from a VAE simple enough to solve (Lucas et al., 2019). Let the data be $x\sim\mathcal N(0,\Sigma)$ with eigenvalues $\lambda_1\ge\dots\ge\lambda_d$, the decoder $p(x\mid z)=\mathcal N(Wz,\sigma^2I)$ with fixed $\sigma^2$, the prior $\mathcal N(0,I)$, and the encoder $q(z\mid x)=\mathcal N(Vx,\mathrm{diag}(s^2))$. Weight the KL term by $\beta$. In the basis of the principal directions the objective separates, and Lucas et al. show the global optimum has this aligned form, so it suffices to solve one direction with data variance $\lambda$, decoder weight $w$, encoder weight $v$ and posterior variance $s^2$. Averaging over $x$ and the encoder noise,
+The second road to collapse can be calculated completely (Lucas et al., 2019). We use linear networks and a fixed noise level. The data are $x\sim\mathcal N(0,\Sigma)$. The eigenvalues $\lambda_1\ge\dots\ge\lambda_d$ of $\Sigma$ are the variances along the principal directions. The decoder is $\mathcal N(Wz,\sigma^2I)$, the encoder is $\mathcal N(Vx,\mathrm{diag}(s^2))$, and the KL term has the weight $\beta$. Lucas and coauthors show that a global optimum uses one latent coordinate per principal direction. So we may solve one direction alone: data variance $\lambda$, decoder weight $w$, encoder weight $v$, posterior variance $s^2$.
+
+*Step 1: write the loss.* With $z=vx+s\epsilon$ the reconstruction error is $x-wz=(1-wv)x-ws\epsilon$. Its average square is $\lambda(1-wv)^2+w^2s^2$. The mean of the posterior is $vx$ and has the average square $v^2\lambda$. So
 
 ```math
 -\mathcal L_\beta=\frac{\lambda(1-wv)^2+w^2s^2}{2\sigma^2}+\frac\beta2\big(v^2\lambda+s^2-\log s^2-1\big)+\text{const}.
 ```
 
-Setting the derivative with respect to $s^2$ to zero gives $s^2=\beta\sigma^2/(w^2+\beta\sigma^2)$, and with respect to $v$ gives $v=w/(w^2+\beta\sigma^2)$. Write $c=\beta\sigma^2$ and $u=w^2+c$, so that $1-wv=c/u$. Substituting and using $\beta/2=c/(2\sigma^2)$, every term collapses into
+*Step 2: the best encoder.* Write $c=\beta\sigma^2$. Setting the derivative with respect to $s^2$ to zero gives $\frac{w^2}{2\sigma^2}+\frac\beta2\big(1-\frac1{s^2}\big)=0$, so $s^2=\frac{c}{w^2+c}$. The derivative with respect to $v$ gives $-\frac{\lambda w(1-wv)}{\sigma^2}+\beta\lambda v=0$, so $v=\frac{w}{w^2+c}$.
+
+*Step 3: put them in.* Let $u=w^2+c$. Then $1-wv=c/u$ and $s^2=c/u$. We take the common factor $\frac{c}{2\sigma^2}$, which is $\frac\beta2$, out of all terms:
+
+```math
+-\mathcal L_\beta=\frac{c}{2\sigma^2}\Big[\frac{\lambda c}{u^2}+\frac{w^2}{u}+\frac{\lambda w^2}{u^2}+\frac cu-\log\frac cu-1\Big]+\text{const}.
+```
+
+The first and third term add up to $\lambda(c+w^2)/u^2=\lambda/u$. The second and fourth add up to $(w^2+c)/u=1$, which cancels the $-1$. What remains is
 
 ```math
 -\mathcal L_\beta=\frac{c}{2\sigma^2}\Big(\frac\lambda u+\log u-\log c\Big)+\text{const},\qquad u\ge c.
 ```
 
-The function $\lambda/u+\log u$ has its minimum at $u=\lambda$. If $\lambda>c$ that point is feasible and $w^2=\lambda-\beta\sigma^2$; if $\lambda\le c$ the constrained minimum is at $u=c$, which means $w=0$: the decoder ignores this latent dimension, $v=0$, and $s^2=1$, so the posterior equals the prior. Therefore
+*Step 4: the best decoder.* The function $\lambda/u+\log u$ has the derivative $-\lambda/u^2+1/u$ and its minimum at $u=\lambda$. But $u=w^2+c$ cannot be smaller than $c$. If $\lambda>c$, the minimum is allowed, and $w^2=\lambda-c$. If $\lambda\le c$, the function rises for all allowed $u$, the best choice is $u=c$, and then $w=0$, $v=0$ and $s^2=1$. The decoder ignores this coordinate, and the posterior is the prior. Together, with $(a)^+=\max(a,0)$,
 
 ```math
 w_i^2=\big(\lambda_i-\beta\sigma^2\big)^+,\qquad s_i^2=\min\Big(1,\frac{\beta\sigma^2}{\lambda_i}\Big).
 ```
 
-**Posterior collapse is the optimum, not a failure of optimisation**, for every direction whose data variance is below $\beta\sigma^2$: encoding that direction costs more rate than the reconstruction gain is worth under the assumed noise level. Raising $\beta$ or the decoder variance switches off more directions; the cure for collapse that comes from this mechanism is a smaller $\beta\sigma^2$ (a smaller fixed noise level, or a learned one). Lucas et al. also prove that in the linear case the ELBO adds no spurious local maxima to those of the marginal likelihood, and report that the noise level predicts collapse in deep Gaussian VAEs as well. Collapse can also arise from optimisation: He et al. (2019) show that early in training the encoder lags behind the decoder's moving posterior, so the decoder learns to ignore an uninformative latent before the encoder catches up, and that updating the encoder to convergence before each decoder step ("aggressive" inference-network training) avoids it. With a powerful autoregressive decoder, the third mechanism of the earlier section applies: the decoder needs no latent at all.
+**Posterior collapse is here the optimum and not a failure of the training**, for every direction whose variance is at most $\beta\sigma^2$. To encode this direction costs more nats than the better reconstruction is worth, *under the assumed noise*. A larger $\beta$ or a larger $\sigma^2$ switches more directions off. The cure is a smaller $\beta\sigma^2$, or a learned noise level. Lucas and coauthors also prove that the linear ELBO has no additional bad local maxima compared with the exact likelihood, and they find that the observation noise helps to explain collapse in deep Gaussian VAEs as well.
 
-**The rate and the distortion in closed form.** At the optimum, the rate (the KL term) and the expected squared reconstruction error of an active direction are
+Later work derives such thresholds more generally. Li et al. (2025) find in a stability analysis that the collapsed solution takes over when the decoder variance exceeds the largest eigenvalue of the data covariance, in agreement with our formula for $\beta=1$. Doutsas and Figliuzzi (2026) derive a critical $\beta$ for other latent distributions and likelihoods with affine decoders, which can be computed before training. Both are preprints.
+
+Collapse can also have dynamic causes. He et al. (2019) observe that early in training the encoder lags behind the posterior of the changing decoder. The latent is then a bad source of information, and the decoder learns to ignore it before the encoder catches up. Updating the encoder several times before each decoder step avoids this. So there are three different diseases with the same symptom: a noise level that is too high, a decoder that needs no help, and an encoder that comes too late.
+
+**The rate and the distortion.** The **rate** $R$ is the KL term. The **distortion** is the reconstruction error. For an active direction we insert the solution. With $v=w/\lambda$, $w^2=\lambda-c$ and $s^2=c/\lambda$, the sum $v^2\lambda+s^2$ is $\frac{\lambda-c}{\lambda}+\frac c\lambda=1$. So
 
 ```math
 R_i=\tfrac12\big(v^2\lambda+s^2-\log s^2-1\big)=\tfrac12\log\frac{\lambda_i}{\beta\sigma^2},\qquad
-\mathbb E(x_i-wz_i)^2=\lambda(1-wv)^2+w^2s^2=\beta\sigma^2,
+\mathbb E(x_i-wz_i)^2=\frac{c^2}{\lambda}+\frac{(\lambda-c)c}{\lambda}=c=\beta\sigma^2 .
 ```
 
-while a collapsed direction has rate 0 and error $\lambda_i$. Summing, $R=\sum_i\frac12\log^+(\lambda_i/\theta)$ and $D_{\mathrm{MSE}}=\sum_i\min(\lambda_i,\theta)$ with $\theta=\beta\sigma^2$. This is the reverse water-filling solution of Shannon's rate–distortion function for a Gaussian source under squared error (Cover and Thomas, Theorem 10.3.3), with the water level set by $\beta\sigma^2$: the linear $\beta$-VAE traces the optimal rate–distortion curve exactly as $\beta$ varies. The rate here also equals the mutual information $I(x;z)$, because the aggregate posterior has variance $v^2\lambda+s^2=(\lambda-c)/\lambda+c/\lambda=1$ and therefore equals the prior, so the second term of the decomposition below vanishes.
+A collapsed direction has rate 0 and error $\lambda_i$. For example, with $\lambda=4$ and $c=0.5$ the rate is $\frac12\log8=1.04$ nats, and the remaining error is 0.5. With $\lambda=0.3$ the rate is 0, and the error is 0.3.
 
-### Rate, distortion and the prior
-
-**ELBO surgery, derived.** Average the KL term over the data and write $q(z)=\mathbb E_{p_{\text{data}}}[q(z\mid x)]$. Inserting $q(z)$ inside the logarithm,
-
-```math
-\mathbb E_x\mathrm{KL}\big(q(z\mid x)\Vert p(z)\big)=\mathbb E_x\mathbb E_{q(z\mid x)}\Big[\log\frac{q(z\mid x)}{q(z)}+\log\frac{q(z)}{p(z)}\Big]=I_q(x;z)+\mathrm{KL}\big(q(z)\Vert p(z)\big),
-```
-
-the decomposition stated earlier (Hoffman and Johnson, 2016). For a factorised prior the second term splits further into the total correlation $\mathrm{KL}(q(z)\Vert\prod_jq(z_j))$ and the per-dimension terms $\sum_j\mathrm{KL}(q(z_j)\Vert p(z_j))$; β-TCVAE (Chen et al., 2018) puts a separate weight on the total correlation to encourage independent latents, which is a modelling choice and does not escape the non-identifiability result of Locatello et al.
-
-**The bound $H-D\le R$.** Define the distortion $D=\mathbb E_x\mathbb E_q[-\log p(x\mid z)]$ in nats and the rate $R=\mathbb E_x\mathrm{KL}(q(z\mid x)\Vert p(z))$. The negative ELBO is $D+R$, and it upper-bounds the cross-entropy, which is at least the data entropy $H$:
-
-```math
-D+R\ \ge\ \mathbb E_{p_{\text{data}}}[-\log p_\theta(x)]=H+\mathrm{KL}(p_{\text{data}}\Vert p_\theta)\ \ge\ H .
-```
-
-So $H-D\le R$ (Alemi et al., 2018): reconstructing to distortion $D$ requires at least $H-D$ nats of rate. All points on a line $D+R=\text{const}$ have the same ELBO but very different representations, from an autoencoder with high rate and low distortion to a model that ignores the latent ($R=0$, $D\approx H$, possible when the decoder is powerful). The ELBO alone cannot distinguish them, which is why reporting $R$ and $D$ separately is informative and why the $\beta$-VAE is best read as choosing a point on the curve. In the laboratory, at $\beta=1$ the ELBO exceeds the data entropy by exactly the KL divergence between the data and a model whose decoder variance is fixed at 0.5 on the two collapsed directions (0.460 nats); a learned $\sigma^2$ would remove that misfit.
-
-**The optimal prior is the aggregate posterior.** For a fixed encoder, the prior enters the ELBO only through $\mathbb E_x\mathbb E_{q(z\mid x)}[\log p(z)]=\mathbb E_{q(z)}[\log p(z)]=-H(q(z))-\mathrm{KL}(q(z)\Vert p(z))$, which is maximised by $p(z)=q(z)$. With that prior the KL term equals the mutual information, the smallest rate compatible with the encoder, and the "holes" between the aggregate posterior and the prior disappear. The VampPrior (Tomczak and Welling, 2017) approximates the aggregate posterior by a mixture $\frac1K\sum_kq(z\mid u_k)$ over learned pseudo-inputs $u_k$; learned autoregressive or diffusion priors over the latent, and the two-stage VAE of Dai and Wipf (2019), which fits a second VAE to the first one's codes, are the same remedy with more capacity. Dai and Wipf analyse data on a low-dimensional manifold: with a learned decoder variance, the optimum drives $\sigma\to0$, uses as many informative latent dimensions as the manifold has, and leaves the aggregate posterior mismatched with the prior, which is why a second stage is needed for good samples.
+Imagine a landscape in which direction $i$ is a hill of height $\lambda_i$, and let the water rise to the level $c$. Only what stands out of the water is encoded. What lies below remains as error. This solution is known from information theory as **reverse water-filling**. It is the best possible trade between rate and squared error for Gaussian data (Cover and Thomas, Theorem 10.3.3). So the linear $\beta$-VAE follows the optimal rate–distortion curve exactly if we vary $\beta$.
 
 ```python
 # Linear VAE: posterior collapse below the threshold beta*sigma^2, and the reverse water-filling rate-distortion curve.
@@ -467,47 +1156,245 @@ def linear_vae_collapse():
 linear_vae_collapse()
 ```
 
-The laboratory trains the unrestricted linear VAE (full matrices $W$ and $V$, six latent dimensions, a random rotation of the data) by gradient descent on the exact expected objective. With eigenvalues $(4,2,1,0.6,0.3,0.1)$ and $\sigma^2=0.5$, the squared singular values of $W$ converge to $(3.5,1.5,0.5,0.1,0,0)$ at $\beta=1$ and $(2.75,0.75,0,0,0,0)$ at $\beta=2.5$, matching $(\lambda_i-\beta\sigma^2)^+$: four and two active dimensions. The expected squared error and the rate match the water-filling values (2.400 and 2.171 nats at $\beta=1$; 4.500 and 0.817 nats at $\beta=2.5$), and along the curve $H-D\le R$ holds at every $\beta$, with the gap between the ordinary negative ELBO and the entropy smallest at $\beta=1$.
+The program trains full matrices $W$ and $V$ on rotated data with the eigenvalues $(4,2,1,0.6,0.3,0.1)$ and $\sigma^2=0.5$. It knows nothing about the principal directions.
+
+| | $\beta=1$, threshold 0.5 | $\beta=2.5$, threshold 1.25 |
+|---|---|---|
+| Squared singular values of $W$ | 3.5, 1.5, 0.5, 0.1, 0, 0 | 2.75, 0.75, 0, 0, 0, 0 |
+| Predicted, $(\lambda_i-\beta\sigma^2)^+$ | the same | the same |
+| Active coordinates | 4 | 2 |
+| Rate, learned and predicted | 2.171 and 2.171 nats | 0.817 and 0.817 nats |
+| Squared error, learned and predicted | 2.400 and 2.400 | 4.500 and 4.500 |
+
+### The noise level decides: a nonlinear test
+
+Does the threshold help with neural networks? We train VAEs with one hidden layer on the grey digits and vary only the noise variance of the Gaussian decoder. A coordinate counts as alive if its average KL is above 0.02 nats. The second column counts the principal directions whose variance lies above the noise. In a linear VAE this would be the number of living coordinates.
+
+```python
+# The noise level of a Gaussian decoder decides how many latent coordinates live.
+# Uses digits_x, order and the imports of the previous digit program.
+grey = torch.tensor(digits_x[order] / 16, dtype=torch.float32)
+grey_train, grey_test = grey[:1400], grey[1400:]
+spectrum = torch.linalg.eigvalsh(torch.cov(grey_train.T)).flip(0)
+
+
+def train_gaussian_vae(noise, seed=0, z_dim=20, steps=6000):
+    """noise: a fixed variance per pixel, or None to learn one variance."""
+    torch.manual_seed(seed)
+    enc = nn.Sequential(nn.Linear(64, 128), nn.ReLU(), nn.Linear(128, 2 * z_dim))
+    dec = nn.Sequential(nn.Linear(z_dim, 128), nn.ReLU(), nn.Linear(128, 64))
+    log_var = nn.Parameter(torch.tensor(math.log(noise or 0.1)))
+    params = [*enc.parameters(), *dec.parameters()] + ([] if noise else [log_var])
+    optimizer = torch.optim.Adam(params, lr=1e-3)
+
+    def terms(x, eps):
+        mu, lv = enc(x).chunk(2, -1)
+        lv = lv.clamp(-10, 4)
+        x_hat = dec(mu + torch.exp(0.5 * lv) * eps)
+        sq = ((x - x_hat)**2).sum(-1)
+        rec = -0.5 * sq / log_var.exp() - 32 * (math.log(2 * math.pi) + log_var)
+        return rec, 0.5 * (mu**2 + lv.exp() - lv - 1), sq, mu, lv
+
+    for step in range(steps):
+        x = grey_train[torch.randint(0, 1400, (100,))]
+        rec, kl, *_ = terms(x, torch.randn(100, z_dim))
+        loss = (kl.sum(-1) - rec).mean()
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+    with torch.no_grad():
+        rec, kl, sq, mu, lv = terms(grey_test, torch.randn(397, z_dim))
+        active = int((kl.mean(0) > 0.02).sum())
+        return (log_var.exp().item(), active, kl.sum(-1).mean().item(),
+                sq.mean().item(), (rec - kl.sum(-1)).mean().item())
+
+
+print("noise variance   PCA directions above it   active z   KL   squared error   ELBO")
+noise_table = {}
+for noise in (0.005, 0.02, 0.05, 0.1, 0.5, 32.0, None):
+    var, active, kl, sq, bound = noise_table[noise] = train_gaussian_vae(noise)
+    print(f"{var:8.4f} {'learned' if noise is None else 'fixed  '} "
+          f"{int((spectrum > var).sum()):12d} {active:18d} {kl:9.2f} {sq:9.3f}"
+          f" {bound:12.1f}")
+print("largest eigenvalues:", [round(v, 3) for v in spectrum[:4].tolist()],
+      " total variance:", round(spectrum.sum().item(), 3))
+```
+
+| Noise variance | Principal directions above it | Living coordinates (of 20) | KL | Squared error | ELBO on test images |
+|---|---|---|---|---|---|
+| 0.005 | 46 | 20 | 36.09 | 0.401 | 34.6 |
+| 0.02 | 30 | 13 | 16.67 | 0.753 | 30.9 |
+| 0.05 | 18 | 11 | 9.71 | 1.144 | 15.9 |
+| 0.1 | 12 | 7 | 5.71 | 1.624 | 1.0 |
+| 0.5 (summed error + KL) | 3 | 3 | 0.61 | 4.058 | -41.3 |
+| 32 (mean error + KL) | 0 | 0 | 0.00 | 4.751 | -169.8 |
+| 0.0066, learned | 43 | 14 | 23.84 | 0.570 | 34.9 |
+
+The row with 0.5 is the popular loss "summed squared error plus KL". It uses 3 coordinates and removes only 15% of the squared error. The row with 32 is "mean squared error plus KL". It has collapsed completely, exactly as Exercise 22.2 predicts. Learning the noise level repairs both without a search for $\beta$, and gives the best bound. The count of principal directions predicts the trend and the complete collapse. It is not exact for the nonlinear network, which needs fewer coordinates because it can follow curved shapes. This table comes from one seed per row.
+
+ELBO values of a density can be positive, because a density may be larger than 1. They are comparable within the table, since all rows use the same data and the same scale.
+
+### The information-theoretic view
+
+Average the prior term over the data. Let $`q(z)=\mathbb E_{x\sim p_{\text{data}}}[q_\phi(z\mid x)]`$ be the distribution of the codes of all data together. It is called the **aggregate posterior**. Insert it into the logarithm as $\frac{q(z\mid x)}{p(z)}=\frac{q(z\mid x)}{q(z)}\cdot\frac{q(z)}{p(z)}$:
+
+```math
+\mathbb E_x\thinspace D_{\mathrm{KL}}\big(q(z\mid x)\Vert p(z)\big)=\mathbb E_x\mathbb E_{q(z\mid x)}\Big[\log\frac{q(z\mid x)}{q(z)}\Big]+\mathbb E_{q(z)}\Big[\log\frac{q(z)}{p(z)}\Big]=I_q(x;z)+D_{\mathrm{KL}}\big(q(z)\Vert p(z)\big).
+```
+
+The first part is the **mutual information**: how much a code tells about its input. The second part says how badly the prior describes the codes. Hoffman and Johnson (2016) called this "ELBO surgery".
+
+*Example.* Take the single throw with the exact posterior as guide. Heads gives $(\frac14,\frac34)$ and tails gives $(\frac34,\frac14)$. Both are equally frequent, so the aggregate posterior is $(\frac12,\frac12)$, equal to the prior. The second part is zero, and the prior term of $0.1308$ nats is pure information about the coin.
+
+So the prior term is a tax on information. This explains collapse once more: if the decoder does not need the information, the best tax is zero.
+
+**The $\beta$-VAE** (Higgins et al., 2017) multiplies the prior term by $\beta$. A larger $\beta$ gives a lower rate and worse reconstructions, a smaller $\beta$ the opposite. The ordinary ELBO is the case $\beta=1$. For $\beta>1$ the objective lies below the ELBO. It is still a lower bound of the log-likelihood, but a looser one. For $\beta<1$ it is in general no bound at all. The information bottleneck for classification has the same form, with the prediction of a label in place of the reconstruction (Chapter 25).
+
+**Compression.** The prior term is a real cost in bits. Suppose a sender and a receiver share the model. The sender picks $z$ from $q(z\mid x)$, sends $z$ with a code built for the prior, which costs $-\log p(z)$, and then sends $x$ given $z$, which costs $-\log p(x\mid z)$. The choice of $z$ was random, and this randomness is not wasted: the sender lets other bits of the message make the choice, and the receiver, who can recompute $q(z\mid x)$ after decoding $x$, gets these bits back. This refund is $-\log q(z\mid x)$. On average the total is $\mathbb E_q[-\log p(z)-\log p(x\mid z)+\log q(z\mid x)]=-\mathcal L(x)$. The negative ELBO is the length of an actual lossless code. This is called **bits-back coding**. Townsend, Bird and Barber (2019) built a practical version.
+
+**Disentanglement is not guaranteed.** One would like each latent coordinate to describe one factor: position, size, colour. The objective does not ask for this. The prior $\mathcal N(0,I)$ looks the same after every rotation. Let $Q$ be a rotation, for example by 45 degrees. Replace $z$ by $Qz$ in the encoder, and let the decoder turn it back first. Every term of the bound stays the same, but each new coordinate is now a mixture of the old ones. Locatello et al. (2019) prove a general statement of this kind: without assumptions about the models *and* the data, unsupervised learning of disentangled representations is impossible. They trained more than 12,000 models, and well-disentangled ones could not be identified without supervision. One caution for the picture above: an encoder with *independent* coordinates breaks the symmetry between rotations a little, because after a rotation the posterior may need correlations. This is a preference created by the restricted guide and not by the data.
+
+### Rate, distortion and the prior
+
+**The bound $H-D\le R$.** Now measure the distortion in nats, $D=\mathbb E_x\mathbb E_q[-\log p(x\mid z)]$. Then the negative ELBO is $D+R$. It is at least the cross-entropy of the model, and this is at least the entropy $H$ of the data:
+
+```math
+D+R\ \ge\ \mathbb E_{p_{\text{data}}}[-\log p_\theta(x)]=H+D_{\mathrm{KL}}(p_{\text{data}}\Vert p_\theta)\ \ge\ H .
+```
+
+So $R\ge H-D$ (Alemi et al., 2018). In words: if the decoder still needs only $D$ nats to describe the data, the code must have carried the other $H-D$ nats.
+
+All points on a line $D+R=\text{const}$ have the same ELBO. For the pairs of coin throws, $H=1.355$ nats. Model A has $R=0.230$ and $D=1.125$. Model B has $R=0$ and $D=1.355$. The same bound, two very different representations. This is why papers on representation learning report $R$ and $D$ separately, and why $\beta$ is best understood as the choice of a point on the curve.
+
+In the linear program above, the smallest distance between the negative ELBO and the entropy occurs at $\beta=1$. It is 0.460 nats and not zero. The reason is not the bound but the model: its noise is fixed at 0.5 also in the two collapsed directions, whose true variances are 0.3 and 0.1. A learned noise per direction would remove this misfit.
+
+**The parts of the prior term.** If the prior is a product of independent coordinates, the second part of the surgery can be split again:
+
+```math
+D_{\mathrm{KL}}\big(q(z)\Vert p(z)\big)=D_{\mathrm{KL}}\Big(q(z)\Big\Vert\prod_jq(z_j)\Big)+\sum_jD_{\mathrm{KL}}\big(q(z_j)\Vert p(z_j)\big).
+```
+
+To see this, insert $\prod_jq(z_j)$ into the logarithm as before. The first term is the **total correlation**. It is zero exactly if the coordinates of the codes are independent. The $\beta$-TCVAE (Chen et al., 2018) puts the extra weight on this term only. It asks for independent coordinates without taxing the information. This is a modelling choice. It does not escape the impossibility result.
+
+**The best prior is the aggregate posterior.** Keep the encoder fixed and ask which prior gives the best bound. The prior enters only through $\mathbb E_x\mathbb E_{q(z\mid x)}[\log p(z)]=\mathbb E_{q(z)}[\log p(z)]$. This is minus a cross-entropy, and it is largest for $p(z)=q(z)$. Then the second part of the surgery vanishes, and the tax equals the information, which is the smallest possible value for this encoder.
+
+If the prior stays $\mathcal N(0,I)$ and the codes do not fill it evenly, there are **holes**: places where the prior draws often but where no training image was encoded. Samples from there look bad. Several methods learn a better prior. The **VampPrior** (Tomczak and Welling, 2017) uses a mixture $\frac1K\sum_kq(z\mid u_k)$ of encoder outputs at learned *pseudo-inputs* $u_k$, which imitates the average over the data. Others train a second model on the codes: an autoregressive model, a diffusion model, or a second VAE. Dai and Wipf (2019) propose the second VAE after an analysis of data that lie on a surface of low dimension. There the learned noise level goes to zero, the first VAE finds the surface, but it does not learn how the data are distributed on it. The second stage learns this. Latent diffusion follows the same two-stage pattern.
+
+### Separate prior, reconstruction and swapping tests
+
+Good reconstructions do not prove that a VAE is a good generator, and good samples do not prove that it uses its latent. Test three things separately.
+
+*Reconstruction.* Encode a held-out image and decode it. This tests only the places of the latent space that the encoder visits.
+
+*Prior samples.* Draw $z$ from the prior and decode. This tests the places that generation visits.
+
+*Swapping.* This test is for decoders that see a context as well as a latent. Choose inputs A and B, encode both, and keep the sampled latents $z_A$ and $z_B$ fixed. Decode the context of A once with $z_A$ and once with $z_B$, with the same decoder randomness. Compare the feature that the latent should control. Repeat in the other direction, and also with a zero latent and with a fresh draw from the prior.
+
+For example, let the context give a shape and the latent its colour. The context says "circle", and the encoded image is red. Now use the latent of a blue triangle. If the circle becomes blue, the decoder uses the latent for the colour and the context for the shape, as intended. If the colour stays red, the decoder ignores the latent for this attribute. If the output becomes a triangle, the latent has carried more than the colour.
+
+If the decoder sees *only* $z$, a swap exchanges the whole input, and the output must change completely. This proves nothing about single attributes. Then an external measurement of the attribute is needed.
+
+### A worked investigation: a VAE with sharp reconstructions and poor samples
+
+*The interviewer says: "Your VAE reconstructs test images well, but samples from the prior are garbage. How can both be true?"*
+
+Reconstructions pass through the encoder, samples do not. So the decoder works where the encoder puts its codes, and the prior puts samples somewhere else. The aggregate posterior $q(z)$ does not match $p(z)$. The prior term is an average over single images. It allows a mismatch of the total if the reconstruction gains enough, and with a small $\beta$ it allows a lot. Sharp reconstructions together with bad samples are the typical sign of a small $\beta$ or a small $\sigma^2$: the model has become nearly an ordinary autoencoder.
+
+*How do we check it?* First compare the codes with the prior. For the encoder means plus the posterior variance, compute mean and covariance and compare them with $0$ and $I$. Look at pairs of coordinates for clusters and holes. Second, fit a simple density to the codes of the training images, for example a Gaussian mixture, sample from it and decode. If these samples look good, the holes were the reason. Third, decode points on a line between two encoded images. Fourth, look at the KL per coordinate. Dead coordinates are harmless, but very expensive ones often have a strange distribution.
+
+*What do we change?* The easiest repair keeps the autoencoder and learns a better prior on its codes. This is what latent diffusion does. Alternatively raise $\beta$ towards 1 and accept worse reconstructions, or learn the noise level. Judge the result by held-out likelihood *and* by sample quality. Each of the two can be improved at the expense of the other.
+
+## Better bounds and better gradients
+
+### Importance weighting tightens the bound
+
+The ELBO draws one hidden value and takes a logarithm. What happens if we draw several, average first, and take the logarithm afterwards? Let $z_1,\ldots,z_K$ be independent draws from $q$, and give each one its **importance weight** $w_k=p_\theta(x,z_k)/q(z_k\mid x)$. The **importance-weighted bound** (IWAE; Burda, Grosse and Salakhutdinov, 2015) is
+
+```math
+\mathcal L_K=\mathbb E\Big[\log\frac1K\sum_{k=1}^Kw_k\Big].
+```
+
+For $K=1$ it is the ELBO. Three statements explain why it is useful.
+
+*It is a lower bound.* Every weight has the average $\int q\thinspace\frac{p(x,z)}q\thinspace dz=p_\theta(x)$, provided that $q$ covers all $z$ with $p(x,z)>0$. So the average of $K$ weights has the same mean. The logarithm of an average with noise is, on average, too small (Jensen).
+
+*Example.* Take the boxes with the undecided guide. The weights are $\frac{1/8}{1/2}=0.25$ for box 0 and $\frac{3/8}{1/2}=0.75$ for box 1. One draw gives $\frac12\log0.25+\frac12\log0.75=-0.837$. Two draws give the averages 0.25, 0.5 and 0.75 with the probabilities $\frac14,\frac12,\frac14$. So $\mathcal L_2=\frac14\log0.25+\frac12\log0.5+\frac14\log0.75=-0.765$. The truth is $-0.693$. The more draws, the closer.
+
+*It never gets worse with more samples.* Draw $K+1$ weights. Leave out one of them at a time and average the remaining $K$. This gives $K+1$ smaller averages. Their mean is the full average, because each weight appears in exactly $K$ of them. The logarithm is concave, so the logarithm of the full average is at least the mean of the logarithms of the smaller averages. Take expectations on both sides. Each smaller average behaves like an average of $K$ independent draws. So $\mathcal L_{K+1}\ge\mathcal L_K$.
+
+*It converges to the log-evidence* $\log p_\theta(x)$ as $K$ grows, under a condition on the weights. A simple sufficient one is that they are bounded from above and bounded away from zero. Then the average converges by the law of large numbers, its logarithm stays bounded, and the expectation follows. With weights that can come arbitrarily close to zero, one needs a further argument, because a rare small average has a very negative logarithm.
+
+*How fast?* Let the weights have mean $\mu=p_\theta(x)$ and variance $\nu$. The average of $K$ weights has variance $\nu/K$. We expand the logarithm around $\mu$ to second order, $\log y\approx\log\mu+\frac{y-\mu}\mu-\frac{(y-\mu)^2}{2\mu^2}$, and take the expectation. The linear term vanishes:
+
+```math
+\mathcal L_K\approx\log p_\theta(x)-\frac{\nu}{2K\mu^2}.
+```
+
+This is the **delta method**. In the example $\nu=0.0625$ and $\mu=0.5$, so the predicted gap is $0.125/K$. The true gaps are 0.144 for $K=1$ and 0.072 for $K=2$. So the gap falls like $1/K$, and it is large if the weights vary much, that is, if the guide is bad.
+
+With large $K$, this bound is the standard way to *evaluate* a VAE. It needs only a trained encoder. We used it with 500 samples in the digit laboratory. Say in a report how many samples were used, because a small $K$ makes a model look worse than it is.
+
+### Why tighter bounds starve the encoder
+
+It seems natural to *train* with a large $K$ too. For the decoder this helps. For the encoder it can hurt (Rainforth et al., 2018).
+
+Look at the formula of the delta method. The encoder has influence only through the variance $\nu$, and this term is divided by $K$. So the true gradient for the encoder shrinks like $1/K$. For very large $K$ any guide gives the right answer, so there is nothing left to learn. The estimate of this gradient has noise too. It comes from an average over $K$ draws, and its standard deviation falls only like $1/\sqrt K$. The **signal-to-noise ratio**, the size of the mean divided by the standard deviation, behaves for the encoder like
+
+```math
+\frac{1/K}{1/\sqrt K}=\frac1{\sqrt K},\qquad\text{and for the decoder like}\qquad\frac{1}{1/\sqrt K}=\sqrt K,
+```
+
+because the decoder gradient tends to $\nabla_\theta\log p_\theta(x)$, which does not shrink. With $M$ independent copies of the bound per example, the rates are $\sqrt{M/K}$ and $\sqrt{MK}$. More copies help both. More samples inside the logarithm help only the decoder.
+
+**The repair: doubly reparameterized gradients** (DReG; Tucker et al., 2018). Differentiate the bound with respect to $\phi$. With $\tilde w_k=w_k/\sum_jw_j$, the derivative of $\log\frac1K\sum_kw_k$ is $\sum_k\tilde w_k\thinspace\nabla_\phi\log w_k$. The weight $w_k$ depends on $\phi$ in two ways: through the sample $z_k$, and directly through the density $q_\phi$ in its denominator:
+
+```math
+\nabla_\phi\log w_k=\underbrace{\frac{\partial\log w_k}{\partial z_k}\frac{\partial z_k}{\partial\phi}}_{\text{path}}-\underbrace{\nabla_\phi\log q_\phi(z_k)}_{\text{score}} .
+```
+
+The score part is the noisy one. Its contribution is $-\mathbb E[\tilde w_k\nabla_\phi\log q_\phi(z_k)]$. This has the form of a score-function estimate for the function $\tilde w_k$. We know from the comparison of the two estimators that such an average can be written as a pathwise estimate instead, where only the dependence of $\tilde w_k$ on its sample $z_k$ is differentiated: $\mathbb E\big[\frac{\partial\tilde w_k}{\partial z_k}\frac{\partial z_k}{\partial\phi}\big]$. The derivative of the normalized weight is $\frac{\partial\tilde w_k}{\partial z_k}=(\tilde w_k-\tilde w_k^2)\frac{\partial\log w_k}{\partial z_k}$. Put both parts together: $\tilde w_k-(\tilde w_k-\tilde w_k^2)=\tilde w_k^2$. So
+
+```math
+\nabla_\phi\mathcal L_K=\mathbb E\Big[\sum_k\tilde w_k^2\thinspace\frac{\partial\log w_k}{\partial z_k}\frac{\partial z_k}{\partial\phi}\Big].
+```
+
+The ratio for this estimate grows with $K$. It also has a nice property for $K=1$. If the guide equals the posterior, then $w=p_\theta(x)$ for every $z$, its derivative in $z$ is zero, and the estimate has no noise at all. The usual estimate keeps fluctuating around zero there.
+
+Rainforth and coauthors propose three other remedies: PIWAE trains the encoder with a smaller $K$ than the decoder, MIWAE averages several bounds with a small $K$, and CIWAE mixes the ELBO with the tight bound.
 
 ### Inference gaps and gradient estimators
 
-**The two gaps, measured.** The total gap of an amortised encoder splits as
+**The two gaps, measured.** Let $\mathcal Q$ be the family of guides that the encoder can return. The total gap is the sum of the two parts from above:
 
 ```math
-\log p(x)-\mathrm{ELBO}(q_\phi)=\underbrace{\Big[\log p(x)-\max_{q\in\mathcal Q}\mathrm{ELBO}(q)\Big]}_{\text{approximation}}+\underbrace{\Big[\max_{q\in\mathcal Q}\mathrm{ELBO}(q)-\mathrm{ELBO}(q_\phi(\cdot\mid x))\Big]}_{\text{amortisation}},
+\log p(x)-\mathrm{ELBO}(q_\phi)=\underbrace{\Big[\log p(x)-\max_{q\in\mathcal Q}\mathrm{ELBO}(q)\Big]}_{\text{approximation gap}}+\underbrace{\Big[\max_{q\in\mathcal Q}\mathrm{ELBO}(q)-\mathrm{ELBO}(q_\phi)\Big]}_{\text{amortization gap}} .
 ```
 
-both terms non-negative. The laboratory uses the model $z\sim\mathcal N(0,1)$, $x\mid z\sim\mathcal N(2\tanh z,0.2^2)$, whose posterior is skewed because $\tanh$ saturates, computes $\log p(x)$ by quadrature, finds the best Gaussian for each $x$ by direct optimisation, and fits an encoder whose mean is linear in $x$ and whose spread is constant. Averaged over 200 data points, the approximation gap is 0.042 nats and the amortisation gap 0.285 nats: the restricted encoder, not the Gaussian family, dominates, which is the pattern Cremer et al. (2018) reported for real VAEs. Five gradient steps on each example's $(m,\log s)$, started from the encoder's output (semi-amortised inference, as in Kim et al., 2018), halve the amortisation gap to 0.139 nats.
+We inserted the best guide and subtracted it again. Both parts are at least zero. To measure them we need a model whose evidence we can compute. The program uses $z\sim\mathcal N(0,1)$ and $x\mid z\sim\mathcal N(2\tanh z,0.2^2)$. The function $\tanh$ becomes flat for large $z$. An observation near 2 therefore allows many large values of $z$, and the posterior is skewed. A one-dimensional integral on a fine grid gives $\log p(x)$. The best Gaussian for each $x$ is found by direct optimization. The amortized encoder is deliberately simple: a mean that is linear in $x$, and one constant spread.
 
-**Score-function estimators and baselines.** For a discrete latent, the gradient of $\mathbb E_{q_\phi}[f(z)]$ must use $\nabla_\phi\mathbb E_q[f]=\mathbb E_q[f(z)\nabla_\phi\log q_\phi(z)]$. Because $\mathbb E_q[\nabla_\phi\log q_\phi]=\nabla_\phi\int q_\phi=0$, subtracting any constant $b$ from $f$ keeps the estimator unbiased. The variance of coordinate $j$, $\mathbb E[(f-b)^2s_j^2]-g_j^2$ with $s=\nabla_\phi\log q$, is a quadratic in $b$ minimised at
+**Gradients through a discrete choice.** If $z$ is a category, the reparameterization trick does not work directly. The score-function estimator does. We saw that a baseline reduces its noise. Why is it allowed? Because $\mathbb E_q[\nabla_\phi\log q_\phi]=\int\nabla_\phi q_\phi\thinspace dz=\nabla_\phi1=0$. So $f(z)-b$ gives the same average as $f(z)$ for every constant $b$. Which $b$ is best? Write $s_j=\partial\log q_\phi/\partial\phi_j$ for one coordinate. The mean of the estimate is fixed, so we minimize the second moment $\mathbb E[(f-b)^2s_j^2]$. Its derivative in $b$ is $-2\mathbb E[(f-b)s_j^2]$, which is zero for
 
 ```math
-b_j^\ast=\frac{\mathbb E[f(z)\thinspace s_j(z)^2]}{\mathbb E[s_j(z)^2]},
+b_j^\ast=\frac{\mathbb E[f(z)\thinspace s_j(z)^2]}{\mathbb E[s_j(z)^2]} .
 ```
 
-a weighted mean of $f$, close to but not equal to $\mathbb E[f]$. Learned baselines, leave-one-out baselines over several samples, and control variates built from a continuous relaxation (REBAR, Tucker et al. 2017; RELAX) are refinements of the same idea.
+This is a weighted average of $f$. It is close to, but not equal to, the plain average. Learned baselines, and baselines from the other samples of the same batch, follow the same idea. REBAR (Tucker et al., 2017) and RELAX (Grathwohl et al., 2017) use a differentiable approximation of the discrete choice as a baseline and stay unbiased.
 
-**The Gumbel-max trick, proved.** Let $G_k$ be independent standard Gumbel variables, with density $e^{-g}e^{-e^{-g}}$ and distribution function $e^{-e^{-g}}$. The probability that index $j$ attains $\max_k(\theta_k+G_k)$ is
+**The Gumbel-max trick, proved.** A category can be drawn with noise that does not depend on the parameters. Let category $k$ have the logit $\theta_k$. Add to each logit an independent **Gumbel** random number $G_k$ and take the largest. A Gumbel number has the distribution function $P(G\le g)=e^{-e^{-g}}$ and the density $e^{-g}e^{-e^{-g}}$. Category $j$ wins with value $G_j=g$ if $G_k\le g+\theta_j-\theta_k$ for all other $k$. So
 
 ```math
-\int e^{-g}e^{-e^{-g}}\prod_{k\ne j}e^{-e^{-(g+\theta_j-\theta_k)}}dg=\int_0^\infty\exp\Big(-u\sum_ke^{\theta_k-\theta_j}\Big)du=\frac{e^{\theta_j}}{\sum_ke^{\theta_k}},
+P(j\text{ wins})=\int e^{-g}e^{-e^{-g}}\prod_{k\ne j}e^{-e^{-(g+\theta_j-\theta_k)}}\thinspace dg .
 ```
 
-after the substitution $u=e^{-g}$. Sampling a categorical variable is thus a deterministic function, the argmax, of the logits and parameter-free noise, but the argmax has zero derivative almost everywhere. The Gumbel-softmax (concrete) relaxation $y=\mathrm{softmax}((\theta+G)/\tau)$ is differentiable; its gradient is that of a different objective, $\mathbb E[f(y)]$ on the simplex, so it is biased for $\mathbb E[f(\text{one-hot})]$. The bias vanishes as $\tau\to0$, while the variance grows, because the softmax approaches a step whose slope near the boundary scales like $1/\tau$. The straight-through variant uses the one-hot sample in the forward pass and the relaxed gradient in the backward pass, and is biased at every temperature.
-
-**Why tighter bounds starve the encoder.** For the importance-weighted bound, write $w_k=p(x,z_k)/q(z_k\mid x)$ with mean $\mu=p(x)$ and variance $\nu$. A second-order expansion of the logarithm around $\mu$ (the delta method) gives
+Substitute $u=e^{-g}$, so $du=-e^{-g}dg$, and $g$ from $-\infty$ to $\infty$ becomes $u$ from $\infty$ to 0. The exponents add up, and the first factor is the term $k=j$ of the sum:
 
 ```math
-\mathcal L_K=\mathbb E\log\frac1K\sum_kw_k\approx\log p(x)-\frac{\nu}{2K\mu^2}.
+P(j\text{ wins})=\int_0^\infty\exp\Big(-u\sum_ke^{\theta_k-\theta_j}\Big)\thinspace du=\frac{1}{\sum_ke^{\theta_k-\theta_j}}=\frac{e^{\theta_j}}{\sum_ke^{\theta_k}} .
 ```
 
-The encoder parameters $\phi$ enter only through $\nu$, so the true encoder gradient is $-\nabla_\phi\nu/(2K\mu^2)=O(1/K)$, whereas the standard deviation of its Monte Carlo estimate falls only like $1/\sqrt K$: the signal-to-noise ratio of the encoder gradient decays like $1/\sqrt K$. The decoder gradient tends to $\nabla_\theta\log p(x)$, which is $O(1)$, with the same $1/\sqrt K$ noise, so its ratio grows like $\sqrt K$ (Rainforth et al., 2018, who prove the rates $O(\sqrt{M/K})$ and $O(\sqrt{MK})$ with $M$ averaged bound estimates). The doubly reparameterised estimator (DReG; Tucker et al., 2018) removes the offending term. The per-sample gradient $\nabla_\phi\log w_k$ contains a pathwise part $\frac{\partial\log w_k}{\partial z_k}\frac{\partial z_k}{\partial\phi}$ and a score part $-\nabla_\phi\log q_\phi(z_k)$; reparameterising the score part's expectation a second time converts it into a pathwise term, and the total becomes
+This is the softmax probability.
 
-```math
-\nabla_\phi\mathcal L_K=\mathbb E\Big[\sum_k\tilde w_k^2\thinspace\frac{\partial\log w_k}{\partial z_k}\frac{\partial z_k}{\partial\phi}\Big],\qquad\tilde w_k=\frac{w_k}{\sum_jw_j},
-```
-
-whose signal-to-noise ratio grows with $K$.
+**Gumbel-softmax** (Jang, Gu and Poole, 2016; Maddison, Mnih and Teh, 2016). The argmax still has no useful derivative. So we replace it by a softmax with a temperature $\tau$: $y=\mathrm{softmax}((\theta+G)/\tau)$. For small $\tau$ the vector $y$ is nearly one-hot. Its gradient is easy to compute, but it is the gradient of a *different* objective, because $y$ is a mixture of categories and not one of them. The estimate is therefore biased. As $\tau\to0$ the bias vanishes, but the softmax becomes a steep step with a slope near $1/\tau$, and the noise grows. The **straight-through** version uses the one-hot sample in the forward pass and the gradient of the soft version in the backward pass. It is biased at every temperature.
 
 ```python
 # Inference gaps, gradient estimators for discrete latents, and the signal-to-noise ratio of IWAE gradients.
@@ -589,37 +1476,118 @@ def inference_and_estimators():
 inference_and_estimators()
 ```
 
-In the categorical laboratory ($K=4$ categories, a quadratic $f$, 200,000 single-sample estimates), the plain score-function estimator has a variance of 3.95 times the squared norm of the true gradient, a mean baseline reduces it to 1.10 and the optimal per-coordinate baseline to 0.39, all unbiased. The Gumbel-softmax estimator has relative bias 0.570, 0.326 and 0.058 at $\tau=1$, 0.5 and 0.1, with relative variance rising from 0.59 to 2.33 and 20.09; straight-through has bias 0.429 and variance 3.59, so on this problem it is both biased and as noisy as the unbiased estimator without a baseline. In the IWAE laboratory (Rainforth et al.'s conjugate Gaussian model, a deliberately mismatched encoder, 100,000 repetitions per $K$), multiplying $K$ by 64 multiplies the decoder's signal-to-noise ratio by 8.3 (0.741 to 6.139), divides the reparameterised encoder's by 10 (0.129 to 0.013), and multiplies DReG's by 6.7 (0.496 to 3.333).
+*Gaps.* Averaged over 200 observations, the approximation gap is 0.042 nats and the amortization gap 0.285 nats. The limited encoder costs much more than the Gaussian shape. Five gradient steps per observation, started from the encoder's answer, reduce the second gap to 0.139 nats.
+
+*Estimators for four categories* (200,000 single-sample estimates each; numbers relative to the true gradient):
+
+| Estimator | Relative bias | Relative variance |
+|---|---|---|
+| Score function | 0.001 | 3.95 |
+| Score function, mean baseline | 0.002 | 1.10 |
+| Score function, best baseline | 0.001 | 0.39 |
+| Gumbel-softmax, $\tau=1$ | 0.570 | 0.59 |
+| Gumbel-softmax, $\tau=0.5$ | 0.326 | 2.33 |
+| Gumbel-softmax, $\tau=0.1$ | 0.058 | 20.09 |
+| Straight-through, $\tau=1$ | 0.429 | 3.59 |
+
+The bias of the first three is only the remaining noise of the experiment. In this small problem the unbiased estimator with a good baseline is the best choice. With thousands of latents, a good baseline is much harder to find.
+
+*Signal-to-noise ratios* for a Gaussian model with a slightly wrong encoder (100,000 repetitions):
+
+| $K$ | Decoder | Encoder, usual gradient | Encoder, DReG |
+|---|---|---|---|
+| 1 | 0.741 | 0.129 | 0.496 |
+| 4 | 1.513 | 0.048 | 0.838 |
+| 16 | 3.072 | 0.024 | 1.676 |
+| 64 | 6.139 | 0.013 | 3.333 |
+
+From $K=1$ to $K=64$ the theory predicts a factor of 8. The decoder improves by 8.3, the usual encoder gradient gets worse by about 10, and DReG improves by 6.7.
+
+A newer idea avoids the sampling noise altogether. If the decoder is linear in $z$, the average over $\epsilon$ can be computed on paper, as we did for the linear-Gaussian model. Shao et al. (2025) use such an analytic gradient to guide the encoder early in training and then move to the usual estimator for a nonlinear decoder.
 
 ### Hierarchical VAEs
 
-A single Gaussian latent layer limits both the prior and the posterior. A hierarchical VAE with top-down generation, $p(z_L)\prod_{l< L}p(z_l\mid z_{>l})\thinspace p(x\mid z_1)$, uses an inference model that follows the same order, $q(z_L\mid x)\prod_{l< L}q(z_l\mid z_{>l},x)$, and shares the top-down network between the two (ladder VAEs, NVAE, VDVAE). The ELBO then splits by layer:
+One Gaussian layer of latents is a poor description of images. A **hierarchical VAE** uses several layers. Generation runs from the top layer $L$, which holds coarse decisions, down to layer 1, which holds details:
 
 ```math
-\mathrm{ELBO}=\mathbb E_q[\log p(x\mid z_1)]-\sum_{l=1}^L\mathbb E_{q(z_{>l}\mid x)}\Big[\mathrm{KL}\big(q(z_l\mid z_{>l},x)\Vert p(z_l\mid z_{>l})\big)\Big],
+p(z_L)\thinspace p(z_{L-1}\mid z_L)\cdots p(z_1\mid z_{>1})\thinspace p(x\mid z_{1:L}).
 ```
 
-each term a closed-form Gaussian KL given a sample of the layers above, so the rate is visible per layer and collapse of individual layers can be monitored. Depth helps for a reason Child (2020) makes precise: a VAE with enough stochastic layers can represent an autoregressive model (one latent layer per variable in a chosen order), so a sufficiently deep VAE is at least as expressive as the autoregressive models it historically trailed. VDVAE reports higher likelihoods than PixelCNN on natural-image benchmarks with samples generated thousands of times faster; NVAE reports 2.91 bits per dimension on CIFAR-10.
+Here $z_{>l}$ are all layers above layer $l$. The guide goes through the layers in the same order, $q(z_L\mid x)\prod_{l< L}q(z_l\mid z_{>l},x)$. In each layer it corrects the prediction of the prior with information from the image. Ladder VAEs, NVAE and VDVAE let the prior and the guide share this top-down network.
 
-Very deep hierarchies are hard to train, and the stabilisers are worth knowing as mechanisms. NVAE parameterises each posterior relative to its prior, $q=\mathcal N(\mu_p+\Delta\mu,\ (\sigma_p\Delta\sigma)^2)$, so that the KL term depends only on the relative quantities: per dimension,
+Because both products have the same order, the logarithm of their ratio is a sum with one term per layer:
 
 ```math
-\mathrm{KL}\big(\mathcal N(\mu_p+\Delta\mu,\sigma_p^2\Delta\sigma^2)\Vert\mathcal N(\mu_p,\sigma_p^2)\big)=\tfrac12\Big(\frac{\Delta\mu^2}{\sigma_p^2}+\Delta\sigma^2-\log\Delta\sigma^2-1\Big),
+\mathrm{ELBO}=\mathbb E_q[\log p(x\mid z_{1:L})]-\sum_{l=1}^L\mathbb E_{q(z_{>l}\mid x)}\Big[D_{\mathrm{KL}}\big(q(z_l\mid z_{>l},x)\Vert p(z_l\mid z_{>l})\big)\Big].
 ```
 
-which is easy to keep small when the prior shifts during training. NVAE also bounds the Lipschitz constants of the encoder layers with spectral regularisation, and VDVAE skips updates whose gradient norm exceeds a threshold, because rare large KL spikes otherwise destabilise training. A diffusion model is the limiting case of this design with a fixed, unlearned encoder and very many layers (Chapter 24), which removes the amortisation gap and posterior collapse by construction at the cost of many sampling steps.
+Each divergence is between two Gaussians and has a closed form, once the layers above are sampled. So we can see how many nats each layer carries, and whether a layer has collapsed.
+
+**Why depth helps.** Child (2020) points out that a deep enough VAE contains the autoregressive models. Give every pixel its own latent layer, in reading order, and let the decoder copy $z_l$ into pixel $l$. Then $p(z_l\mid z_{>l})$ is an autoregressive factor. So a deep VAE is at least as expressive, and it can also find shorter descriptions that need fewer layers than pixels. His VDVAE reports higher likelihoods than PixelCNN on natural images, with samples that are thousands of times faster. NVAE (Vahdat and Kautz, 2020) reports 2.91 bits per dimension on CIFAR-10.
+
+**Why depth is hard, and what helps.** The prior of a layer is itself learned and moves during training. If the guide has to aim at a moving target, the KL term jumps. NVAE lets the guide state only a *correction* to the prior. If the prior is $\mathcal N(\mu_p,\sigma_p^2)$, the guide is $\mathcal N(\mu_p+\Delta\mu,\ (\sigma_p\Delta\sigma)^2)$. The general formula for two Gaussians is
+
+```math
+D_{\mathrm{KL}}\big(\mathcal N(m_1,s_1^2)\Vert\mathcal N(m_2,s_2^2)\big)=\log\frac{s_2}{s_1}+\frac{s_1^2+(m_1-m_2)^2}{2s_2^2}-\frac12 .
+```
+
+We insert the four values. $\mu_p$ cancels, and in the fraction $\sigma_p^2$ cancels in the first part:
+
+```math
+\mathrm{KL}=\tfrac12\Big(\frac{\Delta\mu^2}{\sigma_p^2}+\Delta\sigma^2-\log\Delta\sigma^2-1\Big).
+```
+
+For $\Delta\mu=0.5$, $\Delta\sigma=0.8$ and $\sigma_p=2$ this is $\frac12(0.0625+0.64+0.4463-1)=0.074$ nats. If the prior moves, the guide moves with it, and the price stays the same. NVAE also limits how strongly the layers may react to their input (spectral regularization). VDVAE skips updates whose gradient norm is above a threshold. Its author reports that fewer than 0.01% of the updates are skipped, and that these few would destabilize the network.
+
+A diffusion model is the extreme case: very many layers, all with the size of the data, and a guide that is fixed and only adds noise (Chapter 24). With a fixed guide there is no encoder to train, so there is no amortization problem and no collapse. The price is many sampling steps.
+
+## Discrete latents and tokenizers
+
+### VQ-VAE: discrete latents
+
+Language models are excellent at predicting sequences of tokens. If we can turn an image into a short sequence of integers, the same machinery can generate images. The **vector-quantized VAE** (VQ-VAE; van den Oord, Vinyals and Kavukcuoglu, 2017) does this.
+
+The encoder returns a grid of vectors, for example $32\times32$ vectors for an image. Each vector $z_e(x)$ is replaced by the nearest entry of a learned list of $K$ vectors, the **codebook** $\lbrace e_1,\ldots,e_K\rbrace$:
+
+```math
+z_q=e_k,\qquad k=\arg\min_j\Vert z_e(x)-e_j\Vert .
+```
+
+The integer $k$ is the token. The decoder receives only the vectors $z_q$. With $K=512$ entries, one token carries at most $\log_2512=9$ bits.
+
+*Example.* The codebook has the entries $(1,1)$, $(1,0)$ and $(-1,0)$, and the encoder says $z_e=(0.9,0.2)$. The squared distances are $0.01+0.64=0.65$, then $0.01+0.04=0.05$, and $3.61+0.04=3.65$. The second entry wins, so $z_q=(1,0)$.
+
+**How does the encoder learn?** The choice of the nearest entry has no useful derivative. If $z_e$ moves a little, $k$ does not change, so the derivative of $z_q$ is zero almost everywhere. The **straight-through estimator** pretends that the quantizer is the identity: it copies the gradient at $z_q$ to $z_e$. In code this is one line, $z_q=z_e+\mathrm{sg}(e_k-z_e)$. The function $\mathrm{sg}$, "stop gradient", returns its input but has derivative zero. The forward value is $e_k$. The derivative with respect to $z_e$ is 1. Suppose the decoder would like to have $(0,2)$, with a squared-error loss. The gradient at $z_q$ is $2\big((1,0)-(0,2)\big)=(2,-4)$, and the encoder receives exactly this. The program below prints it.
+
+**The loss** has three terms:
+
+```math
+\mathcal L=-\log p_\theta(x\mid z_q)+\Vert\mathrm{sg}(z_e)-e_k\Vert^2+\beta\Vert z_e-\mathrm{sg}(e_k)\Vert^2 .
+```
+
+The first is the reconstruction. It trains the decoder and, through the copied gradient, the encoder. It gives nothing to the codebook. The second moves the chosen entry towards the encoder output. The third is the **commitment loss**. It moves the encoder output towards its entry, so that the encoder does not run away. The authors use $\beta=0.25$ and report that results hardly change between 0.1 and 2.
+
+**Where is the KL term?** The guide is deterministic: it puts probability 1 on one entry. With a uniform prior over $K$ entries, the divergence is $1\cdot\log\frac{1}{1/K}=\log K$ for every image. It is a constant and drops out. So there is no trade-off with a prior during training, and the latent cannot collapse to the prior in the sense above.
+
+**The second stage.** Samples need a real prior over the grid of tokens, because neighbouring tokens depend on each other. After the first stage one freezes encoder and decoder and trains a model on the token sequences. It can be an autoregressive Transformer, a masked model that fills in many tokens per step (MaskGIT; Chang et al., 2022), or a discrete diffusion model. **VQGAN** (Esser, Rombach and Ommer, 2020) added a perceptual loss and an adversarial loss to the first stage. These give sharp details at stronger compression, and a Transformer then learns the token sequences. VQ-VAE-2 (Razavi et al., 2019) uses grids at several resolutions, so that coarse and fine information get separate codes. Speech and music use the same recipe (Chapters 52 and 159).
+
+**A second route to discrete latents** is the Gumbel-softmax trick. The encoder returns logits over the codebook, noise is added, and a soft choice is made whose temperature falls during training. Here the KL term is not constant.
 
 ### Discrete tokenizers as vector quantisers
 
-**VQ is online k-means.** With the decoder held fixed, the codebook terms of the VQ-VAE loss minimise the expected quantisation error $\mathbb E\Vert z_e-e_{k(z_e)}\Vert^2$, the classical vector-quantiser design problem. Its optimality conditions (Lloyd's conditions) are the nearest-neighbour partition, which the argmin implements, and the centroid condition $e_k=\mathbb E[z_e\mid k(z_e)=k]$. The exponential-moving-average codebook update, $N_k\leftarrow\gamma N_k+(1-\gamma)n_k$, $S_k\leftarrow\gamma S_k+(1-\gamma)\sum_{i:k_i=k}z_{e,i}$, $e_k=S_k/N_k$, is a running estimate of each cell's mean: a stochastic version of Lloyd's centroid step.
+**VQ is online k-means.** Keep encoder and decoder fixed and look only at the codebook. Its loss is the average of $\Vert z_e-e_{k(z_e)}\Vert^2$. This is exactly the objective of k-means clustering (Chapter 10). Two conditions hold at an optimum. Each vector belongs to its nearest entry, which the argmin does. And each entry is the mean of the vectors that belong to it, $e_k=\mathbb E[z_e\mid k(z_e)=k]$. These are Lloyd's conditions.
 
-**Why codes die.** The codebook gradient of $\Vert\mathrm{sg}(z_e)-e_k\Vert^2$ is zero for every code that is not the nearest neighbour of some encoder output, and so is the EMA update. A code that starts outside the region the encoder uses, or is overtaken by its neighbours, never moves again. This is the empty-cell problem of k-means, and its remedies are the k-means remedies: initialise from data (k-means++ or encoder outputs), re-seed codes whose usage falls below a threshold with recent encoder outputs, or update all codes through shared parameters. SimVQ reparameterises the codebook as a learned linear map of a fixed basis so that every gradient step moves every code, and VQGAN-LC initialises 100,000 codes from pretrained features and trains only a projector, reporting over 99 percent utilisation.
+The common **moving-average update** estimates this mean from batches. Let $n_k$ be the number of vectors in the batch that chose entry $k$. With a decay $\gamma$ near 0.99,
 
-**The straight-through gradient is evaluated at the wrong point.** The encoder receives $\partial\mathcal L/\partial z_q$ as if it were $\partial\mathcal L/\partial z_e$. This is the gradient of the decoder loss at the quantised point, and it is a good surrogate only when $\Vert z_e-z_q\Vert$ is small, which is one role of the commitment loss: it keeps the encoder near its codes so that the surrogate is accurate (Huh et al., 2023, who also identify the mismatch between the encoder's output distribution and the codebook as a main cause of instability). The rotation trick (Fifty et al., 2024) instead writes $z_q=\mathrm{sg}(R)\thinspace z_e$, with $R$ the rotation and rescaling that maps $z_e$ onto $e_k$, held constant in the backward pass. The forward value is unchanged, but the encoder now receives $R^\top\partial\mathcal L/\partial z_q$, which encodes the angle between the encoder output and its code; the authors report better reconstruction and utilisation across eleven training set-ups.
+```math
+N_k\leftarrow\gamma N_k+(1-\gamma)n_k,\qquad S_k\leftarrow\gamma S_k+(1-\gamma)\sum_{i:k_i=k}z_{e,i},\qquad e_k=\frac{S_k}{N_k}.
+```
 
-**Codebook-free quantisers.** Finite scalar quantisation (FSQ; Mentzer et al., 2023) projects to a few dimensions (typically fewer than ten), bounds each coordinate, for example $f(z_i)=\lfloor L_i/2\rfloor\tanh(z_i)$ for odd $L_i$, and rounds to the nearest integer with a straight-through gradient. The codebook is implicit, the product grid of size $\prod_iL_i$, so levels $(8,5,5,5)$ give 1,000 codes, about 10 bits per token; there are no codebook parameters to die, and the paper reports no codebook collapse and no need for commitment losses, re-seeding or entropy penalties. Lookup-free quantisation (LFQ, in MAGVIT-v2; Yu et al., 2023) takes two levels per dimension, $q_i=\mathrm{sign}(z_i)$, so $d$ dimensions give a $2^d$ vocabulary, and adds an entropy penalty that makes each token's assignment confident while keeping the batch-average code distribution spread, the same two-entropy structure as DINO's centring and sharpening (Chapter 25). Binary spherical quantisation (BSQ; Zhao et al., 2024) first projects to the unit sphere and then binarises, $q=\mathrm{sign}(u)/\sqrt d$, which bounds the quantisation error because every code lies on the same sphere. Residual vector quantisation, used by audio codecs, quantises the residual of each stage with a further codebook (Chapter 159).
+$N_k$ is a running count and $S_k$ a running sum, so their ratio is a running mean. No gradient is needed for the codebook.
 
-**What a tokenizer should optimise is an open question.** A tokenizer serves a generator, and reconstruction quality is not the same as generability. Three 2024–2025 findings, each reported by its authors on ImageNet-scale benchmarks, frame the current state. Increasing the per-token latent dimension improves reconstruction but makes the diffusion model need more capacity and training to reach the same generation quality; aligning the tokenizer's latents with a pretrained vision encoder's features during tokenizer training moves the reconstruction–generation frontier (VA-VAE; Yao et al., 2025, ImageNet 256 FID 1.35). Scaling the tokenizer's encoder gives little benefit, and scaling its decoder improves reconstruction with mixed effects on generation (ViTok; Hansen-Estruch et al., 2025). Replacing the VAE altogether with a frozen representation encoder (DINO, SigLIP or MAE) and a trained decoder gives semantically structured, high-dimensional latents in which a suitably widened diffusion Transformer reaches FID 1.51 without guidance and 1.13 with guidance (representation autoencoders; Zheng et al., 2025). Compression can also go much further than the usual factor of 8 per side: DC-AE reaches spatial compression ratios up to 128 by learning residuals over space-to-channel rearrangements, reporting a 19.1-fold inference speed-up for a 512-pixel diffusion model at better FID. Token count is a separate axis: TiTok represents a 256-pixel image with 32 one-dimensional tokens instead of a $16\times16$ grid. The hypothesis these results suggest, that a latent space is easier to generate in when its geometry reflects semantic similarity, is not yet supported by a theory that predicts generation quality from properties of the latent.
+**Why entries die.** An entry changes only if some vector chooses it. An entry that starts far away from the data, or that is surrounded by better placed neighbours, is never chosen, never moves, and stays useless. k-means has the same problem with empty clusters. And the problem gets worse because the encoder moves during training: entries that were good yesterday are left behind today. Lu et al. (2026) make this movement the centre of their analysis. This failure is called **codebook collapse**.
+
+The remedies are those of k-means and a few more. Start the entries at encoder outputs. Move rarely used entries to recent encoder outputs. Search in a space of few dimensions, with vectors of length 1, as in ViT-VQGAN (Yu et al., 2021). Or update all entries together: SimVQ (Zhu et al., 2024) writes the codebook as a fixed basis multiplied by one learned matrix, so every step moves every entry. VQGAN-LC (Zhu et al., 2024) starts with 100,000 features of a pretrained image encoder and trains only a projection of all of them. Its authors report that more than 99% of the entries are used.
 
 ```python
 # Vector quantization as online k-means: dead codes under gradient updates, EMA with dead-code reset, Lloyd reference.
@@ -664,24 +1632,332 @@ def vq_codebook_lab():
 vq_codebook_lab()
 ```
 
-The laboratory quantises eight clusters on a circle with 32 codes initialised away from the data. Gradient updates of the codebook loss leave 25 codes dead (7 of 32 used, usage perplexity 5.0, distortion 0.591). EMA updates with re-seeding of codes whose usage falls below 5 percent of the uniform share, checked every 100 steps (25 re-seeds in all), use all 32 codes with perplexity 31.0 and distortion 0.0670, essentially that of 100 batch Lloyd iterations (0.0667), and every code ends within 0.015 of the mean of its cell, the centroid condition.
+The data are eight clusters on a circle, and the 32 entries start in a corner far away from them.
 
-### Evaluating generative models
+| Method | Squared error | Entries used | Perplexity |
+|---|---|---|---|
+| Gradient steps on the codebook loss | 0.5910 | 7 of 32 | 5.0 |
+| Moving average, with moved dead entries | 0.0670 | 32 of 32 | 31.0 |
+| Ordinary k-means, 100 rounds | 0.0667 | 32 of 32 | 30.3 |
 
-No single number captures a generative model, because there are at least three properties to measure: likelihood (coverage of the data distribution in an information-theoretic sense), fidelity (samples look like data) and diversity (samples cover the data's variety), plus memorisation. Bits per dimension and its dequantisation corrections are treated in Chapter 23; this section covers sample-based estimators.
+With plain gradients 25 entries stay dead. Checking the usage every 100 steps and moving the rare entries, 25 times in total, gives the quality of k-means. Every entry ends within 0.015 of the mean of its cluster.
 
-**Precision and recall from nearest neighbours.** Kynkäänniemi et al. (2019) estimate the support of the real distribution in a feature space as the union of balls around real samples $x_i$, with radius $r_i$ the distance to the $k$-th nearest real neighbour, and likewise for generated samples $y_j$. Precision is the fraction of generated samples inside the real support; recall is the fraction of real samples inside the generated support. Naeem et al. (2020) point out that these estimates are not reliable for identical distributions or with outliers, and propose two alternatives computed from the real balls only:
+**The straight-through gradient belongs to the wrong point.** The gradient was computed at $z_q$ and is applied at $z_e$. That is a good approximation if the two are close. The commitment loss therefore has a second purpose: it keeps the approximation valid. Huh et al. (2023) name the mismatch between the distribution of encoder outputs and that of the codebook as a main cause of unstable training. The **rotation trick** (Fifty et al., 2024) writes the quantizer as a rotation and a rescaling $R$ that maps $z_e$ onto $e_k$, and treats $R$ as a constant in the backward pass. The forward value is unchanged. The encoder now receives $R^\top g$ instead of $g$. The gradient is turned back by the angle between the two vectors. For example, let $z_e=(1,0)$ and $e_k=(0,1)$, so $R$ turns by 90 degrees to the left. A gradient $g=(0,1)$, which says "shorter along the entry", arrives as $R^\top g=(1,0)$, "shorter along your own direction". With straight-through it would arrive as $(0,1)$, a push to the side. The authors report better reconstruction and usage in 11 training settings.
+
+### Quantizers without a learned codebook
+
+If a learned list causes trouble, use a fixed grid.
+
+**Finite scalar quantization** (FSQ; Mentzer et al., 2023) reduces the vector to a few numbers, typically fewer than ten, squeezes each number into a small interval, and rounds it to an integer. For an odd number $L_i$ of levels,
 
 ```math
-\mathrm{density}=\frac{1}{kM}\sum_{j=1}^M\sum_{i=1}^N\mathbf 1\big[y_j\in B(x_i,r_i)\big],\qquad
-\mathrm{coverage}=\frac1N\sum_{i=1}^N\mathbf 1\big[\exists\thinspace j:\ y_j\in B(x_i,r_i)\big].
+f(z_i)=\lfloor L_i/2\rfloor\tanh(z_i),\qquad q_i=\mathrm{round}\big(f(z_i)\big).
 ```
 
-Density counts how many real balls contain each generated sample, divided by $k$; for identical distributions its expectation is close to 1, because a ball sized to contain $k$ other real points contains about $k$ points of any equally distributed sample. Coverage asks whether each real point's neighbourhood is reached by at least one sample, which is robust to generated outliers that inflate recall.
+With $L_i=5$ the possible values are $-2,-1,0,1,2$. The implicit codebook is the product grid with $\prod_iL_i$ points. Levels $(8,5,5,5)$ give 1,000 codes, which is about 10 bits. (Even numbers of levels need a small shift.) The gradient passes the rounding with straight-through. There are no entries that could die. The authors report no codebook collapse and no need for commitment losses or re-seeding.
 
-**Kernel distances and unbiasedness.** The squared maximum mean discrepancy with kernel $\kappa$ is $\mathrm{MMD}^2(P,Q)=\mathbb E\kappa(x,x')+\mathbb E\kappa(y,y')-2\mathbb E\kappa(x,y)$, and dropping the diagonal terms of the within-sample sums gives an unbiased U-statistic. The Kernel Inception Distance uses this estimator with the polynomial kernel $(x^\top y/d+1)^3$ on Inception features (Bińkowski et al., 2018); CMMD uses CLIP embeddings with a Gaussian kernel (Jayasumana et al., 2023). FID, by contrast, plugs sample means and covariances into a nonlinear function (the matrix square root), and is biased upward by an amount of order $1/n$, so FIDs from different sample sizes are not comparable.
+*Example.* The input $(0.3,-1.5,0.05)$ with levels $(5,5,3)$ is squeezed to $2\tanh0.3=0.58$, $2\tanh(-1.5)=-1.81$ and $\tanh0.05=0.05$. Rounding gives $(1,-2,0)$. Shifted to start at zero, these are the digits $(3,0,1)$. As a number with place values 1, 5 and 25 the token is $3+0+25=28$, out of 75.
 
-**The feature space matters as much as the distance.** Stein et al. (2023) ran a large human study and found that no existing metric correlated strongly with human judgements of realism, that diffusion models were judged more realistic than FID suggests, partly because of FID's reliance on Inception-v3, and that DINOv2 ViT-L/14 features allow a richer evaluation; they also found that models memorise training images on small datasets such as CIFAR-10, and that none of the metrics they tested separates memorisation from good generalisation. A memorisation check therefore needs its own test, for example comparing each sample's distance to its nearest training image with the distribution of nearest-neighbour distances between held-out and training images, and inspecting the closest pairs.
+**Lookup-free quantization** (LFQ, in MAGVIT-v2; Yu et al., 2023) uses only the sign of each number. $d$ numbers give $2^d$ codes, and the token is read as a binary number. An additional entropy term asks for two things at once: each single vector should be sure about its bits, and over a batch all codes should appear. (The self-supervised method DINO balances the same two wishes; Chapter 25.) The authors report that both reconstruction and generation improve as this vocabulary grows, which they did not see with the ordinary VQ-VAE.
+
+**Binary spherical quantization** (BSQ; Zhao et al., 2024) first scales the vector to length 1 and then takes signs, $q=\mathrm{sign}(u)/\sqrt d$. Inputs and codes lie on the same sphere, so the quantization error is bounded.
+
+**Residual quantization.** Quantize the vector, subtract the result, quantize the remainder with the next codebook, and so on. The sum of the chosen entries approximates the vector better and better. $S$ stages with $K$ entries describe $K^S$ combinations, but store only $S\cdot K$ vectors. For $K=16$ and $S=2$ these are 256 combinations from 32 stored vectors. RQ-VAE (Lee et al., 2022) uses it for images, with one shared codebook for all stages. SoundStream (Zeghidour et al., 2021) uses it for sound. If later stages are dropped at random in training, one model works at several bit rates.
+
+```python
+# Four quantizers. Each returns the quantized vector and an integer token.
+import numpy as np
+import torch
+
+
+def straight_through(z, z_hard):
+    # Value of z_hard in the forward pass, gradient of the identity backwards.
+    return z + (z_hard - z).detach()
+
+
+def vq(z, codebook):
+    index = torch.cdist(z, codebook).argmin(-1)
+    return straight_through(z, codebook[index]), index
+
+
+def fsq(z, levels):
+    """Odd numbers of levels: round floor(L/2) tanh(z) to an integer."""
+    levels = torch.tensor(levels)
+    half = levels // 2
+    bounded = half * torch.tanh(z)
+    digits = torch.round(bounded).long() + half       # 0 .. L-1 in each coordinate
+    place = torch.cumprod(torch.cat([torch.ones(1).long(), levels[:-1]]), 0)
+    return straight_through(bounded, torch.round(bounded)), (digits * place).sum(-1)
+
+
+def lfq(z):
+    bits = (z > 0).long()
+    token = (bits * 2**torch.arange(z.shape[-1])).sum(-1)
+    return straight_through(z, 2.0 * bits - 1), token
+
+
+def residual_vq(z, codebooks):
+    rest, total, tokens = z, torch.zeros_like(z), []
+    for codebook in codebooks:
+        index = torch.cdist(rest, codebook).argmin(-1)
+        total = total + codebook[index]
+        rest = rest - codebook[index]
+        tokens.append(index)
+    return straight_through(z, total), torch.stack(tokens, -1)
+
+
+z = torch.tensor([[0.9, 0.2]], requires_grad=True)
+z_q, token = vq(z, torch.tensor([[1.0, 1.0], [1.0, 0.0], [-1.0, 0.0]]))
+((z_q - torch.tensor([[0.0, 2.0]]))**2).sum().backward()
+print("VQ: token", token.item(), " value", z_q.tolist(),
+      " encoder gradient", z.grad.tolist())
+value, token = fsq(torch.tensor([[0.3, -1.5, 0.05]]), (5, 5, 3))
+print("FSQ: value", value.tolist(), " token", token.item(), "of", 5 * 5 * 3)
+value, token = lfq(torch.tensor([[0.3, -1.5, 0.05]]))
+print("LFQ: value", value.tolist(), " token", token.item(), "of", 2**3)
+
+
+def kmeans(x, k, steps=30):
+    centres = x[:k].clone()
+    for _ in range(steps):
+        index = torch.cdist(x, centres).argmin(-1)
+        for j in range(k):
+            if (index == j).any():
+                centres[j] = x[index == j].mean(0)
+    return centres
+
+
+torch.manual_seed(8)
+points, test_points = torch.randn(20_000, 4), torch.randn(20_000, 4)
+one_book = kmeans(points, 256)
+stage_1 = kmeans(points, 16)
+left = points - stage_1[torch.cdist(points, stage_1).argmin(-1)]
+stage_2 = kmeans(left, 16)
+error = lambda q: ((q - test_points)**2).sum(-1).mean().item()
+print("squared error on 4 numbers of variance 1, always 8 bits per vector:")
+print(f"  one codebook of 256 vectors   {error(vq(test_points, one_book)[0]):.3f}")
+print(f"  two residual codebooks of 16  "
+      f"{error(residual_vq(test_points, [stage_1, stage_2])[0]):.3f}")
+quarter = torch.tensor([-1.5104, -0.4528, 0.4528, 1.5104])
+each = quarter[(test_points[..., None] - quarter).abs().argmin(-1)]
+print(f"  four levels per number        {error(each):.3f}")
+print(f"  rate-distortion limit         {4 * 2**(-2 * 8 / 4):.3f}")
+```
+
+The last part compares the methods at the same price, 8 bits for a vector of four independent standard Gaussian numbers.
+
+| Quantizer, 8 bits per vector | Squared error (without coding: 4) |
+|---|---|
+| One codebook with 256 entries | 0.402 |
+| Two residual codebooks with 16 entries | 0.487 |
+| Four fixed levels per number (best positions for a Gaussian) | 0.466 |
+| Theoretical limit for very long blocks | 0.250 |
+
+One large learned codebook is the best of the three, because it can place its entries freely. But it has to store and search 256 vectors, and for 16 bits it would be 65,536. The structured methods lose a little quality and scale easily. The limit is $4\cdot2^{-2R}$ with $R=2$ bits per number, the rate–distortion function of a Gaussian. It is reached only if very long blocks are quantized together.
+
+### Latent autoencoders for diffusion
+
+**Latent diffusion** (Rombach et al., 2021) also has two stages, but with continuous codes. First train an autoencoder that maps, for example, $512\times512\times3$ pixels to $64\times64\times4$ numbers. Then train a diffusion model on these codes. The diffusion model works with 48 times fewer numbers and does not spend effort on invisible details.
+
+This autoencoder is trained like a VAE, but it is used differently. Its loss contains a pixel error, a perceptual error (the distance between features of a pretrained network), and an adversarial loss for sharp texture. The KL term towards the standard normal distribution has a very small weight. The codes are therefore *not* distributed like $\mathcal N(0,I)$, and nobody samples them from that prior. The small penalty only keeps the codes from growing without limit. The diffusion model is the learned prior, the second stage that we met in the section on holes. One practical point: the codes have an arbitrary scale. Diffusion schedules assume numbers with standard deviation near 1. So one divides the codes by their measured standard deviation.
+
+**How many channels?** Here is the central trade-off. More numbers per position keep more detail, so the reconstruction improves. But the generator must now learn a distribution over more numbers, and many of them describe fine, irregular detail.
+
+A small experiment shows both parts. The autoencoder is PCA on 8 by 8 digits with a varying number of components. The generator is always the same: a Gaussian mixture with ten parts, fitted to the codes. We measure quality with the **energy distance** between two sets of images, $2\mathbb E\Vert a-b\Vert-\mathbb E\Vert a-a'\Vert-\mathbb E\Vert b-b'\Vert$, which is zero for equal distributions. An unbiased estimate can be slightly negative.
+
+```python
+# More latent channels: better reconstruction, but a harder distribution to learn.
+import numpy as np
+from scipy.spatial.distance import cdist
+from sklearn.datasets import load_digits
+from sklearn.decomposition import PCA
+from sklearn.mixture import GaussianMixture
+
+images = load_digits().data / 16
+images = images[np.random.default_rng(10).permutation(len(images))]
+training, held_out = images[:1000], images[1000:]
+
+
+def energy_distance(a, b):
+    """Zero for equal distributions; an unbiased estimate from two samples."""
+    n, m = len(a), len(b)
+    return (2 * cdist(a, b).mean() - cdist(a, a).sum() / (n * (n - 1))
+            - cdist(b, b).sum() / (m * (m - 1)))
+
+
+print("channels   reconstruction error   energy distance: decoded   generated")
+channel_table = []
+for channels in (2, 4, 8, 16, 32, 48):
+    pca = PCA(channels).fit(training)                 # encoder and decoder
+    codes = pca.transform(training)
+    decoded = pca.inverse_transform(pca.transform(held_out))
+    error = ((decoded - held_out)**2).sum(1).mean()
+    generated = []
+    for seed in range(5):                             # the same generator every time
+        generator = GaussianMixture(10, covariance_type="full", reg_covar=1e-4,
+                                    random_state=seed).fit(codes)
+        samples = pca.inverse_transform(generator.sample(2000)[0])
+        generated.append(energy_distance(samples, held_out))
+    row = (channels, error, energy_distance(decoded, held_out), np.mean(generated))
+    channel_table.append(row)
+    print(f"{row[0]:6d} {row[1]:18.3f} {row[2]:26.4f} {row[3]:15.4f}")
+```
+
+| Channels | Reconstruction error | Energy distance, decoded real images | Energy distance, generated images | Part added by the generator |
+|---|---|---|---|---|
+| 2 | 3.323 | 0.3252 | 0.3326 | 0.007 |
+| 4 | 2.415 | 0.1329 | 0.1320 | -0.001 |
+| 8 | 1.544 | 0.0408 | 0.0464 | 0.006 |
+| 16 | 0.718 | 0.0031 | 0.0114 | 0.008 |
+| 32 | 0.170 | -0.0059 | 0.0031 | 0.009 |
+| 48 | 0.008 | -0.0074 | 0.0030 | 0.010 |
+
+From 2 to 16 channels the autoencoder is the bottleneck, and generation improves with it. From 32 to 48 the reconstruction error falls by another factor of 20, but the generated images do not become better. The part added by the generator grows slowly. In this toy the generated quality only stops improving. With large networks and images, Yao et al. (2025) report that it can get worse: more channels improve reconstruction, but the diffusion model then needs to be much larger and to train longer for the same quality.
+
+### What makes a latent space easy to generate?
+
+Reconstruction quality does not settle this question. The recent work can be sorted by its answer. All numbers below are FID values on ImageNet at $256\times256$ pixels as reported by the authors. FID is explained in the section on evaluation, and smaller is better.
+
+*Give the codes a meaning.* VA-VAE (Yao et al., 2025) trains the autoencoder so that its codes agree with the features of a pretrained vision encoder, and reports 1.35. **Representation autoencoders** (RAE; Zheng et al., 2025) go further. They use a frozen pretrained encoder such as DINO, SigLIP or MAE as the first stage and train only a decoder. The codes have many dimensions but are semantically ordered. With an adapted diffusion Transformer they report 1.51 without and 1.13 with guidance. Tong et al. (2026) compare this approach with the VAE of the FLUX model for text-to-image models between 0.5 and 9.8 billion parameters and find it better at all sizes in pretraining. An improved version by Singh et al. (2026) reports 1.06 after 80 epochs.
+
+*Train both stages together.* With the ordinary diffusion loss this does not work and can even make the result worse. A plausible reason is that the encoder can make the task easy by producing codes with little content. REPA-E (Leng et al., 2025) reports this failure. Its solution is to train the autoencoder through a representation-alignment loss instead. The authors report an FID of 1.12 with guidance and 1.69 without.
+
+*Look at the geometry.* Du et al. (2026) disagree with the usual explanation that detailed codes are hard to generate because of their content. They argue that the decoder reacts very strongly to small errors in certain directions. If the diffusion model measures errors in the decoder's metric, most of the penalty disappears. They report 0.984.
+
+*Change the size.* ViTok (Hansen-Estruch et al., 2025) finds that a larger encoder gives almost nothing, while a larger decoder improves reconstruction with mixed effects on generation. DC-AE (Chen et al., 2024) reaches a spatial compression of up to 128 per side, by learning the difference to a simple rearrangement of pixels into channels, and reports 19.1 times faster inference for a 512-pixel model on an H100 GPU with a better FID.
+
+For *discrete* tokens the questions are similar. TiTok (Yu et al., 2024) describes a 256-pixel image with a sequence of 32 tokens instead of a grid of 256. NesTok (Zhang et al., 2026) trains sequences whose length can vary, so that one tokenizer serves several budgets. FeaTok (Zhang et al., 2026) trains its tokens to reconstruct pretrained features instead of pixels. Kubaty and coauthors (2026) keep the tokenizer and change only the choice of the codes. The nearest entry for each position is not the best choice for the whole image, and several sequences may reconstruct it equally well. They prefer the one that an autoregressive model can predict more easily.
+
+*Drop the tokens.* A sequence model does not need integers. GIVT (Tschannen et al., 2023) predicts real-valued codes with a Gaussian mixture at the output instead of a softmax, and MAR (Li et al., 2024) uses a small diffusion model for each position.
+
+What is established is modest: reconstruction error alone does not predict generation quality, and pretrained features help in many reported settings. Why they help is not settled. There is no accepted theory that predicts, from the properties of a latent space, how well a given generator will do.
+
+### Can one representation both understand and generate?
+
+A multimodal model should answer questions about images and also draw them (Chapter 26). It would be elegant to use the same visual tokens for both. But the two tasks want different things. *Understanding* needs meaning: "a dog on a beach", independent of the exact fur. *Generation* needs a complete description, from which every pixel can be decoded. A tokenizer trained on pixel error keeps the fur and has no reason to organize tokens by meaning. An encoder trained for meaning throws the fur away.
+
+There are three strategies, and strong systems exist for each. *One set of tokens for everything*: Chameleon (2024) trains one Transformer on text and image tokens from a single tokenizer. *Two separate paths*: Janus (Wu et al., 2024) uses one encoder for understanding and another for generation. Its authors argue that a single encoder suffers from a conflict between the two roles. *One tokenizer that keeps both levels*: VQRAE (Du et al., 2025) starts from a pretrained encoder, uses its continuous features for understanding, and quantizes them for generation. EvoTok (Li et al., 2026) uses residual quantization, with early stages for details and later stages for meaning. UniWeTok (Zhuang et al., 2026) uses binary codes with 128 bits per token. HYDRA-X (Zhang et al., 2026) uses one vision Transformer for images and videos.
+
+The third group reports good results on both tasks in 2025 and 2026. These are results of the authors, with different data, sizes and benchmarks. They show that sharing is possible. They do not show that it is better than two separate paths at equal cost. To decide this, one would need a comparison with the same data, the same number of tokens and the same compute, measured on reconstruction, generation and understanding. We did not find one.
+
+## Evaluating generative models
+
+Two images side by side convince nobody. An interviewer will ask how you know that model A is better than model B. No single number answers this, because at least four things can go wrong. The model may assign low probability to real data. Its samples may look wrong. They may lack variety. Or they may be copies of the training images.
+
+### Likelihood in bits per dimension
+
+If a model can evaluate or bound its likelihood, the average negative log-likelihood on *held-out* data is a clean measure. It is the forward KL plus the entropy of the data, and it is the length of a lossless code. To compare images of different sizes, divide by the number of values $D$, and divide by $\log2$ to change nats into bits:
+
+```math
+\text{bits per dimension}=\frac{-\log p_\theta(x)}{D\log2}.
+```
+
+A CIFAR-10 image has $32\cdot32\cdot3=3072$ values. A negative log-likelihood of 3,000 nats is $3000/(3072\cdot0.6931)=1.41$ bits per dimension. An uncompressed 8-bit image needs 8.
+
+**The trap: a density is not a probability.** Pixels are integers from 0 to 255. A continuous model returns a density, and a density can be arbitrarily large. Imagine a model that puts a very narrow bump on each of the 256 integers. Its density at the data points grows without limit as the bumps get narrower, although it has learned nothing.
+
+**Dequantization** repairs this. Spread each integer over its cell: add uniform noise $u$ between $-\frac12$ and $\frac12$ to every value. The continuous model implies a probability for the integer image $x$, namely its mass in the cell around $x$. By Jensen's inequality,
+
+```math
+\log P_\theta(x)=\log\int_{\text{cell}}p_\theta(x+u)\thinspace du=\log\mathbb E_u[p_\theta(x+u)]\ \ge\ \mathbb E_u[\log p_\theta(x+u)] .
+```
+
+The cell has volume 1, so the integral is an average. The average log density with noise is therefore a lower bound on the log-probability of a discrete model. Now both kinds of model can be compared. The narrow bumps are punished, because most of the noisy points miss them.
+
+If the values are first scaled to $[0,1]$ by dividing by 256, the density changes by the factor 256 in every coordinate. Then one must subtract $D\log256$, that is, add 8 bits per dimension to the score. For data scaled to $[-1,1]$ the factor is 128, and one adds 7 bits. Missing or double corrections are a common source of wrong tables.
+
+The program uses one pixel with four grey levels and the frequencies $0.1,0.4,0.4,0.1$. No model can be better than the entropy, 1.722 bits.
+
+```python
+# Bits per dimension: a density on 4 grey levels, with and without dequantization.
+import numpy as np
+from scipy.stats import norm
+
+levels = np.arange(4)
+frequency = np.array([0.1, 0.4, 0.4, 0.1])
+entropy = -np.sum(frequency * np.log2(frequency))
+print(f"entropy of the data: {entropy:.3f} bits per pixel")
+# Uniform noise spreads grey level k over the cell from k - 1/2 to k + 1/2.
+offset = (np.arange(10_000) + 0.5) / 10_000 - 0.5
+one_hill = [(1.0, 1.5)]
+four_bumps = list(zip(frequency, levels))
+print("model               density at the levels   with uniform noise   cell masses")
+for name, parts, std in (("one Gaussian", one_hill, 1.0),
+                         ("one Gaussian", one_hill, 0.85),
+                         ("four bumps", four_bumps, 0.1),
+                         ("four bumps", four_bumps, 0.01)):
+    log_density = lambda y: np.logaddexp.reduce(
+        [np.log(f) + norm.logpdf(y, c, std) for f, c in parts])
+    cdf = lambda y: sum(f * norm.cdf(y, c, std) for f, c in parts)
+    naive = -np.sum(frequency * log_density(levels)) / np.log(2)
+    spread = log_density(levels[:, None] + offset).mean(1)
+    noisy = -np.sum(frequency * spread) / np.log(2)
+    cells = -np.sum(frequency * np.log2(cdf(levels + 0.5) - cdf(levels - 0.5)))
+    assert entropy <= cells + 1e-9 and cells <= noisy + 1e-9
+    print(f"{name:12s} {std:5.2f} {naive:21.3f} {noisy:20.3f} {cells:13.3f}")
+```
+
+| Model | Density at the levels (wrong) | With uniform noise (valid bound) | Exact cell masses |
+|---|---|---|---|
+| One Gaussian, $\sigma=1$ | 1.795 | 1.855 | 1.816 |
+| One Gaussian, $\sigma=0.85$ | 1.740 | 1.823 | 1.752 |
+| Four bumps, $\sigma=0.1$ | -0.274 | 5.718 | 1.722 |
+| Four bumps, $\sigma=0.01$ | -3.596 | 597.527 | 1.722 |
+
+The wrong score of the narrow bumps is below the entropy, which is impossible for a real code. The noisy score never goes below the entropy. It can be far too pessimistic, as the bumps show: as a discrete model they are perfect. The best discrete model is not always the best target for the noisy bound. Learned noise, called variational dequantization, reduces this difference (Chapter 23).
+
+### Why likelihood and sample quality can disagree
+
+Theis, van den Oord and Bethge (2015) gave a short argument that every candidate should know.
+
+*Good likelihood, terrible samples.* Take a good model $p$ and mix it with pure noise $r$: with probability 0.01 sample from $p$, with probability 0.99 from $r$. Then
+
+```math
+\log\big(0.01\thinspace p(x)+0.99\thinspace r(x)\big)\ge\log\big(0.01\thinspace p(x)\big)=\log p(x)-\log100 .
+```
+
+The mixture loses at most 4.61 nats *per image*. For a CIFAR-10 image this is 0.002 bits per dimension. Nobody would notice it in a table, but 99% of its samples are noise.
+
+*Great samples, terrible likelihood.* A model that stores the training images and prints one of them has perfect samples. It gives every other image the probability zero.
+
+So likelihood asks whether the model *covers* the data. Sample quality asks whether typical outputs look right. In many dimensions these are nearly independent questions. Report both, and do not support a claim about one with a number for the other.
+
+### FID: what it measures and what it hides
+
+The **Fréchet Inception Distance** (FID; Heusel et al., 2017) compares two sets of images. Send all images through the Inception-v3 network, a classifier, and keep a feature vector of 2,048 numbers for each. Compute the mean $\mu_r$ and covariance $\Sigma_r$ of the real features, and $\mu_g$ and $\Sigma_g$ of the generated ones. Treat both sets as Gaussian and take the squared Fréchet distance, also known as the squared Wasserstein-2 distance:
+
+```math
+\mathrm{FID}=\Vert\mu_r-\mu_g\Vert^2+\mathrm{tr}\big(\Sigma_r+\Sigma_g-2(\Sigma_r\Sigma_g)^{1/2}\big).
+```
+
+With one feature this is easy to read. The covariances are variances, and the trace term is $\sigma_r^2+\sigma_g^2-2\sigma_r\sigma_g=(\sigma_r-\sigma_g)^2$. If the real feature has mean 0 and standard deviation 1, and the generated one mean 0.3 and standard deviation 0.8, the FID is $0.09+0.04=0.13$. The first part sees a wrong average, the second a wrong spread, for example too little variety.
+
+FID has known problems. *It is biased.* Two samples from the *same* distribution never have exactly the same mean and covariance, and every difference counts as positive. Already the mean term has the expectation $\frac{2}{N}\mathrm{tr}(\Sigma)$ for $N$ images on each side. In the program at the end of the hard questions, two samples of one 64-dimensional Gaussian have an FID of 3.3 with 500 points, 0.35 with 5,000 and 0.03 with 50,000. The truth is 0. So never compare FID values that were computed with different numbers of images. Chong and Forsyth (2019) add that even with equal numbers the bias differs between models, so that the wrong model may win. They extrapolate to infinitely many samples.
+
+*It depends on details of the image processing.* Parmar, Zhang and Zhu (2021) show that the resizing filter and JPEG compression change the value. *It mixes two failures* into one number, wrong images and missing variety. *It looks only at means and covariances* of the features. And *it depends on one network*, which was trained to classify ImageNet. Jayasumana et al. (2023) report cases in which FID contradicts human raters. In 2026, Yang et al. trained generators directly to reduce this kind of distance. They reach an FID of 0.72 with one step, and at the same time find that a better FID can go together with visually worse samples. They therefore propose a metric that combines several feature spaces. A number that everybody optimizes stops being a good judge.
+
+**An unbiased alternative.** The **maximum mean discrepancy** compares similarities instead of moments. Let $\kappa(x,y)$ be a kernel, a function that is large for similar inputs. Then
+
+```math
+\mathrm{MMD}^2(P,Q)=\mathbb E\thinspace\kappa(x,x')+\mathbb E\thinspace\kappa(y,y')-2\thinspace\mathbb E\thinspace\kappa(x,y),
+```
+
+with $x,x'$ from $P$ and $y,y'$ from $Q$. If the distributions agree, pairs from different sets are as similar as pairs from the same set, and the sum is zero. For the estimate, average the kernel over all pairs, but leave out the pairs of a point with itself. These would be too similar and would bring back a bias. The **Kernel Inception Distance** (KID; Bińkowski et al., 2018) uses the kernel $(x^\top y/d+1)^3$ on Inception features. CMMD (Jayasumana et al., 2023) uses CLIP features and a Gaussian kernel.
+
+### Precision, recall, density and coverage
+
+To separate fidelity from variety, we ask two questions. Is a generated sample near some real one? Is a real sample near some generated one?
+
+Kynkäänniemi et al. (2019) define "near" with nearest neighbours in a feature space. Draw a ball around each real sample $x_i$, with the radius $r_i$ equal to the distance to its $k$-th nearest real neighbour. The union of the balls estimates where real data live. **Precision** is the share of generated samples that lie in this region. **Recall** exchanges the roles: it is the share of real samples that lie in the region built from the generated ones.
+
+*Example in one dimension.* Take $k=1$. The real samples are 0, 1, 2 and an outlier at 10. The radii are 1, 1, 1 and 8. The generated samples are 0.5, 5 and 15. The ball around 10 reaches from 2 to 18, so it contains 5 and 15. All three samples count as real, and the precision is 1. One outlier made a huge region valid. This is a weakness that Naeem et al. (2020) criticise. They propose two numbers that use only the real balls. With $N$ real samples and $M$ generated samples $y_j$,
+
+```math
+\mathrm{density}=\frac1{kM}\sum_{j=1}^M\sum_{i=1}^N\mathbf 1\big[y_j\in B(x_i,r_i)\big],\qquad
+\mathrm{coverage}=\frac1N\sum_{i=1}^N\mathbf 1\big[\text{some }y_j\in B(x_i,r_i)\big].
+```
+
+$B(x_i,r_i)$ is the ball, and $\mathbf 1[\cdot]$ is 1 if the statement is true and 0 otherwise. Density counts *how many* real balls contain a sample, instead of asking for only one. Coverage asks how many real balls were hit. In the example, 0.5 lies in two balls and the others in one each, so the density is $4/3$. Balls 0, 1 and 10 are hit, so the coverage is $3/4$. For two equal distributions the density is close to 1: a ball that was sized to hold $k$ of the other real points holds about $k$ of any $N$ equally distributed points.
 
 ```python
 # Evaluation: k-NN precision/recall and density/coverage under truncation; unbiased KID versus biased FID.
@@ -718,23 +1994,173 @@ def generative_metrics_lab():
 generative_metrics_lab()
 ```
 
-With real data $\mathcal N(0,I_8)$, 2,000 samples per set and $k=5$, a generator $\mathcal N(0,t^2I)$ shows the fidelity–diversity trade-off of truncation directly: at $t=0.6$ precision is 1.000 and recall 0.431, at $t=1.25$ precision 0.794 and recall 0.992. Even the perfect generator ($t=1$) scores precision 0.946 and recall 0.957, the bias of the $k$-NN support estimate in the tails that Naeem et al. criticise, while its density is 1.007. Density rises above 1 for the concentrated generator (1.684) and falls for the dispersed one (0.624), and coverage is highest near $t=1$ (0.967). For two samples of the same 8-dimensional Gaussian, FID averages 0.54 at 100 samples per set and 0.053 at 1,000 (40 repetitions each), a bias falling about tenfold with tenfold more samples, while KID averages $+0.00705\pm0.00670$ and $-0.00025\pm0.00044$ (mean and standard error), consistent with zero at both sizes.
+The real data are $\mathcal N(0,I)$ in 8 dimensions, and the generator is $\mathcal N(0,t^2I)$. A value $t<1$ imitates truncation.
+
+| Scale $t$ | Precision | Recall | Density | Coverage |
+|---|---|---|---|---|
+| 0.6 | 1.000 | 0.431 | 1.684 | 0.853 |
+| 0.8 | 0.992 | 0.784 | 1.389 | 0.966 |
+| 1.0 (perfect) | 0.946 | 0.957 | 1.007 | 0.967 |
+| 1.25 | 0.794 | 0.992 | 0.624 | 0.893 |
+
+Truncation raises precision and lowers recall, as expected. The perfect generator reaches only 0.946 and 0.957, because the balls miss the thin outer regions of the distribution. So a precision of 0.95 can be perfect. Always report the value of a second real data set as the reference.
+
+The same program compares two samples of one distribution. With 100 samples each, the FID formula gives 0.54 on average, and with 1,000 samples 0.053, ten times less. The kernel distance gives $0.00705\pm0.00670$ and $-0.00025\pm0.00044$ (mean and standard error over 40 repetitions), in agreement with zero at both sizes.
+
+### The feature space, and human judgement
+
+All these numbers depend on the features. Stein et al. (2023) collected a large number of human judgements of realism and compared them with 17 metrics. No metric correlated strongly with the judgements. People found diffusion models more realistic than their FID suggested. One reason was the Inception network, and features of the self-supervised DINOv2 model gave a richer picture. For a product, a blind side-by-side comparison by people, with prompts from real use, remains the reference. Automatic numbers serve for daily work and for finding regressions. For text-to-image models one must also check whether the image follows the prompt. No metric in this section does this.
+
+### Is the model copying?
+
+A memorizing model has excellent FID, precision and recall. Stein et al. found that none of the metrics they studied separates memorization from other effects. It needs a test of its own.
+
+For every generated sample, compute the distance to its nearest *training* image. Small distances alone prove nothing, because simple images resemble each other. So compute the same distances for held-out real images as a reference. If the generated samples are much closer to the training set than fresh real images are, the model copies. Then look at the closest pairs with your own eyes.
+
+```python
+# Copies or new images? Compare distances to the nearest training image.
+import numpy as np
+from scipy.spatial.distance import cdist
+from sklearn.datasets import load_digits
+from sklearn.mixture import GaussianMixture
+
+images = load_digits().data / 16
+images = images[np.random.default_rng(10).permutation(len(images))]
+training, held_out = images[:1000], images[1000:]
+noise = np.random.default_rng(11).normal(size=(797, 64))
+
+
+def fraction_too_close(samples):
+    """Share of samples nearer to training data than 95% of the held-out images."""
+    limit = np.quantile(cdist(held_out, training).min(1), 0.05)
+    return (cdist(samples, training).min(1) < limit).mean()
+
+
+pick = np.random.default_rng(12).integers(0, 1000, 797)
+mixture = GaussianMixture(10, covariance_type="full", reg_covar=1e-3, random_state=0)
+mixture.fit(training)
+shifted = np.roll(training[pick].reshape(-1, 8, 8), 1, axis=2).reshape(-1, 64)
+candidates = {"held-out images": held_out,
+              "training images + small noise": training[pick] + 0.02 * noise,
+              "training images, moved by one pixel": shifted,
+              "Gaussian mixture, 10 parts": mixture.sample(797)[0]}
+copies = {name: fraction_too_close(x) for name, x in candidates.items()}
+for name, share in copies.items():
+    print(f"{name:36s} share suspiciously close: {share:.3f}")
+```
+
+| Set | Share closer than 95% of the held-out images |
+|---|---|
+| Held-out images (reference) | 0.049 |
+| Training images with a little noise | 1.000 |
+| Training images, moved by one pixel | 0.000 |
+| Samples of a Gaussian mixture | 0.000 |
+
+The test finds the noisy copies perfectly. It misses the moved copies completely. A shift by one pixel changes almost every pixel value, although we see the same digit. Theis and coauthors warned of exactly this. Therefore repeat the test in a feature space that ignores small shifts. The mixture gives 0 and not the expected 0.05. Its samples are on average *further* from the training images than real images are. This is not a sign of creativity, but of low fidelity.
+
+**A practical report** contains: held-out likelihood if available; FID or KID with the number of images, the feature network and the image processing; precision and recall, or density and coverage, with a real-against-real reference; a copy test; a human comparison; several training seeds; and the sampling settings, because guidance and truncation move all numbers.
 
 ## Energy-based models and noise-contrastive estimation
 
-An energy-based model defines $p_\theta(x)=e^{-E_\theta(x)}/Z(\theta)$ with an arbitrary network $E_\theta$ and an intractable normalizer $Z(\theta)=\int e^{-E_\theta(x)}dx$. The flexibility is complete, since any scalar function defines a model, and the difficulty is entirely in training and sampling. Interviewers use EBMs to test whether a candidate understands the role of the partition function, which also appears in softmax classifiers, contrastive learning and diffusion.
-
-**The likelihood gradient has two phases.** Differentiating $\log p_\theta(x)=-E_\theta(x)-\log Z(\theta)$ and using $\nabla_\theta\log Z=-\mathbb E_{p_\theta}[\nabla_\theta E_\theta]$ gives
+All models so far were built so that their probabilities add up to one, or so that a bound is available. An **energy-based model** gives up this restriction. Any network $E_\theta$ that returns one number defines a distribution:
 
 ```math
-\nabla_\theta\thinspace\mathbb E_{\text{data}}[\log p_\theta]=-\mathbb E_{\text{data}}[\nabla_\theta E_\theta(x)]+\mathbb E_{x\sim p_\theta}[\nabla_\theta E_\theta(x)].
+p_\theta(x)=\frac{e^{-E_\theta(x)}}{Z(\theta)},\qquad Z(\theta)=\int e^{-E_\theta(x)}\thinspace dx .
 ```
 
-Training lowers the energy of data (the positive phase) and raises the energy of the model's own samples (the negative phase). The negative phase requires samples from the model, usually by Langevin dynamics, $x\leftarrow x-\frac\epsilon2\nabla_xE_\theta(x)+\sqrt\epsilon\thinspace\xi$, which needs many steps to mix. Contrastive divergence starts short chains at data points and runs only a few steps, which makes training feasible but biases the gradient: the negative samples stay close to the data, so the model is not penalized for spurious low-energy regions far away. Persistent chains, replay buffers of past samples, and regularization of energy magnitudes are common remedies.
+Low energy means high probability. $Z$ is the **partition function**, the number that makes everything add up to one.
 
-**Avoiding the normalizer.** Score matching (Chapter 24) fits $\nabla_x\log p_\theta=-\nabla_xE_\theta$, which does not depend on $Z$, and is the route that led to diffusion models. Noise-contrastive estimation (Gutmann and Hyvärinen, 2010) turns density estimation into classification: draw noise samples from a known distribution $q$ and train a logistic classifier to distinguish data from noise with logit $\log\tilde p_\theta(x)-\log q(x)$, where $\tilde p_\theta(x)=e^{-E_\theta(x)+c}$ and the log-normalizer $c$ is learned as a free parameter. When the noise ratio and model are adequate, the optimal classifier's logit is the true log density ratio, so the learned $c$ estimates $-\log Z$ and the model becomes self-normalized. The estimator's efficiency depends on the noise distribution: noise far from the data makes classification trivial and gradients uninformative. Negative sampling in word2vec is a simplified NCE, and InfoNCE (Chapter 25) is its multi-class version, which explains why contrastive objectives estimate density ratios rather than densities.
+*A finite example.* Three states have the energies $0$, $\log2$ and $\log4$. The weights $e^{-E}$ are $1$, $\frac12$ and $\frac14$. Their sum is $Z=\frac74$, so the probabilities are $\frac47$, $\frac27$ and $\frac17$. If we add 5 to every energy, all weights and also $Z$ are multiplied by $e^{-5}$, and the probabilities stay the same. Only energy *differences* have a meaning. For images the sum would run over all possible images, and $Z$ cannot be computed.
 
-**Where EBMs appear today.** Few systems train standalone EBMs at scale, but the energy view is common: a classifier's logits define an energy over inputs whose log-sum-exp gives an out-of-distribution score (Chapter 57), reward models and verifiers act as energies over candidate outputs, and joint energy models over inputs and labels combine classification with generation.
+The same problem hides in other places: a softmax over a million words, a contrastive loss, a posterior in Bayesian statistics. This is why interviewers like the topic.
+
+**The likelihood gradient has two phases.** We differentiate $\log p_\theta(x)=-E_\theta(x)-\log Z(\theta)$. For the second part,
+
+```math
+\nabla_\theta\log Z=\frac1Z\int\nabla_\theta e^{-E_\theta(x)}\thinspace dx=-\int\frac{e^{-E_\theta(x)}}{Z}\nabla_\theta E_\theta(x)\thinspace dx=-\mathbb E_{x\sim p_\theta}[\nabla_\theta E_\theta(x)] .
+```
+
+So
+
+```math
+\nabla_\theta\thinspace\mathbb E_{\text{data}}[\log p_\theta]=-\mathbb E_{\text{data}}[\nabla_\theta E_\theta(x)]+\mathbb E_{x\sim p_\theta}[\nabla_\theta E_\theta(x)] .
+```
+
+The first term, the **positive phase**, lowers the energy at the data. The second term, the **negative phase**, raises the energy at the places where the *model* puts its mass. Without it, the network could lower the energy everywhere and learn nothing. At the optimum both averages are equal. In the example with three states, let the energy of state 1 be a parameter. Its gradient is minus the share of state 1 in the data plus its probability $\frac47$ in the model. If the data show state 1 in only 40% of the cases, the gradient of the likelihood is $-0.4+0.571=0.171$: raise this energy.
+
+**Sampling is the hard part.** The negative phase needs samples from the model. **Langevin dynamics** walks downhill on the energy and adds noise:
+
+```math
+x\leftarrow x-\frac\epsilon2\nabla_xE_\theta(x)+\sqrt\epsilon\thinspace\xi,\qquad\xi\sim\mathcal N(0,I).
+```
+
+For small steps $\epsilon$ and a long run, the points are distributed almost like $p_\theta$. But "long" can be very long. If two valleys are separated by a hill, a walker needs a rare lucky sequence of steps to cross it.
+
+**Contrastive divergence** starts short chains at the data and runs only a few steps. This makes training possible. But the samples stay near the data, so the model does not learn about its own low-energy regions elsewhere. The program shows this for an energy with two valleys. The parameter $\theta$ tilts the landscape. The data prefer the right valley with 75%.
+
+```python
+# An energy with two wells: Langevin sampling, and what short chains cannot see.
+import numpy as np
+
+
+def two_wells(theta, x):
+    """E(x) = 2 (x^2 - 1)^2 + theta x: wells near -1 and +1, tilted by theta."""
+    return 2 * (x**2 - 1)**2 + theta * x
+
+
+grid = np.linspace(-3, 3, 6001)
+weight = lambda theta: np.exp(-two_wells(theta, grid))
+mean_x = lambda theta: np.sum(grid * weight(theta)) / np.sum(weight(theta))
+share_right = lambda theta: np.sum(weight(theta)[grid > 0]) / np.sum(weight(theta))
+langevin_rng = np.random.default_rng(14)
+
+
+def langevin(x, theta, steps, eps=0.01):
+    for _ in range(steps):
+        slope = 8 * x * (x**2 - 1) + theta
+        x = x - eps / 2 * slope + np.sqrt(eps) * langevin_rng.normal(size=x.shape)
+    return x
+
+
+# All chains start in the right well of a symmetric landscape.
+for steps in (10, 100, 1000, 10_000):
+    x = langevin(np.full(20_000, 1.0), 0.0, steps)
+    print(f"{steps:6d} steps: share of chains in the right well {np.mean(x > 0):.3f}")
+# Data: 75% right, 25% left. The model starts with theta = 0, half and half.
+theta_exact = min(np.linspace(-1.5, 0, 1501), key=lambda t: abs(share_right(t) - 0.75))
+data_x = np.where(langevin_rng.random(20_000) < 0.75, 1.0, -1.0)
+data_x = langevin(data_x, theta_exact, 200)           # settle inside each well
+print(f"model with the right tilt {theta_exact:.3f}: share right "
+      f"{share_right(theta_exact):.3f}")
+# Gradient of log-likelihood in theta: -E_data[x] + E_model[x].
+exact = -data_x.mean() + mean_x(0.0)
+print(f"exact gradient at theta = 0: {exact:.3f}")
+for steps in (10, 100, 1000, 10_000):
+    negatives = langevin(data_x.copy(), 0.0, steps)   # contrastive divergence
+    print(f"  chains of {steps:5d} steps started at the data: "
+          f"{-data_x.mean() + negatives.mean():.3f}")
+```
+
+| Steps per chain | Chains in the right valley, all started right, symmetric landscape | Estimated gradient for $\theta$ (exact: $-0.489$) |
+|---|---|---|
+| 10 | 1.000 | -0.025 |
+| 100 | 0.916 | -0.116 |
+| 1,000 | 0.558 | -0.449 |
+| 10,000 | 0.499 | -0.469 |
+
+Chains of 10 steps have almost no chance to change the valley. They return the proportions of the data, the two phases cancel, and the gradient is nearly zero although the model is wrong. Common repairs keep the chains alive between updates (**persistent chains**), store old samples in a buffer and start from them, keep the energies small with a penalty, or add noise at several levels so that the valleys are connected. The last idea leads to diffusion models.
+
+**Avoiding the normalizer: score matching.** The score is $\nabla_x\log p_\theta(x)=-\nabla_xE_\theta(x)$. $Z$ does not depend on $x$ and disappears. So we can fit the score instead of the density (Chapter 24).
+
+**Avoiding the normalizer: classification.** **Noise-contrastive estimation** (NCE; Gutmann and Hyvärinen, 2010) turns the problem into a question with two answers. Mix the data with an equal number of noise samples from a known density $r(x)$, and train a classifier to tell them apart. By Bayes' rule, the perfect classifier says
+
+```math
+P(\text{data}\mid x)=\frac{p_{\text{data}}(x)}{p_{\text{data}}(x)+r(x)}=\sigma\Big(\log\frac{p_{\text{data}}(x)}{r(x)}\Big),
+```
+
+where $\sigma$ is the sigmoid. Its logit is the logarithm of a density ratio. So we *write* the logit as $-E_\theta(x)+c-\log r(x)$, with a free number $c$, and train with the ordinary logistic loss. If the network can represent the truth and there is enough data, then $-E_\theta(x)+c$ becomes $\log p_{\text{data}}(x)$, and $c$ becomes $-\log Z$. The normalizer was learned like any other parameter.
+
+The noise matters. If it lies far from the data, the classification is trivial, the loss is near zero, and nothing is learned about the shape of the data. Good noise is similar to the data. In the program, the model learns a Gaussian without being told its normalizer: mean 1.504 (true 1.5), standard deviation 0.697 (0.7), and $c=-0.559$ (true $-0.562$).
 
 ```python
 # NCE check: fit an unnormalized Gaussian and its normalizer by logistic classification.
@@ -756,73 +2182,173 @@ def nce_check():
 nce_check()
 ```
 
-A finite example makes the normalizing constant concrete. Give three states energies $0,\log 2,\log 4$. Each unnormalized weight is $e^{-E}$, giving $1,1/2,1/4$. The partition function is their sum, $7/4$, so the probabilities are $4/7,2/7,1/7$. Adding the same constant to every energy multiplies all weights and their sum by the same factor. The probabilities stay fixed. For a large state space even computing that sum can be the hard part.
+Negative sampling in word2vec is a simplified form of NCE. InfoNCE, the loss of contrastive learning, is a version with many classes (Chapter 25). This explains why contrastive losses learn density *ratios* and not densities.
+
+**Where energies appear today.** A classifier defines an energy over its inputs, $-\log\sum_ye^{f_y(x)}$ with the logits $f_y$, which is used to detect unusual inputs (Chapter 57). Grathwohl et al. (2019) train this energy together with the classifier. Reward models and verifiers can be read as energies over answers. For images, the difficulty of sampling long kept energy-based models at low resolutions, as Lee and coauthors (2026) describe. They train a Transformer energy function on latent codes and report an FID of 3.82 on ImageNet at $256\times256$ without guidance. Equilibrium matching (Wang and Du, 2025) learns the gradient of an implicit energy that does not depend on time and samples by gradient descent. The authors report 1.90.
 
 ### Hopfield networks: memory as descent on an energy
 
-A Hopfield network (Hopfield, 1982) stores binary patterns $\xi^\mu\in\lbrace-1,1\rbrace^N$, $\mu=1,\ldots,P$, as minima of the energy
+You hear three notes and remember the whole song. A **Hopfield network** (Hopfield, 1982) is a simple model of this. It stores patterns, and it completes a damaged pattern by going downhill on an energy.
+
+The state is a vector $s$ with $N$ units, each $+1$ or $-1$. We store $P$ patterns $\xi^1,\ldots,\xi^P$ of the same form. The energy and the weights are
 
 ```math
-E(s)=-\tfrac12\thinspace s^\top Ws,\qquad W=\frac1N\sum_\mu\xi^\mu\xi^{\mu\top}-\frac PN I,
+E(s)=-\tfrac12\thinspace s^\top Ws,\qquad W=\frac1N\sum_{\mu=1}^P\xi^\mu(\xi^\mu)^\top-\frac PN I .
 ```
 
-the Hebbian rule with the diagonal set to zero. Retrieval starts from a corrupted pattern and updates one unit at a time, $s_i\leftarrow\mathrm{sign}(h_i)$ with local field $h_i=\sum_jW_{ij}s_j$.
+The rule for $W$ is called **Hebb's rule**: units that agree in many patterns get a positive connection. The last term removes the diagonal, so that no unit is connected to itself. To retrieve, update one unit after the other:
 
-**Energy never increases.** Because $W$ is symmetric with zero diagonal, changing unit $i$ by $\Delta s_i$ changes the energy by $\Delta E=-\Delta s_i\thinspace h_i$. The update makes $s_i$ agree in sign with $h_i$, so $\Delta s_i\thinspace h_i\ge0$ and $\Delta E\le0$. The state space is finite, so asynchronous dynamics reach a fixed point. (Synchronous updates of all units can instead oscillate between two states.) The laboratory recovers a stored pattern of 200 units from a 20 percent corruption with the energy decreasing at every one of the 1,000 updates.
+```math
+s_i\leftarrow\mathrm{sign}(h_i),\qquad h_i=\sum_jW_{ij}s_j .
+```
 
-**Capacity.** The local field at a stored pattern is the pattern itself plus crosstalk from the other $P-1$ patterns, a sum of roughly independent terms with variance about $P/N$. When the load $\alpha=P/N$ grows, the crosstalk flips bits, and statistical-physics analysis (Amit, Gutfreund and Sompolinsky, 1985) shows that retrieval with a small fraction of errors breaks down at $\alpha_c\approx0.138$. The laboratory, with $N=200$, retrieves 18 of 20 tested patterns at load 0.10, 13 of 20 at 0.14, 4 of 20 at 0.20 and none at 0.30. A capacity linear in $N$ with a small constant, and spurious minima formed by mixtures of patterns, are why classical Hopfield networks are not practical memories.
+The number $h_i$ is the **local field**, the weighted vote of the other units.
+
+*Example.* We store $\xi^1=(1,1,1,1,1,1)$ and $\xi^2=(1,-1,1,-1,1,-1)$ and start from pattern 1 with a wrong first unit, $s=(-1,1,1,1,1,1)$. The overlaps with the patterns are $\xi^1\cdot s=4$ and $\xi^2\cdot s=-2$. So $h_1=\frac{1\cdot4+1\cdot(-2)}6-\frac26\cdot(-1)=\frac46$. It is positive, so the first unit flips to $+1$. The state is now pattern 1. The energy fell from $-0.667$ to $-2$.
+
+**Energy never increases.** Change only unit $i$, by the amount $\Delta s_i$. $W$ is symmetric and has a zero diagonal, so the terms of $s^\top Ws$ that contain unit $i$ are $2s_i\sum_jW_{ij}s_j=2s_ih_i$. Therefore
+
+```math
+\Delta E=-\Delta s_i\thinspace h_i .
+```
+
+The update gives $s_i$ the sign of $h_i$. If it changes, $\Delta s_i$ has the sign of $h_i$ too, and $\Delta E\le0$. In the example, $\Delta E=-2\cdot\frac46=-1.333$. There are finitely many states, so the network must stop at a state where no unit wants to change. If *all* units are updated at the same time, the argument fails, and the network can jump between two states forever.
+
+```python
+# Two stored patterns of six units: the classical and the modern update.
+import numpy as np
+
+patterns = np.array([[1, 1, 1, 1, 1, 1], [1, -1, 1, -1, 1, -1]])
+W = (patterns.T @ patterns - 2 * np.eye(6)) / 6       # Hebb's rule, zero diagonal
+energy = lambda s: -0.5 * s @ W @ s
+state = np.array([-1, 1, 1, 1, 1, 1])                 # pattern 1 with one wrong unit
+print("fields", np.round(W @ state, 3).tolist(), " energy", round(energy(state), 3))
+for i in range(6):
+    before, field = energy(state), W[i] @ state
+    new = 1 if field >= 0 else -1
+    change = new - state[i]
+    state[i] = new
+    assert np.isclose(energy(state) - before, -change * field)
+print("settled", state.tolist(), " energy", round(energy(state), 3))
+unit = patterns / np.sqrt(6)                          # stored vectors of length 1
+query = np.array([-1, 1, 1, 1, 1, 1]) / np.sqrt(6)
+for beta in (0.1, 1.0, 10.0):
+    weights = np.exp(beta * unit @ query)
+    weights /= weights.sum()
+    print(f"beta {beta:4.1f}: weights {np.round(weights, 3).tolist()}")
+```
+
+**Capacity.** How many patterns fit? Start exactly at pattern 1 and look at unit $i$, multiplied by its correct value:
+
+```math
+h_i\xi_i^1=\frac{N-1}N+\frac1N\sum_{\mu\ne1}\sum_{j\ne i}\xi_i^1\xi_i^\mu\xi_j^\mu\xi_j^1 .
+```
+
+The first term is the signal, almost 1. The second is **crosstalk** from the other patterns. For random patterns it is a sum of $(P-1)(N-1)$ terms that are $+1$ or $-1$ with equal probability, divided by $N$. Its variance is about $PN/N^2=P/N$. The unit is wrong if the crosstalk is below $-1$. So the error rate depends only on the load $P/N$, and the number of patterns can grow only in proportion to $N$. The exact analysis with methods from physics gives a critical load near 0.14 (Amit, Gutfreund and Sompolinsky, 1985). Above it, errors cause further errors, and the memory breaks down completely. Mixtures of several patterns are additional, false minima.
+
+In the laboratory at the end of this section, with $N=200$ units and a start with 5% wrong bits, 18 of 20 tested patterns are retrieved at load 0.10, 13 of 20 at 0.14, 4 of 20 at 0.20, and none at 0.30. A pattern with 20% wrong bits is recovered at load 0.05, and the energy falls or stays equal in each of the 1,000 updates.
 
 ### Modern Hopfield networks and attention
 
-Dense associative memories (Krotov and Hopfield, 2016) replace the quadratic interaction by a sharper function $F$, $E=-\sum_\mu F(\xi^{\mu\top}s)$, which reduces crosstalk: a polynomial of degree $n$ raises the capacity to order $N^{n-1}$, and an exponential gives capacity exponential in $N$ (Demircigil et al., 2017). Ramsauer et al. (2021) extended this to continuous states $\xi\in\mathbb{R}^d$ with the patterns as rows of $X\in\mathbb{R}^{P\times d}$ and energy
+The crosstalk is large because the energy is quadratic: many weak similarities add up and beat one strong similarity. **Dense associative memories** (Krotov and Hopfield, 2016) use a steeper function of the similarity, $E=-\sum_\mu F(\xi^\mu\cdot s)$. If $F$ is a power $n$, the strong similarity wins more clearly and the capacity grows like $N^{n-1}$. With an exponential function it grows exponentially with $N$ (Demircigil et al., 2017).
+
+Ramsauer et al. (2020) use continuous vectors $\xi\in\mathbb R^d$. The stored patterns are the rows $x_\mu$ of a matrix $X$, and the energy is
 
 ```math
-E(\xi)=-\frac1\beta\log\sum_{\mu=1}^{P}\exp\big(\beta\thinspace x_\mu^\top\xi\big)+\frac12\xi^\top\xi+\text{const}.
+E(\xi)=-\frac1\beta\log\sum_{\mu=1}^P\exp(\beta\thinspace x_\mu^\top\xi)+\tfrac12\xi^\top\xi .
 ```
 
-The first term is concave in $\xi$ and the second convex. The concave-convex procedure minimizes such a sum by setting the gradient of the convex part at the new point equal to minus the gradient of the concave part at the current point, which gives the update
+The first term is low if $\xi$ is similar to a stored pattern. The second keeps $\xi$ from growing. The number $\beta$ is an inverse temperature: a large $\beta$ counts only the best match.
+
+*Where is the minimum?* The gradient of the first term is $-\sum_\mu a_\mu x_\mu$, with the softmax weights $a_\mu=e^{\beta x_\mu^\top\xi}/\sum_\nu e^{\beta x_\nu^\top\xi}$. The gradient of the second is $\xi$. Setting the sum to zero suggests the update
 
 ```math
-\xi^{\mathrm{new}}=X^\top\mathrm{softmax}\big(\beta X\xi\big),
+\xi^{\text{new}}=\sum_\mu a_\mu x_\mu=X^\top\mathrm{softmax}(\beta X\xi) .
 ```
 
-and each such step decreases the energy. This is exactly a softmax attention read with query $\xi$, keys and values $X$, and inverse temperature $\beta$ (the $1/\sqrt d$ of a Transformer). For well-separated patterns, one update retrieves the closest pattern almost exactly, and the number of patterns that can be stored and retrieved grows exponentially with $d$. In the laboratory, 1,000 random unit patterns in 64 dimensions with $\beta=64$ return a noisy query to its stored pattern with cosine 1.0000 after one update. With small $\beta$ the update instead returns an average of many patterns (a metastable state), which is the regime in which attention mixes information rather than retrieving one item. The correspondence gives a second reading of attention, as one step of associative-memory retrieval, and it is the same object as the regression view of sequence layers in Chapter 19: softmax attention is the kernel regression estimator, and the delta rule is online least squares.
+*Does it go downhill?* The first term is concave (minus a convex log-sum-exp), so it lies below each of its tangents. Replace it by its tangent at the present $\xi$. The result lies above the true energy and touches it at the present point. The update is exactly the minimum of this upper curve. So the energy at the new point is at most the upper curve there, which is at most the energy at the old point. This is known as the concave–convex procedure.
+
+**This update is attention.** The query is $\xi$, the keys and the values are the stored patterns, and $\beta$ plays the role of $1/\sqrt d$ in a Transformer. One attention step is one step of memory retrieval. In the example with six units, scaled to vectors of length 1, the similarities of the damaged pattern are $\frac46$ and $-\frac26$. With $\beta=0.1$ the weights are 0.525 and 0.475, so the output is almost the average of both patterns. With $\beta=1$ they are 0.731 and 0.269. With $\beta=10$ the first weight is 1.000 after rounding. A small $\beta$ *mixes*, a large $\beta$ *retrieves*. A state between, which averages a group of similar patterns, is called metastable.
+
+If the patterns are well separated, one update is enough, and the number of patterns can grow exponentially with $d$. Exercise 22.7 derives why. In the laboratory, 1,000 random patterns in 64 dimensions with $\beta=64$ return a noisy query to its pattern with cosine 1.0000 after one update.
+
+There is another reading of the same formula. Softmax attention is a kernel regression: a weighted average of values, with weights given by the similarity of the keys (Chapter 19). A recent thesis connects memory and generation (Pham, 2026). Diffusion models with little training data have an energy valley around each training sample, and with more data new valleys appear that blend several samples. The author sees in these "false" memories the beginning of generalization.
 
 ### Boltzmann machines and contrastive divergence
 
-A Boltzmann machine is an energy-based model over binary units, $p(x)\propto e^{-E(x)}$ with $E(x)=-\frac12x^\top Wx-b^\top x$; the Hopfield energy with stochastic units at temperature 1. With hidden units it can represent rich distributions, but every quantity of interest needs sampling from a coupled system. The **restricted** Boltzmann machine (RBM) removes connections within a layer: visible $v\in\lbrace0,1\rbrace^{n_v}$, hidden $h\in\lbrace0,1\rbrace^{n_h}$,
+A **Boltzmann machine** is a Hopfield network with random updates. Its units are 0 or 1, and $p(x)\propto e^{-E(x)}$ with $E(x)=-\frac12x^\top Wx-b^\top x$. With additional hidden units it can describe complicated distributions, but every quantity needs samples from a system in which everything is connected with everything.
+
+The **restricted Boltzmann machine** (RBM) has visible units $v$ and hidden units $h$, and connections only *between* the two groups:
 
 ```math
-E(v,h)=-v^\top Wh-b^\top v-c^\top h.
+E(v,h)=-v^\top Wh-b^\top v-c^\top h .
 ```
 
-**Conditionals factorize.** For fixed $v$ the energy is a sum of terms each involving one $h_j$, so the hidden units are conditionally independent with $p(h_j=1\mid v)=\sigma(c_j+v^\top W_{:j})$, and likewise $p(v_i=1\mid h)=\sigma(b_i+W_{i:}h)$. Block Gibbs sampling alternates the two layers.
-
-**Free energy.** Summing out the hidden units in closed form,
+**Conditionals factorize.** Fix $v$. Then $-E$ is a sum $\sum_jh_ja_j$ plus a constant, with $a_j=c_j+v^\top W_{:j}$, where $W_{:j}$ is column $j$. The exponential of a sum is a product, so the hidden units are independent given $v$. Each one is 1 with probability
 
 ```math
-F(v)=-\log\sum_he^{-E(v,h)}=-b^\top v-\sum_j\log\big(1+e^{c_j+v^\top W_{:j}}\big),\qquad p(v)=\frac{e^{-F(v)}}{Z}.
+p(h_j=1\mid v)=\frac{e^{a_j}}{1+e^{a_j}}=\sigma(a_j),\qquad\text{and in the same way}\qquad p(v_i=1\mid h)=\sigma(b_i+W_{i:}h).
 ```
 
-**Gradient and contrastive divergence.** As for any EBM (the two-phase gradient above), $`\partial\log p(v)/\partial W=\mathbb{E}[vh^\top\mid v]-\mathbb{E}_{p}[vh^\top]`$: a data term computed exactly from the factorized conditional and a model term that needs samples from the RBM. Contrastive divergence (CD-$`k`$; Hinton, 2002) starts a Gibbs chain at each data point and runs $k$ steps, using the result as the model sample. With $k=1$ this is cheap and works in practice, but the update is biased, and it is not the gradient of any objective function (Sutskever and Tieleman, 2010); the bias grows when the chain mixes slowly, which happens as the weights grow during training. Persistent CD (Tieleman, 2008) keeps the chains running across parameter updates instead of restarting them at the data, which reduces the bias when the learning rate is small. The laboratory computes the exact expected CD-1 update for a 6-visible, 4-hidden RBM by enumeration: its cosine with the exact gradient is 0.999 at the initial weights, 0.962 with weights four times larger, and 0.823 with weights eight times larger. Training with CD-1 raises the exact log-likelihood per example from $-4.16$ to $-3.91$ nats; the maximum possible on this data, the negative empirical entropy, is $-3.22$.
+So we can sample a whole layer at once and alternate between the layers. This is **block Gibbs sampling**.
 
-**Why this history matters in interviews.** RBMs stacked into deep belief networks were the first successful method for pretraining deep networks (Hinton, Osindero and Teh, 2006). They were displaced by better initialization, normalization and end-to-end training, but the ideas recur: the positive and negative phases are those of contrastive learning, the partition-function problem is that of every EBM, and the energy view of attention is the modern Hopfield network above.
+**Free energy.** The hidden units can be summed out on paper. Because of the product form, the sum over $2^{n_h}$ states becomes a product of $n_h$ small sums:
+
+```math
+\sum_he^{-E(v,h)}=e^{b^\top v}\prod_j\big(1+e^{a_j}\big),\qquad\text{so}\qquad F(v)=-b^\top v-\sum_j\log\big(1+e^{c_j+v^\top W_{:j}}\big)
+```
+
+and $p(v)=e^{-F(v)}/Z$. *Example:* one visible and one hidden unit with $W=2$, $b=0$ and $c=-1$. For $v=0$ the weight is $1+e^{-1}=1.368$, for $v=1$ it is $1+e^{1}=3.718$. So $p(v=1)=3.718/5.086=0.731$. Although $b=0$, the visible unit prefers 1, because the hidden unit pulls it up.
+
+**Gradient and contrastive divergence.** The two phases of an energy-based model become
+
+```math
+\frac{\partial\log p(v)}{\partial W}=\mathbb E\big[vh^\top\mid v\big]-\mathbb E_{(v,h)\sim p}\big[vh^\top\big] .
+```
+
+The first term is exact, because $\mathbb E[h\mid v]=\sigma(a)$. The second needs samples from the model. **Contrastive divergence** with $k$ steps, CD-1 for a single step (Hinton, 2002), starts a Gibbs chain at the data point, runs these steps, and uses the end of the chain. Often $k=1$.
+
+This is an approximation with a bias. Sutskever and Tieleman (2010) prove that the CD update is not the gradient of any function. The bias is small if one step already forgets the start. It grows with the weights, because then the chain hardly moves. **Persistent CD** (Tieleman, 2008) continues the chains from update to update instead of restarting them at the data. With small learning rates the model changes slowly, and the chains can follow it.
+
+The laboratory has an RBM so small that everything can be enumerated.
+
+| Size of the weights | Cosine between the expected CD-1 update and the exact gradient | Relative size of the error |
+|---|---|---|
+| start values | 0.999 | 0.104 |
+| 4 times larger | 0.962 | 0.430 |
+| 8 times larger | 0.823 | 0.634 |
+
+The direction stays useful even where the size of the error is large. Training with CD-1 raises the exact log-likelihood per example from $-4.16$ to $-3.91$ nats. The best possible value on these data, minus the entropy of the training sample, is $-3.22$. An RBM with four hidden units cannot reach it.
+
+**Why this history matters in interviews.** Stacks of RBMs were the first successful way to prepare deep networks for training. Better initialization, normalization and training from end to end replaced them. The ideas are still in use. Positive and negative phases return in contrastive learning, the partition function is the problem of every energy-based model, and the energy view of attention is the modern Hopfield network.
 
 ### Deep belief networks and greedy layer-wise pretraining
 
-A **deep belief network** (DBN; Hinton, Osindero and Teh, 2006) is a generative model with several layers of binary hidden units. Its top two layers form an RBM (an undirected associative memory), and the lower layers are directed, sigmoid belief-net connections pointing down to the visible units: $p(v,h^1,\dots,h^L)=p(v\mid h^1)\thinspace p(h^1\mid h^2)\cdots p(h^{L-2}\mid h^{L-1})\thinspace p(h^{L-1},h^L)$, with $`p(h^{l-1}_i=1\mid h^l)=\sigma(b_i+W_{i:}h^l)`$. It must not be confused with a **deep Boltzmann machine** (Salakhutdinov and Hinton, 2009), in which every layer is undirected and inference combines bottom-up and top-down input.
-
-**Greedy training.** Exact maximum likelihood is intractable, so the DBN is trained one layer at a time. Train an RBM on the data; then use its hidden activation probabilities $p(h^1\mid v)$ as data for a second RBM; and so on. The justification (Hinton et al., 2006) is a variational bound. For any distribution $q(h^1\mid v)$,
+A **deep belief network** (DBN; Hinton, Osindero and Teh, 2006) is a generative model with several layers of binary hidden units. Its two top layers form an RBM. All lower connections point downwards:
 
 ```math
-\log p(v)\ge\mathbb E_{q(h^1\mid v)}\left[\log p(h^1)+\log p(v\mid h^1)\right]+\mathcal H\left(q(h^1\mid v)\right).
+p(v,h^1,\dots,h^L)=p(v\mid h^1)\thinspace p(h^1\mid h^2)\cdots p(h^{L-2}\mid h^{L-1})\thinspace p(h^{L-1},h^L),
 ```
 
-After the first RBM is trained, take $q$ to be its posterior $p_1(h^1\mid v)$ and write the RBM's own marginal over $h^1$ as the prior $p(h^1)$; then the bound is tight. Now freeze $p(v\mid h^1)$ and $q$, and replace the prior $p(h^1)$ by a second RBM trained to maximise $\mathbb E_q[\log p(h^1)]$, the only term that depends on it. If the second RBM is initialised with the transposed weights of the first, it starts at the old prior, so the bound can only increase as it is trained. The bound on the data log-likelihood therefore improves with each added layer (not the likelihood itself, which is only bounded). In practice each RBM is trained with contrastive divergence, which is itself biased, so the guarantee holds only in idealised form.
+with $`p(h^{l-1}_i=1\mid h^l)=\sigma(b_i+W_{i:}h^l)`$. To generate, run Gibbs sampling in the top RBM and then sample once from layer to layer down to $v$. Do not confuse it with a **deep Boltzmann machine** (Salakhutdinov and Hinton, 2009). There no connection has a direction, and the inference of a layer needs information from below and from above.
 
-**Uses.** The DBN can generate (alternating Gibbs sampling in the top RBM, then one top-down pass), and the up-pass weights initialise a deep feed-forward network for discriminative **fine-tuning** by backpropagation. Hinton and Salakhutdinov (Science, 2006) used the same stacking to pretrain deep autoencoders that reduced dimension far better than PCA. Erhan et al. (JMLR 2010) analysed why unsupervised pretraining helped: it acts as an unusual regulariser that puts the parameters in a basin from which supervised training generalises better, with the largest gains when labelled data are scarce and networks deep. By about 2012, ReLU activations, careful initialisation (Glorot and Bengio, 2010; He et al., 2015), dropout, batch normalisation and larger labelled datasets made from-scratch training work, and layer-wise RBM pretraining fell out of use. Its idea survives in self-supervised pretraining followed by fine-tuning (Chapter 25), and its stacking principle in greedy layer-wise training of other models.
+**Greedy training.** The exact likelihood is out of reach, so the layers are trained one after the other. Train an RBM on the data. Compute the probabilities of its hidden units for each training example. Treat them as data for a second RBM, and so on.
 
-**Laboratory.** The code below trains an RBM with 16 hidden units on binarised $8\times8$ digits (1,400 training and 397 test images) and computes its *exact* test log-likelihood by enumerating the $2^{16}$ hidden states. Then it stacks two RBMs (100 and 50 hidden units) and compares their features, and a fine-tuned network initialised from them, with raw pixels and random initialisation when only 5 or 50 labels per class are available (means and standard errors over ten random label draws).
+*Why should this improve the model?* The ELBO gives the answer. With $h^1$ as the latent variable and any guide $q$,
+
+```math
+\log p(v)\ge\mathbb E_{q(h^1\mid v)}\big[\log p(h^1)+\log p(v\mid h^1)\big]+H\big(q(h^1\mid v)\big),
+```
+
+where $H$ is the entropy. Now read the trained first RBM as a model with a prior $p(h^1)$, its own marginal over $h^1$, and the decoder $p(v\mid h^1)$. For an RBM the posterior $p(h^1\mid v)$ is known exactly. Use it as $q$. Then the bound is *tight*: it equals $\log p(v)$.
+
+Next, freeze $q$ and the decoder and improve only the prior. The bound contains the prior only in $\mathbb E_q[\log p(h^1)]$, which is the log-likelihood of the hidden activations. So train a second RBM on them. If it starts with the weights of the first one, turned around (Exercise 22.12), it begins as exactly the old prior, and every improvement raises the bound.
+
+What is guaranteed? The bound rises. The true $\log p(v)$ itself may go up and down, because the bound is no longer tight after the first change. But it can never fall below its value at the start, since the bound started there and only rose. This argument needs a second hidden layer with as many units as the visible layer, so that the weights can be copied, and exact likelihood training. In practice people use other layer sizes and contrastive divergence. Then the guarantee is only a motivation.
+
+**Uses.** The weights of the upward pass can start a deep classifier, which is then trained with labels by backpropagation. This is **fine-tuning**. Hinton and Salakhutdinov (2006) used the same stacking to start deep autoencoders, which compressed better than PCA. Erhan et al. (2010) studied why it helps. Their experiments support a regularization effect: the pretrained start leads the supervised training into a region of solutions that generalize better. From about 2012, ReLU units, careful initialization, dropout, batch normalization and large labelled data sets made training from a random start work, and pretraining with RBMs disappeared. Its idea lives on in self-supervised pretraining followed by fine-tuning (Chapter 25).
+
+**Laboratory.** The program trains an RBM with 16 hidden units on black-and-white digits (1,400 training and 397 test images) and computes its *exact* test log-likelihood by going through all $2^{16}=65{,}536$ hidden states. Then it stacks two RBMs with 100 and 50 hidden units. It compares their features with raw pixels, and a deep network started from them with one started at random, when only 5 or 50 labels per class are known.
 
 ```python
 import numpy as np, time
@@ -931,9 +2457,22 @@ for n in (5, 50):
     print(f"fine-tuned 64-100-50-10 network, {n} labels/class: DBN initialisation {mp:.3f} +- {sp:.3f}, random initialisation {mr:.3f} +- {sr:.3f}")
 ```
 
-The RBM with 16 hidden units improves the exact test log-likelihood from $-25.30$ nats per image (independent pixels) to $-20.14$, so the hidden units capture real dependencies between pixels. The features tell a more nuanced story. For a *linear* classifier, RBM features are better than random sigmoid features (0.795 against 0.737 accuracy with 5 labels per class) but not better than raw pixels (0.799 with 5 labels; 0.894–0.898 against 0.920 with 50), because a linear classifier on 64 binary pixels is already a reasonable model on this easy dataset. The benefit appears where the method was designed to help: a *deep* network fine-tuned by backpropagation from the DBN weights reaches 0.783 with 5 labels per class against 0.737 from random initialisation, and 0.917 against 0.908 with 50 labels. The gain shrinks as labels increase, which is the pattern Erhan et al. reported. The experiment is small (one architecture and dataset, ten label draws, standard errors about 0.01), so it illustrates the mechanism rather than estimating the size of the effect in general.
+The RBM reaches $-20.14$ nats per test image. A model with independent pixels reaches $-25.30$. So the hidden units describe real dependencies. (The VAEs of the digit laboratory, trained with other settings, reached about $-17$ on the same split.)
+
+| Features or start | 5 labels per class | 50 labels per class |
+|---|---|---|
+| Linear classifier on raw pixels | 0.799 | 0.920 |
+| Linear classifier on 100 random units | 0.737 | 0.877 |
+| Linear classifier on RBM layer 1 | 0.795 | 0.894 |
+| Linear classifier on layers 1 and 2 | 0.789 | 0.898 |
+| Deep network, started from the DBN and fine-tuned | 0.783 | 0.917 |
+| Deep network, random start | 0.737 | 0.908 |
+
+The standard errors over ten label draws are about 0.01 with 5 labels and 0.003 with 50. The result is mixed, and it is worth reading honestly. For a *linear* classifier, RBM features beat random features but not the raw pixels. On this easy data set the pixels are already good. The benefit appears where the method was meant to help: a *deep* network gains almost 5 points from the pretrained start when labels are few, and only 1 point when there are more. This is the pattern that Erhan et al. describe. It is one small data set and one architecture, so it illustrates the mechanism and does not measure the effect in general.
 
 ### Executable Hopfield and Boltzmann checks
+
+This program checks the energy descent, the capacity, the equality of the modern update with attention, the free energy, and the bias of contrastive divergence. All numbers were quoted above.
 
 ```python
 # Hopfield networks and Boltzmann machines: energy descent, capacity near 0.14 N, modern Hopfield
@@ -1015,6 +2554,8 @@ assert loglik(W2, b2, c2) > ll0 + 0.2
 
 ## Implementation laboratory
 
+The last program puts the main parts into PyTorch in the form that interviewers ask for: a VAE class with an explicit bound, the learned noise level, KL warm-up, the importance-weighted bound, a check of the closed-form KL, and vector quantization with straight-through. Four Gaussian clusters in the plane are the data. When you write such a class yourself, check three things first. Both terms are *summed* over their coordinates and only then averaged over the batch. The noise is drawn anew in each call. And the constant $\log(2\pi)$ is included if you want to report the value.
+
 ```python
 import torch, torch.nn as nn, torch.nn.functional as F, math
 torch.manual_seed(0)
@@ -1084,41 +2625,57 @@ print("straight-through gradient reaches encoder:", z_e.grad.abs().sum().item() 
       " codebook gets gradient:", codebook.grad.abs().sum().item() > 0, " codes used:", idx.unique().numel())
 ```
 
+The negative ELBO of the last batch is 2.255 nats, with 3.527 nats of KL. The reconstruction part is negative, because the learned noise is small and the density is larger than 1. The four clusters receive 24.3% to 25.5% of the samples. The bounds on 1,000 new points rise from $-2.211$ ($K=1$) to $-2.062$ ($K=10$) and $-2.031$ ($K=200$). The gap of 0.18 nats is what the Gaussian guide and the encoder lose. We can compare with the truth. If the clusters did not overlap, the entropy would be $\log4+1+\log(2\pi\cdot0.09)=1.816$ nats. So about 0.2 nats remain to the best possible value $-1.816$: a continuous map from one round Gaussian cloud must stretch some of its mass over the empty space between the four clusters.
+
 ## Interview questions with model answers
 
-**"Derive the ELBO."** Write $\log p(x)=\log\int q(z\mid x)\frac{p(x,z)}{q(z\mid x)}dz$ and apply Jensen's inequality; the gap equals $D_{\mathrm{KL}}(q(z\mid x)\Vert p(z\mid x))$. Splitting $p(x,z)=p(x\mid z)p(z)$ gives reconstruction minus $D_{\mathrm{KL}}(q(z\mid x)\Vert p(z))$.
+These answers are short enough to be spoken in one or two minutes. Say the idea first, then the formula, then a limitation.
 
-**"Why do we need the reparameterization trick?"** The expectation is over a distribution that depends on the encoder parameters, so we cannot backpropagate through sampling; writing $z=\mu+\sigma\epsilon$ moves the randomness into parameter-free noise, giving a low-variance pathwise gradient.
+**"Derive the ELBO."** Let $q(z\mid x)$ be any distribution over the latent. Then $\log p(x)=\log\int q(z\mid x)\frac{p(x,z)}{q(z\mid x)}dz$, the logarithm of an average under $q$. By Jensen's inequality it is at least the average of the logarithm, $\mathbb E_q[\log p(x,z)-\log q(z\mid x)]$. The gap is exactly $D_{\mathrm{KL}}(q(z\mid x)\Vert p(z\mid x))$, so the bound is tight if $q$ is the true posterior. With $p(x,z)=p(x\mid z)p(z)$ it becomes reconstruction minus the KL divergence to the prior.
 
-**"Why are VAE samples blurry?"** A fixed-variance Gaussian decoder is optimized by the conditional mean of $x$ given $z$, which averages the images sharing similar latents; prior regions not covered by the aggregate posterior decode poorly.
+**"Why do we need the reparameterization trick?"** The encoder decides from which distribution we sample, and we cannot backpropagate through a random draw. We write $z=\mu+\sigma\epsilon$ with $\epsilon\sim\mathcal N(0,I)$. The randomness no longer depends on the parameters, so the derivative passes through $\mu$ and $\sigma$. The estimate uses the slope of the decoder's log-likelihood and has low variance. It needs a continuous latent and a differentiable decoder.
 
-**"What is posterior collapse and how do you fix it?"** A strong decoder models the data without the latent, so the optimum sets $q(z\mid x)=p(z)$ and the KL to zero. Use KL annealing, free bits, a weaker decoder, or constrained posterior families, and monitor the KL per dimension.
+**"Why are VAE samples blurry?"** For two reasons. A Gaussian decoder with a fixed variance is trained by squared error, and the best answer under squared error is the average of all images that share this latent value. An average of sharp images is blurred. Second, samples come from the prior, and the prior may hit regions that no training image was encoded to. A decoder that can choose one sharp answer, more precise latents, and a learned prior help.
 
-**"What does $\beta$ do in a $\beta$-VAE?"** It weights the rate (KL) against distortion (reconstruction); larger $\beta$ compresses more and may encourage disentanglement, at the cost of reconstruction quality and likelihood.
+**"What is posterior collapse and how do you fix it?"** The encoder returns the prior for every input, so the latent carries no information. First find the cause. If the assumed decoder noise is too large, a precise latent is not worth its price: lower the noise or $\beta$, or learn the noise. If the decoder can model the data alone, weaken it or guarantee some nats with free bits. If the encoder is too slow at the start, use KL warm-up or more encoder steps. Watch the KL per coordinate and test whether swapped latents change the output.
 
-**"How is a VQ-VAE trained if quantization has no gradient?"** With the straight-through estimator, copying the gradient from the quantized vector to the encoder output, plus a codebook loss and a commitment loss; a separate prior over codes is trained afterwards.
+**"What does $\beta$ do in a $\beta$-VAE?"** It is the price of information. The KL term is the rate, the nats that the latent carries. The reconstruction term is the distortion. A larger $\beta$ buys less information and accepts worse reconstructions. With a Gaussian decoder, $\beta$ and the noise variance act through their product, as long as we ignore the constant of the likelihood. A large $\beta$ can encourage separated factors, but nothing guarantees it.
+
+**"How is a VQ-VAE trained if quantization has no gradient?"** The forward pass uses the nearest codebook entry. The backward pass copies the decoder's gradient to the encoder output, as if the quantizer were the identity. A codebook loss or a moving average moves the entries to the encoder outputs, and a commitment loss keeps the encoder near its entries. Afterwards a second model learns the distribution of the tokens.
+
+**"What is the reconstruction loss of an autoencoder measuring?"** *(Reported: company not stated, PracHub, 2026, in our wording.)* It measures how well the input can be recovered from the code. It is best read as a negative log-likelihood of the input given the code. Squared error means Gaussian noise with a fixed variance, and binary cross-entropy means binary pixels. A low value proves that the code keeps the information that this noise model values. It does not prove that the code is useful for a later task, or that random codes decode to something sensible. A plain autoencoder with a large code can reach a low loss by copying. A VAE adds the price for information.
+
+**"Why is the KL divergence not symmetric, and when does the direction matter?"** *(Reported: company not stated, PracHub, 2026, in our wording.)* Because the average is taken under the first distribution. For $p=(0.5,0.5)$ and $q=(0.9,0.1)$, $D_{\mathrm{KL}}(p\Vert q)=0.511$ and $D_{\mathrm{KL}}(q\Vert p)=0.368$ nats. If $p$ is the data and $q$ a limited model, minimizing $D_{\mathrm{KL}}(p\Vert q)$ covers all data and may produce samples between the modes. Minimizing $D_{\mathrm{KL}}(q\Vert p)$ stays where $p$ is large and may drop modes. This is also the price of variational inference: a guide with one peak settles on one part of a posterior with several. There are special families in which both directions agree, for example Gaussians with the same covariance. The Jensen–Shannon divergence is a symmetric alternative.
+
+**"FID went down after our change. Can we ship?"** Not on this basis alone. Check that both values use the same number of images, the same features and the same image processing. Compare the difference with the variation between seeds. Look at precision and recall, since FID may have improved by losing variety. Test for copies of training images. And run a blind human comparison on prompts from the product.
 
 ## Hard interview questions with worked answers
 
-These questions follow the conventions of Chapter 1's question section. Generative-modelling interviews mix derivations (bounds and their gaps) with evaluation questions, where the trap is usually to equate likelihood with sample quality.
+Interviews on generative modelling mix derivations with questions about evaluation. The usual trap is to treat likelihood and sample quality as the same thing. Say clearly which distribution an average is taken under. Most mistakes in this field are mistakes about this.
 
-**Q1 (math). "Show that the gap between the log-likelihood and the ELBO is a KL divergence."** For any distribution $q(z\mid x)$, write $`\log p(x)=\mathbb{E}_q[\log p(x)]=\mathbb{E}_q[\log p(x,z)-\log p(z\mid x)]`$, using $p(x)=p(x,z)/p(z\mid x)$. Adding and subtracting $\log q(z\mid x)$ gives $`\log p(x)=\mathbb{E}_q[\log p(x,z)-\log q(z\mid x)]+\mathbb{E}_q[\log q(z\mid x)-\log p(z\mid x)]`$, that is, $\log p(x)=\mathrm{ELBO}+\mathrm{KL}(q(z\mid x)\Vert p(z\mid x))$. Since the KL term is non-negative, the ELBO is a lower bound, tight exactly when $q$ equals the true posterior. Maximizing the ELBO over $q$ therefore performs approximate posterior inference, and over the model parameters it performs approximate maximum likelihood; the two are coupled, which is why a restricted $q$ biases the learned model towards posteriors that $q$ can represent. In a conjugate Gaussian model, where the posterior is Gaussian, a Gaussian $q$ closes the gap exactly, which the laboratory verifies.
+**Q1 (math). "Show that the gap between the log-likelihood and the ELBO is a KL divergence."** $\log p(x)$ does not depend on $z$, so it equals its own average under any $q(z\mid x)$. Bayes' rule gives $p(x)=p(x,z)/p(z\mid x)$ for every $z$. So $`\log p(x)=\mathbb E_q[\log p(x,z)-\log p(z\mid x)]`$. Add and subtract $\log q(z\mid x)$ inside the average:
 
-**Q2 (depth). "Distinguish the approximation gap from the amortization gap."** The total gap between $\log p(x)$ and the ELBO achieved by a VAE's encoder has two parts (Cremer et al., 2018). The approximation gap is the gap at the best member of the variational family for this particular $x$, $\log p(x)-\max_{q\in\mathcal{Q}}\mathrm{ELBO}(q)$, due to the family being too simple (for example a diagonal Gaussian when the posterior is correlated or multimodal). The amortization gap is the additional loss from using the encoder's output $q_\phi(z\mid x)$ instead of the optimal $q$ for that $x$, because one network must produce good posteriors for all inputs. Cremer et al. found the amortization gap often dominates. Remedies differ: richer families (normalizing-flow posteriors) shrink the first; larger encoders, or a few steps of per-example optimization starting from the encoder's output (semi-amortized inference), shrink the second.
+```math
+\log p(x)=\underbrace{\mathbb E_q\Big[\log\frac{p(x,z)}{q(z\mid x)}\Big]}_{\text{ELBO}}+\underbrace{\mathbb E_q\Big[\log\frac{q(z\mid x)}{p(z\mid x)}\Big]}_{D_{\mathrm{KL}}(q\Vert p(z\mid x))}.
+```
 
-**Q3 (math). "What is the importance-weighted bound, and why can tighter bounds give worse encoders?"** With $K$ samples $z_k\sim q(z\mid x)$, $`\mathcal{L}_K=\mathbb{E}[\log\frac1K\sum_kp(x,z_k)/q(z_k\mid x)]`$. By Jensen's inequality applied to the unbiased estimate inside the logarithm, $`\mathcal{L}_K\le\log p(x)`$, and Burda et al. (2016) showed $`\mathcal{L}_K`$ increases monotonically in $K$ and converges to $\log p(x)$ (Chapter 3, Q14). The surprise, shown by Rainforth et al. (2018), is that the signal-to-noise ratio of the gradient estimate for the encoder parameters decreases like $1/\sqrt K$ as $K$ grows, while that for the decoder increases like $\sqrt K$. As the bound tightens, it depends less on $q$, so its gradient with respect to $q$ is mostly noise. Remedies include using different objectives for the encoder and decoder, or doubly reparameterized gradient estimators, which remove the problematic score-function terms.
+The second term is never negative, so the first is a lower bound, with equality exactly if $q$ is the posterior. Raising the ELBO in $q$ is approximate inference. Raising it in the model parameters is approximate maximum likelihood. The two influence each other: with a limited $q$, the model is drawn towards posteriors that $q$ can represent. In a Gaussian model with a linear decoder the posterior is Gaussian, and a Gaussian $q$ closes the gap. The program below checks this.
 
-**Q4 (math). "With a Gaussian decoder of fixed variance $\sigma^2$, what does the reconstruction term become, and why does the choice of $\sigma$ matter?"** The log-likelihood of $x\in\mathbb{R}^D$ under $\mathcal{N}(\mu_\theta(z),\sigma^2I)$ is $-\Vert x-\mu_\theta(z)\Vert^2/(2\sigma^2)-\tfrac D2\log(2\pi\sigma^2)$. The ELBO is then, up to constants, $-\Vert x-\mu\Vert^2/(2\sigma^2)-\mathrm{KL}(q\Vert p)$, so multiplying by $2\sigma^2$ gives a mean-squared-error objective with a KL weight $2\sigma^2$. Choosing $\sigma$ is equivalent to choosing $\beta$ in a $\beta$-VAE: a large $\sigma$ makes the KL term dominate and leads to blurry reconstructions or posterior collapse, a small $\sigma$ makes the model an almost deterministic autoencoder with a poor prior match. Many implementations that use plain MSE implicitly set $\sigma^2=1/2$ on data scaled to $[0,1]$, which is a large noise level for images. Learning $\sigma$ (per pixel or globally) is better justified and removes the arbitrary weight (Rybkin et al., 2021).
+**Q2 (depth). "Distinguish the approximation gap from the amortization gap."** Fix one $x$. The approximation gap is what remains with the *best* member of the family of guides, $\log p(x)-\max_{q\in\mathcal Q}\mathrm{ELBO}(q)$. It exists because, for example, a Gaussian with independent coordinates cannot describe a correlated or a two-peaked posterior. The amortization gap is what we lose in addition because one network has to answer for all inputs, $\max_{q\in\mathcal Q}\mathrm{ELBO}(q)-\mathrm{ELBO}(q_\phi(\cdot\mid x))$. To measure it, take the encoder's answer for a test image and optimize its mean and variance for this image alone. The improvement is the amortization gap. The rest of the way to an estimate of $\log p(x)$ is the approximation gap. Cremer et al. (2018) found the amortization gap often larger. The cures differ: flow posteriors for the first; larger encoders or a few refinement steps for the second.
 
-**Q5 (math). "Convert a model's negative log-likelihood of 3,000 nats per CIFAR-10 image into bits per dimension. Can you compare it with a likelihood of a discrete model?"** A CIFAR-10 image has $32\times32\times3=3072$ dimensions, so 3,000 nats is $3000/(3072\ln2)\approx1.41$ bits per dimension. For a continuous density model trained on 8-bit data, the comparison with discrete models requires dequantization: adding uniform noise $u\in[0,1)^D$ to the integer pixels and scaling to $[0,1]$ turns the continuous log-density into a lower bound on the discrete log-likelihood, after correcting for the scaling: $`\log P(x)\ge\mathbb{E}_u[\log p((x+u)/256)]-D\log256`$. Without dequantization, a continuous model can put arbitrarily high density on the 256 discrete values and report a meaningless likelihood. Reported bits per dimension also depend on whether the correction for scaling was included, and a model that reports likelihood on data scaled to $[-1,1]$ must correct with $D\log128$ instead. These conventions are a common source of wrong comparisons.
+**Q3 (math). "What is the importance-weighted bound, and why can tighter bounds give worse encoders?"** With $K$ draws $z_k\sim q(z\mid x)$ and weights $w_k=p(x,z_k)/q(z_k\mid x)$ it is $`\mathcal L_K=\mathbb E[\log\frac1K\sum_kw_k]`$. The average of the weights is an unbiased estimate of $p(x)$, so by Jensen's inequality its logarithm is too small on average. The bound rises with $K$ and tends to $\log p(x)$. But a tight bound hardly depends on $q$: with infinitely many samples every guide gives the right answer. The encoder's gradient therefore shrinks like $1/K$, while its noise shrinks only like $1/\sqrt K$. The signal-to-noise ratio falls like $1/\sqrt K$. For the decoder it grows like $\sqrt K$ (Rainforth et al., 2018). Use different objectives for encoder and decoder, or doubly reparameterized gradients.
 
-**Q6 (depth). "Why does high likelihood not imply good samples, and vice versa?"** Theis, van den Oord, and Bethge (2016) gave a simple argument. Mix a good model $p$ with weight $0.01$ and pure noise with weight $0.99$. The log-likelihood of the mixture is at least $\log0.01+\log p(x)$, so it is worse by at most $\log100\approx4.6$ nats per image, negligible against thousands of nats, while 99% of its samples are noise. Conversely, a model that memorizes the training set produces perfect samples and has terrible likelihood on test data. Likelihood measures coverage of the data distribution, emphasizing all modes; sample-quality metrics such as FID measure fidelity and diversity under a feature extractor. The two can rank models differently, so both should be reported, and claims about one should not be made with the other.
+**Q4 (math). "With a Gaussian decoder of fixed variance $\sigma^2$, what does the reconstruction term become, and why does the choice of $\sigma$ matter?"** For $x$ with $D$ values it is $-\Vert x-\mu_\theta(z)\Vert^2/(2\sigma^2)-\frac D2\log(2\pi\sigma^2)$. Multiply the negative ELBO by $2\sigma^2$: the objective is the summed squared error plus $2\sigma^2$ times the KL. So the noise level plays the role of $\beta$. A large $\sigma$ makes information expensive and leads to blur or collapse. A small $\sigma$ makes the model almost an ordinary autoencoder, whose codes do not match the prior. The common loss "summed squared error plus KL" assumes $\sigma^2=\frac12$, which is very large for pixels in $[0,1]$. In our digit experiment it left 3 of 20 coordinates alive. A learned $\sigma$ avoids the choice (Rybkin et al., 2020).
 
-**Q7 (math). "Define FID, and say what biases it has."** Fréchet Inception Distance fits Gaussians to Inception-v3 features of real and generated images, with means $\mu_r,\mu_g$ and covariances $\Sigma_r,\Sigma_g$, and computes the Fréchet (2-Wasserstein) distance between the Gaussians: $\Vert\mu_r-\mu_g\Vert^2+\mathrm{tr}(\Sigma_r+\Sigma_g-2(\Sigma_r\Sigma_g)^{1/2})$. It is biased by sample size: computed from $N$ samples, the estimate is larger than the infinite-sample value, with a bias that depends on the model, so FIDs computed from different numbers of samples cannot be compared (in the laboratory, two independent samples from the same 64-dimensional Gaussian give an FID of $3.3$ with 500 points each, $0.35$ with 5,000, and $0.03$ with 50,000, though the true value is zero), and Chong and Forsyth (2020) proposed extrapolating to infinite $N$. It depends on the feature extractor and image preprocessing (resizing filters change it noticeably), it reduces two different failure modes, low fidelity and low diversity, to one number (precision and recall metrics separate them), and it is insensitive to aspects the Inception network ignores. It also rewards matching ImageNet-like feature statistics, which can be gamed.
+**Q5 (math). "Convert a model's negative log-likelihood of 3,000 nats per CIFAR-10 image into bits per dimension. Can you compare it with a likelihood of a discrete model?"** There are 3,072 values, so $3000/(3072\ln2)=1.41$ bits per dimension. For a continuous model this number means nothing until we know how it was computed. The model must be evaluated on *dequantized* data, integers plus uniform noise. Then its average log density is a lower bound on the log-probability of a discrete model. Scaling must be corrected. With pixels divided by 256, $`\log P(x)\ge\mathbb E_u[\log p((x+u)/256)]-D\log256`$, which adds 8 bits per dimension. For data in $[-1,1]$ it is $D\log128$, or 7 bits. If 3,000 nats is the raw value on $[0,1]$ data without the correction, the comparable number is $1.41+8=9.41$ bits, worse than no compression at all. This shows how much depends on the convention.
 
-**Q8 (depth). "Is unsupervised disentanglement possible?"** Locatello et al. (2019) proved that without inductive biases on both models and data, unsupervised learning of disentangled representations is impossible: for any generative model with independent latent factors, there are infinitely many transformations of the latents that produce the same data distribution but entangle the factors, and the data alone cannot distinguish them. A large empirical study then found that random seeds and hyperparameters mattered more than the choice of method for standard disentanglement metrics, and that the metrics did not reliably predict usefulness downstream. The positive reading is that disentanglement requires assumptions or weak supervision, such as pairs of examples that differ in a known number of factors, temporal structure, or interventions, which is also the message of identifiability theory for nonlinear ICA.
+**Q6 (depth). "Why does high likelihood not imply good samples, and vice versa?"** Mix a good model $p$ with weight 0.01 and noise with weight 0.99. The log-likelihood of the mixture is at least $\log p(x)-\log100$. It loses at most 4.6 nats per image out of thousands, but 99% of its samples are noise. In the other direction, a model that prints stored training images has perfect samples and gives new images the probability zero. Likelihood measures the coverage of the data. Sample quality measures typical outputs, seen through some feature network or through human eyes. In high dimensions the two are nearly independent (Theis et al., 2015). Report both.
 
-**Q9 (debugging). "In your VQ-VAE, only a few codebook vectors are ever used. Why, and how do you fix it?"** Codebook collapse occurs because only the selected code vectors receive updates: codes that start far from the encoder's outputs are never chosen, never move, and stay dead, while a few popular codes absorb everything. The fixes are updating the codebook with exponential moving averages of the assigned encoder outputs (more stable than gradient updates through the codebook loss); reinitializing dead codes to randomly chosen recent encoder outputs; initializing the codebook with k-means on encoder outputs; lower-dimensional codes with L2-normalized lookup (cosine similarity), as in ViT-VQGAN; and replacing learned codebooks by fixed quantization grids such as finite scalar quantization (FSQ), which has no codebook to collapse. Codebook usage, the perplexity of code assignments, should be monitored throughout training, since reconstruction loss alone can hide the problem.
+**Q7 (math). "Define FID, and say what biases it has."** Compute Inception-v3 features of real and generated images, take means $\mu_r,\mu_g$ and covariances $\Sigma_r,\Sigma_g$, and compute $\Vert\mu_r-\mu_g\Vert^2+\mathrm{tr}(\Sigma_r+\Sigma_g-2(\Sigma_r\Sigma_g)^{1/2})$. With a finite number of images it is too large on average. In the program below, two samples of the same 64-dimensional Gaussian give 3.3 with 500 points each, 0.35 with 5,000 and 0.03 with 50,000, although the true value is 0. So values with different sample sizes cannot be compared. The bias also depends on the model (Chong and Forsyth, 2019). With 2,048 features one needs well over 2,048 images, because otherwise the covariance matrix does not even have full rank. FID also depends on resizing and compression, mixes missing variety with bad images, uses only two moments, and sees only what Inception sees.
+
+**Q8 (depth). "Is unsupervised disentanglement possible?"** Not without assumptions. Locatello et al. (2019) prove that for a model with independent latent factors there are infinitely many changes of the latent variables that produce exactly the same data distribution but mix the factors. Data alone cannot tell which version is the right one. The simplest case is a rotation of a Gaussian latent. In their study with more than 12,000 trained models, well-disentangled ones could not be recognized without supervision, and more disentanglement did not seem to reduce the number of examples that later tasks needed. The positive lesson is that one needs extra information: pairs of examples that differ in few factors, the order in time, interventions, or some labels.
+
+**Q9 (debugging). "In your VQ-VAE, only a few codebook vectors are ever used. Why, and how do you fix it?"** Only selected entries are updated. An entry that starts far from the encoder outputs is never selected and never moves. During training the encoder moves too and leaves entries behind. *Diagnose* with the number of used entries and the perplexity per batch and over the whole data set. The reconstruction loss can look fine while most entries are dead. *Fix:* initialize with encoder outputs or k-means; use moving averages; move rarely used entries to recent encoder outputs; search in few dimensions with normalized vectors; update all entries through one shared matrix; or use a fixed grid such as FSQ. Check after each change that reconstruction *and* the second-stage model improve, because more used entries also make the token sequence harder to predict.
 
 ```python
 # Checks for the interview answers of this section.
@@ -1156,11 +2713,11 @@ for N in (500, 5000, 50000):
     print(f"Q7 N={N:>5}: FID between two samples of the same Gaussian = {fid(X1.mean(0), np.cov(X1.T), X2.mean(0), np.cov(X2.T)):.3f} (true value 0)")
 ```
 
-**Q10 (math). "Prove that asynchronous Hopfield dynamics converge, and say why synchronous updates may not."** With $W$ symmetric and $W_{ii}=0$, flipping unit $i$ changes $E=-\frac12s^\top Ws$ by $\Delta E=-\Delta s_i\sum_jW_{ij}s_j=-\Delta s_ih_i$; the zero diagonal removes the self-term and symmetry makes the two cross terms equal. The update sets $s_i=\mathrm{sign}(h_i)$, so $\Delta s_ih_i\ge0$ and the energy does not increase; with finitely many states and ties broken consistently, the dynamics stop at a fixed point. Under synchronous updates all units change at once and the single-unit argument fails; the network can cycle between two states, for example two units with negative coupling that flip together forever.
+**Q10 (math). "Prove that asynchronous Hopfield dynamics converge, and say why synchronous updates may not."** Let $W$ be symmetric with zero diagonal and $E=-\frac12s^\top Ws$. Changing unit $i$ by $\Delta s_i$ changes the energy by $-\Delta s_i\sum_jW_{ij}s_j=-\Delta s_ih_i$. Symmetry makes the row and the column contribute equally, which removes the factor $\frac12$. The zero diagonal removes a term in $\Delta s_i^2$. The update sets $s_i$ to the sign of $h_i$, so $\Delta s_ih_i\ge0$ and the energy does not rise. There are $2^N$ states. With a fixed rule for ties no state can return after a change, so the process stops. If all units move together, the single-unit calculation does not apply. Two units with the weight $-1$ between them, started equal, both flip in every step forever.
 
-**Q11 (depth). "In what sense is softmax attention a Hopfield network update?"** The modern Hopfield energy $-\beta^{-1}\log\sum_\mu e^{\beta x_\mu^\top\xi}+\frac12\Vert\xi\Vert^2$ is a concave plus a convex function, and the concave-convex procedure gives $\xi\leftarrow X^\top\mathrm{softmax}(\beta X\xi)$, which decreases the energy. This is attention with query $\xi$ and the stored patterns as keys and values. Large $\beta$ retrieves a single pattern in one step, with capacity exponential in the dimension for separated patterns; small $\beta$ averages patterns. The view explains why attention can act as a content-addressable memory and why the temperature controls whether it retrieves or mixes.
+**Q11 (depth). "In what sense is softmax attention a Hopfield network update?"** Take the energy $-\frac1\beta\log\sum_\mu e^{\beta x_\mu^\top\xi}+\frac12\Vert\xi\Vert^2$. It is a concave plus a convex function. Replacing the concave part by its tangent and minimizing gives $\xi\leftarrow X^\top\mathrm{softmax}(\beta X\xi)$, which never raises the energy. This is attention with the query $\xi$ and the stored patterns as keys and values. A large $\beta$ retrieves one pattern, a small one averages. The analogy has limits. In a Transformer keys and values are different projections, and one layer makes only one step, not a descent to a minimum.
 
-**Q12 (depth). "Why is contrastive divergence biased, and when does the bias matter?"** The exact gradient needs the model expectation $`\mathbb{E}_p[vh^\top]`$, a sample from the equilibrium distribution. CD-$`k`$ replaces it with the state of a $k$-step Gibbs chain started at the data, which is close to the data distribution rather than the model's; the update is not the gradient of any objective. The bias is small when the chain mixes in a few steps and large when the energy landscape has high barriers, which develops as the weights grow; then CD learns a model with spurious modes far from the data that the short chains never visit. Persistent chains, more steps, or tempering reduce it, and the exact computation on a small RBM shows the cosine to the true gradient falling from 0.999 to 0.82 as the weights are scaled up.
+**Q12 (depth). "Why is contrastive divergence biased, and when does the bias matter?"** The exact gradient needs samples from the model's own distribution. CD starts at the data and runs $k$ steps, so its samples are still close to the data. The model is not corrected in regions far from the data where it wrongly has low energy. The update is not the gradient of any function. The bias is small if a few steps already mix, and large if high energy barriers separate regions, which develops as the weights grow. In our small RBM the cosine with the exact gradient fell from 0.999 to 0.823. In the example with two valleys, chains of 10 steps found only 5% of the gradient. Persistent chains, more steps, or tempering help.
 
 ```python
 # Checks for Q10-Q12.
@@ -1177,15 +2734,15 @@ for beta in (1., 50.):
     print(f"Q11 beta={beta}: largest attention weight {a.max():.3f}, cosine to the stored pattern {xi @ X[7] / np.linalg.norm(xi):.3f}")
 ```
 
-**Q13 (math). "Your β-VAE with a Gaussian decoder uses only a few of its latent dimensions. Is that an optimisation failure?"** Not necessarily, and the linear VAE shows why. With decoder noise $\sigma^2$ and KL weight $\beta$, the optimum along a principal direction of data variance $\lambda$ has decoder weight $w^2=(\lambda-\beta\sigma^2)^+$ and posterior variance $\min(1,\beta\sigma^2/\lambda)$: every direction with $\lambda\le\beta\sigma^2$ is collapsed at the global optimum, because encoding it costs $\frac12\log(\lambda/\beta\sigma^2)$ nats of rate for a reconstruction gain the assumed noise level does not reward. The test is to compare the per-dimension KL with the data spectrum and the effective noise level $\beta\sigma^2$; if the switched-off dimensions are exactly those below the threshold, the cure is a smaller $\beta$ or a learned decoder variance, not a training trick. If informative dimensions are off, the cause is dynamic (lagging inference network, which aggressive encoder updates fix) or a decoder powerful enough to model the data without $z$ (which needs a weaker decoder, free bits or a different objective). The same calculation shows the linear $\beta$-VAE traces the Gaussian rate–distortion curve by reverse water-filling with water level $\beta\sigma^2$.
+**Q13 (math). "Your β-VAE with a Gaussian decoder uses only a few of its latent dimensions. Is that an optimisation failure?"** Not necessarily. In a linear VAE the best decoder weight for a principal direction with variance $\lambda$ is $w^2=(\lambda-\beta\sigma^2)^+$. Every direction with $\lambda\le\beta\sigma^2$ is switched off at the global optimum, because its information costs more than the assumed noise level rewards. So compare the number of living coordinates with the number of principal directions above $\beta\sigma^2$. If they roughly agree, lower $\beta$ or learn the noise. If directions far above the threshold are missing, look for a lagging encoder or a decoder that models the data alone. With a smaller threshold the rate grows as $\frac12\log(\lambda/\beta\sigma^2)$ per direction, which is reverse water-filling on the Gaussian rate–distortion curve.
 
-**Q14 (math). "Why does training the encoder with a large-$`K`$ IWAE bound make it worse, and what fixes it?"** By the delta method, $\mathcal L_K\approx\log p(x)-\mathrm{Var}(w)/(2Kp(x)^2)$, so the encoder affects the bound only through a term of order $1/K$, while the Monte Carlo noise of its gradient estimate decreases only like $1/\sqrt K$; the encoder's signal-to-noise ratio therefore falls like $1/\sqrt K$, whereas the decoder's gradient tends to $\nabla\log p(x)$ and its ratio grows like $\sqrt K$ (Rainforth et al., 2018). The doubly reparameterised estimator removes the high-variance score-function term by reparameterising it again, giving $\sum_k\tilde w_k^2\thinspace\partial_z\log w_k\thinspace\partial_\phi z_k$, whose ratio grows with $K$. Alternatives are to train the encoder with a smaller $K$ than the decoder or to mix bounds (PIWAE, MIWAE, CIWAE). The laboratory shows the three rates on a conjugate Gaussian model: 64 times more samples multiply the decoder ratio by 8.3, divide the standard encoder ratio by about 10, and multiply DReG's by 6.7.
+**Q14 (math). "Why does training the encoder with a large-$`K`$ IWAE bound make it worse, and what fixes it?"** By a second-order expansion, $\mathcal L_K\approx\log p(x)-\mathrm{Var}(w)/(2Kp(x)^2)$. The encoder appears only in a term of size $1/K$, while the noise of its gradient falls like $1/\sqrt K$. DReG writes the score part of the gradient as a second pathwise term and obtains $\sum_k\tilde w_k^2\thinspace\partial_{z_k}\log w_k\thinspace\partial_\phi z_k$. Its ratio of signal to noise grows with $K$. In our Gaussian test, 64 times more samples multiplied the decoder's ratio by 8.3, divided the usual encoder ratio by about 10, and multiplied that of DReG by 6.7. A simple alternative is several independent bounds with a small $K$.
 
-**Q15 (depth). "Do GANs drop modes because the Jensen–Shannon divergence is mode seeking?"** Only partly. Forward KL is mass covering and reverse KL is mode seeking, for reasons visible in where each takes its expectation. JS is symmetric and bounded, and on a two-mode target its global minimiser over single Gaussians can be the covering fit: in the laboratory the covering fit has JS 0.201 and the fit to one mode 0.216, which is only a local minimum. The mode seeking seen in practice comes from the non-saturating generator loss, whose divergence at the optimal discriminator is $\mathrm{KL}(p_g\Vert p_{\text{data}})-2\mathrm{JS}$ and so contains the reverse KL, and from the game dynamics, in which the generator chases a momentary discriminator. A precise answer separates the divergence at the optimum from the objective actually optimised and from the optimisation path.
+**Q15 (depth). "Do GANs drop modes because the Jensen–Shannon divergence is mode seeking?"** Only partly. JS is symmetric and at most $\log2$. For one Gaussian on two modes the covering fit is even the global optimum (0.201 against 0.216 for one mode), and the single mode is a local minimum. In practice generators use the non-saturating loss. At the perfect discriminator it corresponds to $D_{\mathrm{KL}}(p_g\Vert p_{\text{data}})-2\thinspace\mathrm{JS}$, which contains the mode-seeking direction. And the discriminator is never perfect: the generator follows its present weaknesses. So separate three things: the divergence at the optimum, the loss that is really used, and the path of training.
 
-**Q16 (depth). "A perfect generator scores precision 0.95 in your metric. Is the metric broken?"** The improved precision and recall estimate each distribution's support by a union of $k$-nearest-neighbour balls, which systematically misses the tails: a sample from the true distribution that falls beyond the outermost real points is outside every ball. In the laboratory a generator identical to the data scores precision 0.946 and recall 0.957 with $k=5$ in 8 dimensions. Density and coverage, which use the real balls only and normalise by $k$, behave better at this point (density 1.007), and coverage is robust to generated outliers. The practical rules are to compare models only at the same $k$, sample size and feature extractor, to report the value for a held-out real set against the training set as a reference, and to use an unbiased kernel distance (KID, CMMD) when a single number is needed, since FID's bias depends on the sample size.
+**Q16 (depth). "A perfect generator scores precision 0.95 in your metric. Is the metric broken?"** It is limited, and we should know how. The balls around real samples miss the thin outer parts of the distribution, so even true samples sometimes fall outside. In our test with $k=5$ in 8 dimensions, the perfect generator has precision 0.946 and recall 0.957. The density is 1.007, close to its ideal value. So compare models only with the same $k$, sample size and features, and print the score of a second set of real images as the reference. If one number is needed, use an unbiased kernel distance.
 
-**Q17 (breadth). "What is a deep belief network, and why did layer-wise pretraining stop being used?"** A DBN is a generative model whose top two layers form an RBM and whose lower layers are directed sigmoid connections down to the data. It is trained greedily: an RBM on the data, then another RBM on the first one's hidden probabilities, and so on; each added layer, initialised from the transposed weights below, cannot decrease a variational lower bound on the data log-likelihood. The stack then initialises a deep network that is fine-tuned by backpropagation, which helped most with scarce labels and deep sigmoid networks. ReLUs, good initialisation, normalisation, dropout and large labelled datasets made random initialisation work, and contrastive or masked self-supervised pretraining replaced RBMs as the way to use unlabelled data. Do not confuse it with a deep Boltzmann machine, which is undirected at every layer.
+**Q17 (breadth). "What is a deep belief network, and why did layer-wise pretraining stop being used?"** It is a generative model whose two top layers form an RBM and whose lower layers have directed connections down to the data. Each layer is trained as an RBM on the activations of the layer below. Under idealized conditions, adding a layer raises a variational bound that starts at the likelihood of the smaller model. The stack then initializes a deep classifier. It helped most with few labels and sigmoid units. Better activations and initialization, normalization, dropout, and large labelled data sets made it unnecessary. Self-supervised pretraining took over the role of using unlabelled data.
 
 ```python
 # Checks for Q13-Q16.
@@ -1199,55 +2756,286 @@ gap = 0.0 - np.log(w.mean(1)).mean()
 print("Q14 log p - L_K for K=50:", round(gap, 4), " delta-method prediction:", round(w.var() / (2 * 50), 4))
 ```
 
+**Q18 (math). "Explain a VAE from the beginning: the generative model, the bound, why it splits into two terms, and why it can be trained with gradients. What changes in a β-VAE, and when is the latent ignored?"** *(Reported: Google, PracHub, 2026, in our wording.)* Use a fixed order. *Model:* draw $z$ from $\mathcal N(0,I)$, then $x$ from $p_\theta(x\mid z)$. *Problem:* $p_\theta(x)$ is an integral over all $z$, and random $z$ almost never explain a given $x$. *Guide:* an encoder $q_\phi(z\mid x)$ proposes good values. *Bound:* add and subtract $\log q$ as in Q1. *Split:* write the joint probability as decoder times prior. This is why there is a reconstruction term and a KL term. *Closed form:* for Gaussians the KL is $\frac12\sum_j(\mu_j^2+\sigma_j^2-\log\sigma_j^2-1)$. For other priors, estimate it by $\log q(z)-\log p(z)$ at the samples. *Gradient:* $z=\mu+\sigma\epsilon$. *β-VAE:* the KL gets a price $\beta$, which moves the model along the rate–distortion curve. *Ignored latent:* if the decoder can model $x$ alone, or if the assumed noise is too large, the best guide is the prior. Give the example of the two coin throws if there is time.
+
+**Q19 (math). "You estimate a KL divergence from samples and get a negative number. Is there a bug?"** *(Reported: Google, PracHub, 2026, for language models, in our wording.)* Not necessarily. The KL divergence is $\mathbb E_q[\log\frac{q(z)}{p(z)}]$. The average is never negative, but single terms can be. For $q=\mathcal N(0.1,1)$ and $p=\mathcal N(0,1)$ the logarithm of the ratio is $0.1z-0.005$, which is negative for every $z<0.05$, that is, for 48% of the draws. The true value is 0.005, and the standard deviation of one term is 0.1. So an average of 100 draws has a standard error of 0.01 and is often negative. Compare the estimate with its standard error. If the value is significantly below zero, there *is* a bug: the samples do not come from $q$, or one of the two densities is not normalized, or the tokens were filtered. If a closed form exists, use it. One can also average $\frac pq-1-\log\frac pq$, which is never negative and has the same mean, because $\mathbb E_q[p/q]=1$.
+
+**Q20 (coding). "All reconstructions of your VAE look like the average image, and the KL is 0.0. Here is the loss line: `loss = F.mse_loss(x_hat, x) + kl.mean()`. Find the problem."** `mse_loss` averages over the batch *and* over the $D$ pixels, and here `kl.mean()` may also average over the latent coordinates. With the KL summed over the coordinates, the line corresponds to a noise variance of $D/2$ per pixel. For 784 pixels that is 392. No principal direction of the data has such a variance, so everything collapses. (If the KL is averaged over $J$ coordinates as well, the threshold is $D/(2J)$, still far too large.) The repair: `rec = ((x_hat - x)**2).sum(-1)`, `kl = 0.5 * (mu**2 + logvar.exp() - logvar - 1).sum(-1)`, and `loss = (rec / (2 * var) + 0.5 * D * log(var) + kl).mean()` with a learned variance that is bounded from below. Test it: the KL must be positive, swapping latents must change the output, and the squared error must be clearly below the total variance of the data. The total variance is exactly the error of a decoder that always returns the average image.
+
+**Q21 (design). "We need an image tokenizer for an autoregressive generator. How do you choose the codebook size and the grid?"** Start with a budget in bits. A grid with $n$ tokens and $K$ codes has at most $n\log_2K$ bits. For 256 tokens and $K=16{,}384$ these are $256\cdot14=3{,}584$ bits per image. The generator needs one step per token, unless it predicts several at once, so $n$ decides the latency. A larger $K$ improves the reconstruction without more steps, but the softmax becomes larger and each token harder to predict. Then make a small grid of experiments with both stages. Measure reconstruction on faces and text separately, because these fail first. Measure the used entropy of the codebook and not only its size. Train a small generator on each tokenizer, since reconstruction does not predict generation reliably. If $K$ must be very large, use FSQ, LFQ or residual codes. If the product also has to understand images, test the tokens on that task as well.
+
+**Q22 (depth). "Why does latent diffusion not sample its latents from the normal prior of the VAE?"** Because the codes do not follow it. The KL weight in these autoencoders is tiny, so that the reconstruction stays sharp. The aggregate posterior is then a complicated distribution with holes with respect to $\mathcal N(0,I)$. The penalty only limits the size of the codes. The diffusion model learns the real distribution of the codes, so it *is* the prior of the full model. In the language of this chapter, the total bound contains $D_{\mathrm{KL}}(q(z)\Vert p(z))$, and the second stage reduces exactly this term.
+
+**Q23 (research). "Someone claims that a new tokenizer is better because its reconstruction FID is lower. Which experiment would convince you?"** Keep everything after the tokenizer equal: the same generator, the same number of tokens or numbers per image, the same training compute, at least two generator sizes, and several seeds. Tune the noise schedule or the learning rate for each tokenizer with the same effort, since latent spaces have different scales. Report generation FID with 50,000 images, precision and recall, a second feature space, and human preference. Include a control in which the old tokenizer gets the same training data and decoder size, because both improve reconstruction without any new idea. The claim is supported if generation improves for both generator sizes. It is contradicted if the advantage disappears with the larger generator or with the control.
+
 ## Exercises
+
+Try each exercise on paper before you read the solution. Exercises 22.1 to 22.12 belong to the central results of the chapter. The further ones begin with short calculations and become harder.
+
+### Core exercises
 
 **Exercise 22.1.** Show that $\sigma^2-\log\sigma^2-1\ge0$ with equality only at $\sigma=1$.
 
-*Solution.* Let $u=\sigma^2>0$ and $g(u)=u-\log u-1$; $g'(u)=1-1/u$ vanishes at $u=1$, $g''(u)=1/u^2>0$, and $g(1)=0$.
+*Solution.* Let $u=\sigma^2>0$ and $g(u)=u-\log u-1$. The derivative $g'(u)=1-\frac1u$ is negative for $u<1$ and positive for $u>1$. So $g$ falls until $u=1$ and rises afterwards. Its only minimum is $g(1)=0$. This is the part of the Gaussian KL that belongs to the variance, so a wrong variance always costs something.
 
 **Exercise 22.2.** A VAE on $28\times28$ images uses `F.mse_loss(x_hat, x)` (mean over pixels) plus the summed KL. What implicit weighting does this choose, and what goes wrong?
 
-*Solution.* The reconstruction is divided by 784 relative to the summed form, which is equivalent to multiplying the KL by 784 (or using a decoder variance of 392 instead of $\frac12$). The KL dominates, latents carry little information, reconstructions are blurry, and posterior collapse is likely.
+*Solution.* The reconstruction is divided by 784 compared with the summed form. Multiply the whole loss by 784: it is the summed squared error plus 784 times the KL. A Gaussian decoder with variance $\sigma^2$ gives the KL weight $2\sigma^2$, so $\sigma^2=392$ instead of the $\frac12$ of the summed form. The model believes that pixels are almost pure noise. Information about the image is never worth its price. The latents carry little or nothing, and the decoder returns the average image.
 
 **Exercise 22.3.** Prove that the IWAE bound with $K$ samples is at least the ELBO.
 
-*Solution.* By Jensen, $\mathbb{E}[\log\frac1K\sum_kw_k]\ge\frac1K\sum_k\mathbb{E}[\log w_k]=\mathbb{E}[\log w_1]$, which is the ELBO with $w=p(x,z)/q(z\mid x)$.
+*Solution.* The logarithm is concave, so for any positive weights $\log\frac1K\sum_kw_k\ge\frac1K\sum_k\log w_k$. Take expectations. The right side is $\frac1K\sum_k\mathbb E[\log w_k]=\mathbb E[\log w_1]$, because all draws have the same distribution. With $w=p(x,z)/q(z\mid x)$ this is the ELBO.
 
 **Exercise 22.4.** Why is the forward-KL objective of maximum likelihood "mass-covering", and how does that relate to blurry or low-quality samples?
 
-*Solution.* $D_{\mathrm{KL}}(p_{\text{data}}\Vert p_\theta)$ is infinite if $p_\theta$ assigns zero density where data exist, so the model must spread mass over all data regions, including the gaps between modes when its family is too restrictive; samples drawn from those gaps look implausible.
+*Solution.* $D_{\mathrm{KL}}(p_{\text{data}}\Vert p_\theta)$ averages $\log\frac{p_{\text{data}}}{p_\theta}$ over the data. If $p_\theta$ is close to zero where data exist, the logarithm is huge. If $p_\theta$ is large where no data exist, the average does not notice it directly. The only cost is that this mass is missing elsewhere. A model that is too simple therefore spreads its mass over all data and also over the gaps between the modes. Samples from the gaps look wrong.
 
 **Exercise 22.5.** Estimate the variance of the crosstalk term in the local field of a Hopfield network at a stored pattern, and use it to explain why the capacity is proportional to $N$.
 
-*Solution.* At pattern $\xi^1$, $h_i\xi_i^1=\frac{N-1}{N}+\frac1N\sum_{\mu\ne1}\sum_{j\ne i}\xi_i^1\xi_i^\mu\xi_j^\mu\xi_j^1$. The double sum has about $(P-1)(N-1)$ independent $\pm1$ terms, so the crosstalk has variance about $P/N$. A bit flips when the crosstalk is below $-1$, so the error rate depends on $P/N$ only, and keeping it small requires $P$ proportional to $N$.
+*Solution.* At pattern $\xi^1$, $h_i\xi_i^1=\frac{N-1}{N}+\frac1N\sum_{\mu\ne1}\sum_{j\ne i}\xi_i^1\xi_i^\mu\xi_j^\mu\xi_j^1$. The double sum has $(P-1)(N-1)$ terms. Each is $\pm1$ with equal probability, and different terms are uncorrelated. So the variance is $(P-1)(N-1)/N^2\approx P/N$. The unit flips if the crosstalk is below $-1$. For a Gaussian crosstalk the probability is that of a deviation of $\sqrt{N/P}$ standard deviations. It depends only on $P/N$. To keep it small, $P$ must stay a small fraction of $N$. For $P/N=0.1$ it is about 0.0008, near the 0.0010 of the laboratory.
 
 **Exercise 22.6.** Derive $p(h_j=1\mid v)=\sigma(c_j+v^\top W_{:j})$ for an RBM and the closed-form free energy.
 
-*Solution.* $p(h\mid v)\propto\exp(\sum_jh_j(c_j+v^\top W_{:j}))=\prod_j\exp(h_ja_j)$ with $a_j=c_j+v^\top W_{:j}$, a product of independent Bernoulli factors with $p(h_j=1)=e^{a_j}/(1+e^{a_j})=\sigma(a_j)$. Summing $e^{-E}$ over $h$ gives $e^{b^\top v}\prod_j(1+e^{a_j})$, so $F(v)=-b^\top v-\sum_j\log(1+e^{a_j})$.
+*Solution.* For fixed $v$, $p(h\mid v)\propto\exp(\sum_jh_ja_j)=\prod_je^{h_ja_j}$ with $a_j=c_j+v^\top W_{:j}$. This is a product of independent factors. Each $h_j$ has the weights $1$ for 0 and $e^{a_j}$ for 1, so $p(h_j=1)=\frac{e^{a_j}}{1+e^{a_j}}=\sigma(a_j)$. Summing over all $h$ gives $e^{b^\top v}\prod_j(1+e^{a_j})$. The free energy is minus the logarithm: $F(v)=-b^\top v-\sum_j\log(1+e^{a_j})$.
 
 **Exercise 22.7.** In a modern Hopfield network with unit-norm patterns whose pairwise cosine is at most $m<1$, how large must $\beta$ be for one update from a query equal to pattern 1 to put weight at least $1-\delta$ on pattern 1, with $P$ patterns?
 
-*Solution.* The weight on pattern 1 is $1/(1+\sum_{\mu\ne1}e^{\beta(x_\mu^\top x_1-1)})\ge1/(1+(P-1)e^{-\beta(1-m)})$. This is at least $1-\delta$ when $(P-1)e^{-\beta(1-m)}\le\delta/(1-\delta)$, that is $\beta\ge\frac{1}{1-m}\log\frac{(P-1)(1-\delta)}{\delta}$. The required inverse temperature grows only logarithmically with the number of patterns, the source of the exponential capacity.
+*Solution.* The similarity of the query with pattern 1 is 1, and with the others at most $m$. The weight on pattern 1 is $\frac{1}{1+\sum_{\mu\ne1}e^{\beta(x_\mu^\top x_1-1)}}\ge\frac1{1+(P-1)e^{-\beta(1-m)}}$. This is at least $1-\delta$ if $(P-1)e^{-\beta(1-m)}\le\frac{\delta}{1-\delta}$. Solve for $\beta$:
+
+```math
+\beta\ge\frac1{1-m}\log\frac{(P-1)(1-\delta)}{\delta} .
+```
+
+For $P=1000$, $m=0.5$ and $\delta=0.01$ this is $2\log(999\cdot99)=23.0$. The number of patterns enters only through a logarithm. This is the source of the exponential capacity.
 
 **Exercise 22.8.** A linear $\beta$-VAE is trained on data whose covariance has eigenvalues $(5,3,1)$, with decoder variance $\sigma^2=1$ and $\beta=2$. Which latent directions are active, what is the rate, and what is the expected squared reconstruction error?
 
-*Solution.* The water level is $\beta\sigma^2=2$, so the directions with eigenvalues 5 and 3 are active and the third collapses. The rate is $\frac12\log(5/2)+\frac12\log(3/2)\approx0.458+0.203=0.661$ nats, and the expected squared error is $2+2+1=5$: the water level on each active direction plus the full variance of the collapsed one.
+*Solution.* The water level is $\beta\sigma^2=2$. The directions with 5 and 3 are active, and the third collapses. The rate is $\frac12\log\frac52+\frac12\log\frac32=0.458+0.203=0.661$ nats. The error is the water level for each active direction and the full variance for the collapsed one: $2+2+1=5$.
 
 **Exercise 22.9.** Derive the KL divergence of NVAE's residual posterior $\mathcal N(\mu_p+\Delta\mu,\sigma_p^2\Delta\sigma^2)$ from its prior $\mathcal N(\mu_p,\sigma_p^2)$, and say why the parameterisation helps.
 
-*Solution.* For univariate Gaussians, $\mathrm{KL}(\mathcal N(m_1,s_1^2)\Vert\mathcal N(m_2,s_2^2))=\log\frac{s_2}{s_1}+\frac{s_1^2+(m_1-m_2)^2}{2s_2^2}-\frac12$. With $m_1-m_2=\Delta\mu$, $s_1=\sigma_p\Delta\sigma$ and $s_2=\sigma_p$ this is $-\log\Delta\sigma+\frac{\Delta\sigma^2}{2}+\frac{\Delta\mu^2}{2\sigma_p^2}-\frac12$, the formula in the text. The prior's own parameters cancel except in the scale of $\Delta\mu$, so the encoder only has to learn a correction relative to the prior, and the KL stays small and smooth when the prior moves during training.
+*Solution.* For two Gaussians, $D_{\mathrm{KL}}=\log\frac{s_2}{s_1}+\frac{s_1^2+(m_1-m_2)^2}{2s_2^2}-\frac12$. Here $m_1-m_2=\Delta\mu$, $s_1=\sigma_p\Delta\sigma$ and $s_2=\sigma_p$. So the result is $-\log\Delta\sigma+\frac{\Delta\sigma^2}2+\frac{\Delta\mu^2}{2\sigma_p^2}-\frac12$. The mean of the prior has cancelled, and its spread remains only as the scale of $\Delta\mu$. The encoder learns a correction relative to the prior. If the prior moves in training, the guide moves with it, and the price does not jump.
 
 **Exercise 22.10.** An FSQ tokenizer uses levels $(8,8,8,5,5,5)$ and produces a $16\times16$ grid of tokens per image. How large is the implicit codebook, how many bits does one image use, and how does that compare with TiTok's 32 tokens at the same codebook size?
 
-*Solution.* The codebook has $8^3\cdot5^3=64{,}000$ entries, $\log_264{,}000\approx15.97$ bits per token, so a grid of 256 tokens carries about 4,088 bits and 32 tokens about 511 bits. The generator's sequence is eight times shorter for the one-dimensional tokenizer, which is its point; whether 511 bits suffice is an empirical question about reconstruction and generation quality.
+*Solution.* The codebook has $8^3\cdot5^3=512\cdot125=64{,}000$ entries, or $\log_264{,}000=15.97$ bits per token. The grid of 256 tokens has 4,088 bits. With 32 tokens there are 511 bits. The sequence for the generator is eight times shorter. Whether 511 bits are enough for an image of this kind is a question for an experiment on reconstruction *and* generation.
 
 **Exercise 22.11.** Show that subtracting a constant baseline $b$ from $f$ leaves the score-function estimator unbiased, and derive the variance-minimising $b$ for one coordinate.
 
-*Solution.* $\mathbb E_q[b\thinspace\nabla\log q]=b\int\nabla q=b\thinspace\nabla\int q=0$. The second moment of coordinate $j$ is $\mathbb E[(f-b)^2s_j^2]$, a convex quadratic in $b$ whose derivative $-2\mathbb E[(f-b)s_j^2]$ vanishes at $b_j^\ast=\mathbb E[fs_j^2]/\mathbb E[s_j^2]$; the mean is unchanged, so this minimises the variance.
+*Solution.* $\mathbb E_q[b\nabla\log q]=b\int q\frac{\nabla q}q=b\nabla\int q=b\nabla1=0$. So the mean does not change. The variance is the second moment minus the squared mean, and only the second moment $\mathbb E[(f-b)^2s_j^2]$ depends on $b$. It is a parabola in $b$ with the derivative $-2\mathbb E[(f-b)s_j^2]$. This is zero for $b_j^\ast=\mathbb E[fs_j^2]/\mathbb E[s_j^2]$.
 
 **Exercise 22.12.** Show that an RBM over $(h^1,h^2)$ with weights $W^\top$ and biases swapped has the same marginal over $h^1$ as the first RBM over $(v,h^1)$ has over its hidden layer, and explain why this makes the DBN bound tight when the second layer is added.
 
-*Solution.* The first RBM has $p(v,h^1)\propto\exp(v^\top Wh^1+b^\top v+c^\top h^1)$, so its marginal is $p(h^1)\propto e^{c^\top h^1}\prod_i(1+e^{b_i+W_{i:}h^1})$. An RBM over $(h^1,h^2)$ with energy $-(h^{2\top}W^\top h^1+c^\top h^1+b^\top h^2)$, i.e. $h^2$ playing the role of $v$, has $p(h^1)\propto e^{c^\top h^1}\sum_{h^2}e^{h^{2\top}(W^\top h^1+b)}=e^{c^\top h^1}\prod_i(1+e^{b_i+W_{i:}h^1})$, the same function. Replacing the first RBM's implicit prior on $h^1$ by this RBM therefore leaves the model distribution unchanged, so with $q=p_1(h^1\mid v)$, the exact posterior, the bound equals $\log p(v)$ at that moment; training the second RBM then increases $\mathbb E_q[\log p(h^1)]$ and hence the bound.
+*Solution.* The first RBM has $p(v,h^1)\propto\exp(v^\top Wh^1+b^\top v+c^\top h^1)$. Sum over $v$: $p(h^1)\propto e^{c^\top h^1}\prod_i(1+e^{b_i+W_{i:}h^1})$. In the second RBM, $h^2$ takes the role of $v$, with as many units: $p(h^1,h^2)\propto\exp\big((h^2)^\top Wh^1+c^\top h^1+b^\top h^2\big)$. Sum over $h^2$, and the same function of $h^1$ appears. So replacing the prior of $h^1$ by this second RBM changes nothing in the model of $v$. With $q$ equal to the exact posterior of the first RBM, the bound equals $\log p(v)$ at this moment. Training the second RBM raises $\mathbb E_q[\log p(h^1)]$, and with it the bound.
+
+### Warm-up
+
+**Exercise 22.13.** In the example of the two boxes we now see tails, $x=0$. Compute the evidence and the posterior.
+
+*Solution.* The joint probabilities are $\frac12\cdot\frac34=\frac38$ for box 0 and $\frac12\cdot\frac14=\frac18$ for box 1. The evidence is $\frac12$. The posterior is $\frac34$ for box 0 and $\frac14$ for box 1.
+
+**Exercise 22.14.** An autoregressive model gives a sentence of three tokens the conditional probabilities 0.5, 0.2 and 0.9. What are its probability, its negative log-likelihood in nats, and its bits per token?
+
+*Solution.* The product is $0.09$. The negative logarithm is $2.408$ nats, which is $3.474$ bits, or $1.158$ bits per token.
+
+**Exercise 22.15.** An encoder returns $\mu=(1,0)$ and $\sigma^2=(0.5,1)$. Compute the KL divergence from the standard normal prior. Which coordinate is idle?
+
+*Solution.* First coordinate: $\frac12(1+0.5-\log0.5-1)=\frac12(0.5+0.693)=0.597$. Second: $\frac12(0+1-0-1)=0$. The total is 0.597 nats. The second coordinate is idle for this input. To call it collapsed, one must see this for all inputs.
+
+**Exercise 22.16.** How many samples does a stack of 8 causal layers with kernel size 3 and dilations $1,2,4,\ldots,128$ see?
+
+*Solution.* $1+(3-1)(2^8-1)=1+2\cdot255=511$.
+
+**Exercise 22.17.** A VQ tokenizer turns a $256\times256\times3$ image with 8 bits per value into a $16\times16$ grid of tokens with 1,024 codes. What is the compression factor?
+
+*Solution.* The image has $196{,}608\cdot8=1{,}572{,}864$ bits. The tokens have $256\cdot10=2{,}560$ bits. The factor is about 614. Much of the difference must be filled in by the decoder, which knows what images look like.
+
+**Exercise 22.18.** Real features have mean 2 and standard deviation 3 in one dimension, generated ones mean 1 and standard deviation 1. Compute the one-dimensional FID.
+
+*Solution.* $(2-1)^2+(3-1)^2=1+4=5$. Most of it comes from the missing spread.
+
+**Exercise 22.19.** A codebook has 8 entries. Four are used with frequency $\frac14$ each. Compute the perplexity. What is it if the frequencies are $0.7,0.1,0.1,0.1$?
+
+*Solution.* In the first case the entropy is $\log4$, and the perplexity is 4. In the second, the entropy is $-0.7\log0.7-0.3\log0.1=0.2497+0.6908=0.9404$ nats, and the perplexity is $e^{0.9404}=2.56$. Four entries are used, but the effective number is 2.6.
+
+### Calculations and derivations
+
+**Exercise 22.20.** For the linear-Gaussian model with $w=2$, $\sigma=1$ and $x=1.5$, use the prior $\mathcal N(0,1)$ as the guide. Compute the ELBO, and check the gap with the KL formula for two Gaussians.
+
+*Solution.* The prior term is 0. The reconstruction term is $-0.9189-\frac{1.5^2+4\cdot1}{2}=-4.0439$. The gap is $-1.9487+4.0439=2.0952$. The posterior is $\mathcal N(0.6,0.2)$, so $D_{\mathrm{KL}}=\log\frac{\sqrt{0.2}}{1}+\frac{1+0.36}{0.4}-\frac12=-0.8047+3.4-0.5=2.0953$. The two agree up to rounding.
+
+**Exercise 22.21.** Show that $\nabla_\theta\log p_\theta(x)=\mathbb E_{p_\theta(z\mid x)}[\nabla_\theta\log p_\theta(x,z)]$, and check it for the two boxes with the parameter $a=p(x=1\mid z=1)$.
+
+*Solution.* $\nabla\log p_\theta(x)=\frac{1}{p_\theta(x)}\int\nabla p_\theta(x,z)\thinspace dz=\int\frac{p_\theta(x,z)}{p_\theta(x)}\nabla\log p_\theta(x,z)\thinspace dz$, and the fraction is the posterior. For the boxes, $\log p(x=1,z=1)=\log\frac12+\log a$ has the derivative $\frac1a=\frac43$, and the other box does not contain $a$. The posterior weight $\frac34$ gives $\frac34\cdot\frac43=1$. Directly, $\log(\frac18+\frac a2)$ has the derivative $\frac{1/2}{1/2}=1$.
+
+**Exercise 22.22.** For the two boxes with the undecided guide, compute $\mathcal L_3$ of the importance-weighted bound.
+
+*Solution.* The number $n$ of draws from box 1 among three has the probabilities $\frac18,\frac38,\frac38,\frac18$ for $n=0,1,2,3$. The average weight is $0.25+n/6$, that is, $0.25$, $0.4167$, $0.5833$ and $0.75$. So $\mathcal L_3=\frac18(-1.3863)+\frac38(-0.8755)+\frac38(-0.5390)+\frac18(-0.2877)=-0.7397$. It lies above $\mathcal L_2=-0.7651$ and below $-0.6931$.
+
+**Exercise 22.23.** Let $f(z)=(z-2)^2$ and $z\sim\mathcal N(\mu,1)$. Compute the variance of the pathwise estimate of the derivative with respect to $\mu$ for general $\mu$. Why is it so convenient that it does not depend on $\mu$?
+
+*Solution.* The estimate is $2(z-2)=2(\mu-2)+2\epsilon$. Its mean is $2(\mu-2)$, the exact derivative of $\mathbb E f=(\mu-2)^2+1$. Its variance is 4 for every $\mu$. Far from the optimum the signal $2\vert\mu-2\vert$ is large compared with the noise, so training makes fast progress there. The score-function estimate contains $f(z)$ itself, so its noise grows with the distance.
+
+**Exercise 22.24.** A model may use only a Gaussian $q=\mathcal N(m,s^2)$ for data that are $-1$ or $+1$ with probability one half each. What does maximum likelihood give, and which share of the samples lies within 0.5 of a data point?
+
+*Solution.* Moment matching gives $m=0$ and $s^2=1$. The share near $+1$ is $P(0.5< z< 1.5)=0.9332-0.6915=0.2417$, and the same near $-1$. So 48% of the samples are near a data point and more than half are not. 38% lie between $-0.5$ and $0.5$, where there are no data at all.
+
+**Exercise 22.25.** Prove $\mathrm{JS}(p,q)\le\log2$ and say when equality holds. What does this mean for the gradient of a generator that is far from the data?
+
+*Solution.* With $m=\frac12(p+q)$ we have $\frac pm=\frac{2p}{p+q}\le2$, so $D_{\mathrm{KL}}(p\Vert m)\le\log2$, and the same for $q$. The average is at most $\log2$. Equality holds if $\frac{p}{p+q}=1$ wherever $p>0$, that is, if $p$ and $q$ have no common region. Then JS stays exactly $\log2$ if the generator moves a little. Its gradient is zero. This is one motivation for the Wasserstein distance (Chapter 23).
+
+**Exercise 22.26.** Two latent coordinates have a Gaussian posterior with correlation 0.6 and variances 1. How many nats does an encoder with independent coordinates lose at best? Which variance does it report?
+
+*Solution.* $-\frac12\log(1-0.36)=0.223$ nats. The variance is $1-0.36=0.64$ instead of 1.
+
+### Code and diagnosis
+
+**Exercise 22.27.** Someone writes `z = torch.normal(mu, sigma)` instead of `mu + sigma * eps`. The program runs, the loss falls at first, and the encoder never learns from the reconstruction. Explain.
+
+*Solution.* `torch.normal` draws a sample but does not pass gradients to `mu` and `sigma`. The decoder still learns, so the loss falls. The encoder receives a gradient only from the KL term, which pushes $\mu$ to 0 and $\sigma$ to 1. The result is a complete collapse. Use the explicit formula or `Normal(mu, sigma).rsample()`. A good test: check that the gradient of the reconstruction loss alone with respect to the encoder weights is not zero.
+
+**Exercise 22.28.** A decoder has a learned noise variance per pixel. After some epochs the loss falls to large negative values and then becomes NaN. What happened?
+
+*Solution.* Some pixels are constant, for example at the border. The decoder predicts them exactly, so the likelihood grows without limit as their variance goes to zero, and finally the program divides by zero. Set a lower limit for the variance, for example the squared width of one intensity step, or add dequantization noise to the data, or use one variance for all pixels. A likelihood that comes mainly from constant pixels also says nothing about the images.
+
+**Exercise 22.29.** You replace the codebook lookup by the straight-through line but write `z_q = z_e + (e_k - z_e)` without the stop-gradient. What do the encoder and the codebook receive?
+
+*Solution.* Algebraically this is just $e_k$. The derivatives with respect to $z_e$ are $1-1=0$, so the encoder gets no gradient from the reconstruction. The codebook entry receives the decoder's gradient directly. The encoder then learns only through the commitment loss, which makes it follow the codebook and not describe the image. The bracket must be detached.
+
+**Exercise 22.30.** Two teams report FID 4.1 (with 10,000 images) and FID 4.6 (with 5,000 images) for the same task. Team one claims a win. What do you answer? Use the rule that the bias falls like $1/N$.
+
+*Solution.* Write $`\text{FID}_N\approx\text{FID}_\infty+\frac cN`$. With an unknown $c$ for each model the values cannot be compared. If both models had the same true value and the same $c$, the difference would be $c(\frac1{5000}-\frac1{10000})=\frac c{10000}$. So $c=5000$ explains the whole difference of 0.5: a bias of 1.0 at 5,000 images and 0.5 at 10,000. Then both have the true value 3.6. Ask both teams for the same number of images, or fit a line in $1/N$ for each model and extrapolate.
+
+### Harder questions
+
+**Exercise 22.31.** For the pairs of coin throws, let the decoder be the autoregressive model B, which ignores $z$. Let a user add free bits with $\lambda=0.1$ nats. What does the encoder do at the optimum, and what does the reported ELBO lose?
+
+*Solution.* Take the decoder as fixed first. The modified loss is the distortion plus $\max(0.1,\mathrm{KL})$. Every encoder with an average KL of at most 0.1 nats has the same loss, $1.355+0.1=1.455$. Nothing tells it what to encode. The *true* negative ELBO is $1.355$ plus the KL. So nats that the decoder ignores cost up to 0.1 nats of the true bound.
+
+Now let the decoder learn too. If it uses 0.1 nats of information about the pair, its distortion can fall to $1.355-0.1=1.255$. The modified loss is then $1.255+0.1=1.355$, better than $1.455$. So free bits turn the indifference between models A and B into a preference for an informative latent, up to $\lambda$ nats. In the ideal case the true ELBO loses nothing, because $D+R$ is still $1.355$. In practice the encoder is imperfect and there is a loss. This is why one reports the true ELBO, without the clipping.
+
+**Exercise 22.32.** Derive the rate–distortion function of a Gaussian from the linear VAE: with one direction of variance $\lambda$, show that a rate of $R$ nats leaves the squared error $\lambda e^{-2R}$. How much does one more bit help?
+
+*Solution.* An active direction has $R=\frac12\log\frac\lambda c$ and the error $c$. Solve for $c=\lambda e^{-2R}$. One bit is $R=\log2$, so the error is multiplied by $e^{-2\log2}=\frac14$. In decibels this is $10\log_{10}4=6.02$ dB per bit, the known rule of signal processing. For the quantizer experiment, 2 bits per number give the limit $4\cdot\frac1{16}=0.25$ for four numbers.
+
+**Exercise 22.33.** Consider $D_{\mathrm{KL}}(q(z)\Vert p(z))=0$ for the aggregate posterior and $\mathcal N(0,I)$. Does this guarantee good samples? Give an argument for and against.
+
+*Solution.* For: samples from the prior then have the same distribution as codes of real images, so there are no holes. The decoder sees at generation time what it saw in training. Against: the decoder may still be bad. In a completely collapsed model $q(z\mid x)=p(z)$ for all $x$, so the aggregate posterior matches perfectly, but every sample is a draw from the unconditional decoder. With a simple Gaussian decoder this is a blurry average. So a matching aggregate posterior is needed for good samples from this prior, but it is not enough. One also needs a decoder that turns codes into plausible images.
+
+**Exercise 22.34.** Show that for one Gaussian latent and a guide equal to the exact posterior, the pathwise gradient of the $K=1$ bound without the score part has zero variance, while the usual gradient does not.
+
+*Solution.* With $q(z)=p(z\mid x)$ the weight $w(z)=p(x,z)/q(z)=p(x)$ is constant in $z$. So $\frac{\partial\log w}{\partial z}=0$ for every $z$, and the path part $\frac{\partial\log w}{\partial z}\frac{\partial z}{\partial\phi}$ is exactly zero in each sample. The usual gradient adds $-\nabla_\phi\log q_\phi(z)$ at the sample. For the mean of a Gaussian this is $-(z-\mu)/\sigma^2=-\epsilon/\sigma$, with mean zero and variance $1/\sigma^2$. It is only noise. Dropping it is allowed because its mean is zero. This is the idea of "sticking the landing" (Roeder, Wu and Duvenaud, 2017). For $K>1$ simply dropping it would create a bias, and DReG is the correct form.
+
+**Exercise 22.35.** An energy-based model has the energy $E(x)=\frac{x^2}{2s^2}$, and its data are $\mathcal N(0,1)$. Write the likelihood gradient with respect to $a=1/s^2$, find the fixed point, and say what CD-0 (negative samples equal to the data) would learn.
+
+*Solution.* $E=\frac a2x^2$ and $\partial_aE=\frac12x^2$. The gradient is $-\frac12\mathbb E_{\text{data}}[x^2]+\frac12\mathbb E_{\text{model}}[x^2]=-\frac12+\frac1{2a}$, since the model has variance $1/a$. It is zero at $a=1$. This is right. With the negative samples equal to the data, both phases cancel for every $a$. Nothing is learned. Contrastive divergence with few steps lies between these cases: it learns from how far the chain moves away from the data.
+
+## Check the hand calculations
+
+This program repeats the small calculations of the text, the answers and the exercises. If you change a number in one of the examples, change it here too and see which statements still hold.
+
+```python
+from math import exp, log, log2, log10, pi, sqrt, tanh
+from statistics import NormalDist
+
+
+def near(x, y, tol=0.006):
+    x, y = (v if isinstance(v, (list, tuple)) else [v] for v in (x, y))
+    return len(x) == len(y) and all(abs(a - b) <= tol * abs(b) + 1e-12
+                                    for a, b in zip(x, y))
+
+
+kl_list = lambda p, q: sum(a * log(a / b) for a, b in zip(p, q) if a > 0)
+kl_gauss = lambda m1, v1, m2, v2: 0.5 * (log(v2 / v1) + (v1 + (m1 - m2)**2) / v2 - 1)
+phi = NormalDist().cdf
+# The two boxes and the linear-Gaussian model.
+assert near([1 / 8 + 3 / 8, (3 / 8) / (1 / 2)], [0.5, 0.75])
+assert near([-0.5 * log(10 * pi), 1.5**2 / 10], [-1.7237, 0.2250], 1e-4)
+rec = -0.5 * log(2 * pi) - (0.3**2 + 4 * 0.2) / 2
+assert near([rec, kl_gauss(0.6, 0.2, 0, 1)], [-1.3639, 0.5847], 1e-4)
+assert near(rec - kl_gauss(0.6, 0.2, 0, 1), -1.9487, 1e-4)
+# Autoregressive models: 100 tokens, calls per image, the companding curve.
+assert near([0.9**100, 0.6 * 0.8 * 0.9, 0.4 * 0.7 * 0.9], [2.7e-5, 0.432, 0.252], 0.02)
+assert 256 * 256 * 3 == 196_608 and 1 + 1 * (2**10 - 1) == 1024
+assert near([1024 / 16_000, log(1 + 2.55) / log(256)], [0.064, 0.228])
+# Two directions of the KL on three cells; JS is at most log 2.
+p, q1, q2 = (0.49, 0.02, 0.49), (0.25, 0.5, 0.25), (0.96, 0.02, 0.02)
+assert near([kl_list(p, q1), kl_list(p, q2)], [0.595, 1.238], 1e-3)
+assert near([kl_list(q1, p), kl_list(q2, p)], [1.273, 0.582], 1e-3)
+assert near([0.98 * log(0.49 / 0.25), 0.02 * log(25)], [0.659, 0.064], 0.01)
+# The KL as an integral of Fisher divergences for N(0,1) and N(1,1).
+total = sum(0.5 / (1 + t)**2 * 0.001 for t in (0.001 * (i + 0.5) for i in range(10**6)))
+assert near(total + 0.5 / 1001, kl_gauss(0, 1, 1, 1), 1e-5)
+# Jensen's example, the wrong gradient, prices of the Gaussian KL.
+assert near([log(2.5), (log(1) + log(4)) / 2], [0.916, 0.693], 1e-3)
+assert near([0.75 / 0.75, 0.5 / 0.75], [1, 0.667], 1e-3)
+assert near([kl_gauss(3, 0.01, 0, 1), log(10)], [6.31, 2.303], 1e-3)
+# Loss weights and noise: 784 pixels.
+assert near([784 * 0.01, 784 / 2, sqrt(0.5)], [7.84, 392, 0.71], 0.01)
+assert near([-0.5 * log(1 - r * r) for r in (0.9, 0.99, 0.6)], [0.83, 1.96, 0.223])
+# Two throws from the same box.
+both, mixed = 0.5 / 16 + 0.5 * 9 / 16, 3 / 16
+entropy = -2 * both * log(both) - 2 * mixed * log(mixed)
+rate = 2 * both * kl_list((0.9, 0.1), (0.5, 0.5))
+assert near([both, mixed, both / 0.5, (9 / 32) / (10 / 32)],
+            [0.3125, 0.1875, 0.625, 0.9])
+assert near([entropy, rate, entropy - rate], [1.355, 0.230, 1.125], 1e-3)
+assert near(kl_list((0.9, 0.1), (0.5, 0.5)), 0.368, 1e-3)
+# The linear VAE for one direction; the digits table.
+lam, c = 4.0, 0.5
+w2, s2 = lam - c, c / lam
+v = sqrt(w2) / lam
+assert near([lam * (1 - sqrt(w2) * v)**2 + w2 * s2, v * v * lam + s2], [c, 1])
+assert near([0.5 * log(lam / c), 1 - 4.058 / 4.751], [1.04, 0.146])
+# The importance-weighted bound with an undecided guide.
+bound_2 = 0.25 * log(0.25) + 0.5 * log(0.5) + 0.25 * log(0.75)
+bound_3 = (log(0.25) + 3 * log(0.25 + 1 / 6) + 3 * log(0.25 + 1 / 3) + log(0.75)) / 8
+assert near([(log(0.25) + log(0.75)) / 2, bound_2, bound_3],
+            [-0.837, -0.765, -0.7397], 1e-3)
+assert near([log(0.5) + 0.837, log(0.5) - bound_2, 0.0625 / 2 / 0.25],
+            [0.144, 0.072, 0.125], 0.01)
+assert near([6.139 / 0.741, 0.129 / 0.013, 3.333 / 0.496], [8.3, 9.9, 6.7], 0.01)
+# Residual posterior, quantizers, compression.
+assert near(kl_gauss(0.5, 4 * 0.64, 0, 4), 0.074)
+assert [round(f) for f in (2 * tanh(0.3), 2 * tanh(-1.5), tanh(0.05))] == [1, -2, 0]
+assert 3 + 0 * 5 + 1 * 25 == 28 and 8 * 5**3 == 1000 and 8**3 * 5**3 == 64_000
+assert near([log2(1000), log2(64_000), 256 * log2(64_000), 32 * log2(64_000)],
+            [9.97, 15.97, 4088, 511], 1e-3)
+assert 512 * 512 * 3 / (64 * 64 * 4) == 48 and 256 * 14 == 3584 and 2**14 == 16_384
+assert near([4 * 2**(-2 * 2), 10 * log10(4)], [0.25, 6.02], 1e-3)
+# Evaluation: bits per dimension, one-dimensional FID, density and coverage.
+assert near([3000 / (3072 * log(2)), log(100), log(100) / (3072 * log(2))],
+            [1.41, 4.61, 0.002], 0.09)
+assert near([0.3**2 + 0.2**2, (2 - 1)**2 + (3 - 1)**2], [0.13, 5])
+real, radius, fake = (0, 1, 2, 10), (1, 1, 1, 8), (0.5, 5, 15)
+hits = [[abs(y - x) <= r for y in fake] for x, r in zip(real, radius)]
+assert sum(map(sum, hits)) / 3 == 4 / 3 and sum(map(any, hits)) / 4 == 0.75
+# Energies: three states, a small RBM, the Hopfield example.
+assert near([1 / 1.75, 0.5 / 1.75, 0.25 / 1.75, 4 / 7 - 0.4],
+            [4 / 7, 2 / 7, 1 / 7, 0.171])
+assert near([1 + exp(-1), 1 + exp(1)], [1.368, 3.718], 1e-3)
+assert near((1 + exp(1)) / (2 + exp(1) + exp(-1)), 0.731, 1e-3)
+assert near([(4 - 2) / 6 + 2 / 6, -2 * 4 / 6], [4 / 6, -1.333], 1e-3)
+assert near(log(4) + 1 + log(2 * pi * 0.09), 1.816, 1e-3)
+# Answers and exercises.
+assert near([kl_list((0.5, 0.5), (0.9, 0.1)), kl_list((0.9, 0.1), (0.5, 0.5))],
+            [0.511, 0.368], 2e-3)
+assert near([phi(-0.05), kl_gauss(0.1, 1, 0, 1)], [0.48, 0.005], 2e-3)
+assert near([2 * log(999 * 99), phi(-sqrt(10))], [23.0, 0.0008], 0.03)
+assert near([0.5 * log(2.5), 0.5 * log(1.5)], [0.458, 0.203], 2e-3)
+assert near([-log(0.09), -log2(0.09), -log2(0.09) / 3], [2.408, 3.474, 1.158], 1e-3)
+assert near(kl_gauss(1, 0.5, 0, 1), 0.597, 1e-3) and 1 + 2 * 255 == 511
+assert near(256 * 256 * 24 / 2560, 614, 1e-3)
+uneven = -0.7 * log(0.7) - 0.3 * log(0.1)
+assert near([uneven, exp(uneven)], [0.9404, 2.56], 1e-3)
+assert near([-0.5 * log(2 * pi) - 6.25 / 2, kl_gauss(0, 1, 0.6, 0.2)],
+            [-4.0439, 2.0953], 1e-4)
+assert near([phi(1.5) - phi(0.5), phi(0.5) - phi(-0.5)], [0.2417, 0.383], 2e-3)
+assert near([5000 / 5000, 5000 / 10_000, 4.6 - 1.0, 4.1 - 0.5], [1, 0.5, 3.6, 3.6])
+assert near(kl_list((0.5, 0.5), (0.2, 0.8)), 0.223, 2e-3)
+assert near([entropy + 0.1, entropy - 0.1], [1.455, 1.255], 1e-3)
+print("all small examples of this chapter: passed")
+```
 
 ## Fundamentals and follow-up
 
@@ -1259,12 +3047,32 @@ print("Q14 log p - L_K for K=50:", round(gap, 4), " delta-method prediction:", r
 
 ### Worked solutions
 
-**Fundamentals.** Sum the joint probabilities over the two states to obtain $0.5\cdot0.2+0.5\cdot0.8=0.5$.
+**Fundamentals.** Each state contributes its prior probability times the probability of the output in this state. The sum is $0.5\cdot0.2+0.5\cdot0.8=0.1+0.4=0.5$.
 
-**Follow-up.** The joint probabilities with the observation are 0.1 and 0.4. Dividing by their sum gives posterior probabilities 0.2 and 0.8. With equal priors, the posterior would remain equal if the observation were equally probable under both states, since likelihood and prior jointly determine each state's weight.
+**Follow-up.** The joint probabilities with the observation are 0.1 and 0.4. Dividing by their sum 0.5 gives the posterior probabilities 0.2 and 0.8. So the approximation $(0.5,0.5)$ is wrong here. Its price is the gap $0.5\log\frac{0.5}{0.2}+0.5\log\frac{0.5}{0.8}=0.458-0.235=0.223$ nats. Equal weights would be exact if the observation were equally probable in both states, because then it would tell nothing about the state. They would also be exact if an unequal prior compensated the likelihoods, here a prior of 0.8 for the first state and 0.2 for the second: $0.8\cdot0.2=0.2\cdot0.8$. The posterior depends on the product of both.
 
 ## Further reading
 
 Current course PDFs (verified 1 November 2026): [Stanford CS229 (2026)](source:C01). The source guide distinguishes posted course PDFs from executable-only lectures and current web notes.
 
 *Understanding Deep Learning*, chapters 14 to 17 ([B01](source:B01)), covers generative models, VAEs, and flows with clear figures; Murphy's *Probabilistic Machine Learning: Advanced Topics*, the chapters on variational autoencoders and generative models ([B04](source:B04)), gives a thorough treatment; *Dive into Deep Learning* ([B02](source:B02)) includes implementations. Primary sources: Kingma and Welling, "Auto-encoding variational Bayes" (2014); Rezende, Mohamed, and Wierstra (2014); Burda, Grosse, and Salakhutdinov, "Importance weighted autoencoders" (2016); Cremer, Li, and Duvenaud (2018) on inference gaps; Higgins et al. (2017) for $\beta$-VAE; Alemi et al., "Fixing a broken ELBO" (2018); Bowman et al. (2016) on posterior collapse in text VAEs; Locatello et al. (2019) on disentanglement; Vahdat and Kautz, "NVAE" (2020); van den Oord, Vinyals, and Kavukcuoglu, "Neural discrete representation learning" (2017); Jang, Gu, and Poole (2017) and Maddison, Mnih, and Teh (2017) for Gumbel-softmax. Hopfield and Boltzmann machines: Hopfield, "Neural networks and physical systems with emergent collective computational abilities" (PNAS 1982); Amit, Gutfreund, and Sompolinsky, "Storing infinite numbers of patterns in a spin-glass model of neural networks" (PRL 1985); Krotov and Hopfield, "Dense associative memory for pattern recognition" (NeurIPS 2016); Demircigil et al., "On a model of associative memory with huge storage capacity" (J. Stat. Phys. 2017); Ramsauer et al., "Hopfield networks is all you need" (ICLR 2021); Hinton, "Training products of experts by minimizing contrastive divergence" (Neural Computation 2002); Tieleman, "Training restricted Boltzmann machines using approximations to the likelihood gradient" (ICML 2008); Sutskever and Tieleman, "On the convergence properties of contrastive divergence" (AISTATS 2010); Hinton, Osindero, and Teh, "A fast learning algorithm for deep belief nets" (Neural Computation 2006).
+
+*Added in December 2026.* What was read for this edition, and how far. Links to arXiv lead to the abstract. Each abstract was compared with the sentences of this chapter that use it. Where the list says so, passages of the paper were looked up as well. Some technical details of well-known methods were not checked against the papers again: the two stacks of Gated PixelCNN, the companding of WaveNet, the losses of VQGAN, and the definitions of FID, KID, precision and recall. They are carried over from the earlier edition and derived or programmed here. No experiment of these works was repeated, and all quoted scores are those of the authors. Most works of 2026 are preprints.
+
+**Autoregressive models.** Abstracts: van den Oord et al., ["Pixel recurrent neural networks"](https://arxiv.org/abs/1601.06759) (2016), and ["Conditional image generation with PixelCNN decoders"](https://arxiv.org/abs/1606.05328) (2016); Salimans et al., ["PixelCNN++"](https://arxiv.org/abs/1701.05517) (2017); van den Oord et al., ["WaveNet"](https://arxiv.org/abs/1609.03499) (2016), and ["Parallel WaveNet"](https://arxiv.org/abs/1711.10433) (2017); Holtzman et al., ["The curious case of neural text degeneration"](https://arxiv.org/abs/1904.09751) (2019).
+
+**VAEs, bounds and gradients.** Abstracts: Kingma and Welling, ["Auto-encoding variational Bayes"](https://arxiv.org/abs/1312.6114) (2013); Rezende et al., ["Stochastic backpropagation and approximate inference in deep generative models"](https://arxiv.org/abs/1401.4082) (2014); Burda et al., ["Importance weighted autoencoders"](https://arxiv.org/abs/1509.00519) (2015); Cremer et al., ["Inference suboptimality in variational autoencoders"](https://arxiv.org/abs/1801.03558) (2018); Kim et al., ["Semi-amortized variational autoencoders"](https://arxiv.org/abs/1802.02550) (2018); Rainforth et al., ["Tighter variational bounds are not necessarily better"](https://arxiv.org/abs/1802.04537) (2018); Tucker et al., ["Doubly reparameterized gradient estimators for Monte Carlo objectives"](https://arxiv.org/abs/1810.04152) (2018); Roeder et al., ["Sticking the landing"](https://arxiv.org/abs/1703.09194) (2017); Tucker et al., ["REBAR"](https://arxiv.org/abs/1703.07370) (2017); Grathwohl et al., ["Backpropagation through the void"](https://arxiv.org/abs/1711.00123) (2017), which presents RELAX; Jang et al., ["Categorical reparameterization with Gumbel-softmax"](https://arxiv.org/abs/1611.01144) (2016); Maddison et al., ["The concrete distribution"](https://arxiv.org/abs/1611.00712) (2016); Rybkin et al., ["Simple and effective VAE training with calibrated decoders"](https://arxiv.org/abs/2006.13202) (2020); Shao et al., ["Zero-variance gradients for variational autoencoders"](https://arxiv.org/abs/2508.03587) (2025). A longer introduction by Kingma and Welling is ["An introduction to variational autoencoders"](https://arxiv.org/abs/1906.02691) (2019).
+
+**Collapse, rate and prior.** Abstract and the section on stationary points: Lucas et al., ["Don’t blame the ELBO!"](https://arxiv.org/abs/1911.02469) (2019). Abstracts: Bowman et al., ["Generating sentences from a continuous space"](https://arxiv.org/abs/1511.06349) (2015); He et al., ["Lagging inference networks and posterior collapse in variational autoencoders"](https://arxiv.org/abs/1901.05534) (2019); Razavi et al., ["Preventing posterior collapse with delta-VAEs"](https://arxiv.org/abs/1901.03416) (2019); Li et al., ["Posterior collapse as a phase transition in variational autoencoders"](https://arxiv.org/abs/2510.01621) (2025); Doutsas and Figliuzzi, ["Beyond Gaussian and Dirichlet beta-VAEs"](https://arxiv.org/abs/2612.25602) (2026); Hirn, ["Latent spectroscopy"](https://arxiv.org/abs/2605.22691) (2026), which studies the same thresholds in linear VAEs as a method to rank features; Alemi et al., ["Fixing a broken ELBO"](https://arxiv.org/abs/1711.00464) (2017); Chen et al., ["Isolating sources of disentanglement in variational autoencoders"](https://arxiv.org/abs/1802.04942) (2018); Locatello et al., ["Challenging common assumptions in the unsupervised learning of disentangled representations"](https://arxiv.org/abs/1811.12359) (2018); Tomczak and Welling, ["VAE with a VampPrior"](https://arxiv.org/abs/1705.07120) (2017); Dai and Wipf, ["Diagnosing and enhancing VAE models"](https://arxiv.org/abs/1903.05789) (2019); Townsend et al., ["Practical lossless compression with latent variables using bits back coding"](https://arxiv.org/abs/1901.04866) (2019); Chen et al., ["Variational lossy autoencoder"](https://arxiv.org/abs/1611.02731) (2016). Free bits are described in an appendix of Kingma et al., ["Improving variational inference with inverse autoregressive flow"](https://arxiv.org/abs/1606.04934) (2016), which was looked up. Not opened again for this edition: Higgins et al., "beta-VAE" (ICLR 2017); Hoffman and Johnson, "ELBO surgery" (2016); Cover and Thomas, *Elements of Information Theory*. Their results are derived in the text.
+
+**Hierarchical VAEs.** Abstracts, and the passages on residual normal distributions and on gradient skipping: Vahdat and Kautz, ["NVAE"](https://arxiv.org/abs/2007.03898) (2020); Child, ["Very deep VAEs generalize autoregressive models and can outperform them on images"](https://arxiv.org/abs/2011.10650) (2020). Abstract: Sønderby et al., ["Ladder variational autoencoders"](https://arxiv.org/abs/1602.02282) (2016).
+
+**Discrete latents.** Abstract and the section on training: van den Oord et al., ["Neural discrete representation learning"](https://arxiv.org/abs/1711.00937) (2017). Abstracts: Razavi et al., ["Generating diverse high-fidelity images with VQ-VAE-2"](https://arxiv.org/abs/1906.00446) (2019); Esser et al., ["Taming transformers for high-resolution image synthesis"](https://arxiv.org/abs/2012.09841) (2020); Chang et al., ["MaskGIT"](https://arxiv.org/abs/2202.04200) (2022); Huh et al., ["Straightening out the straight-through estimator"](https://arxiv.org/abs/2305.08842) (2023); Fifty et al., ["Restructuring vector quantization with the rotation trick"](https://arxiv.org/abs/2410.06424) (2024); Zhu et al., ["Addressing representation collapse in vector quantized models with one linear layer"](https://arxiv.org/abs/2411.02038) (2024); Zhu et al., ["Scaling the codebook size of VQGAN to 100,000"](https://arxiv.org/abs/2406.11837) (2024); Lu et al., ["Beyond stationarity: rethinking codebook collapse in vector quantization"](https://arxiv.org/abs/2602.18896) (2026); Zeghidour et al., ["SoundStream"](https://arxiv.org/abs/2107.03312) (2021). Abstracts and the sections that define the quantizer: Yu et al., ["Vector-quantized image modeling with improved VQGAN"](https://arxiv.org/abs/2110.04627) (2021); Mentzer et al., ["Finite scalar quantization"](https://arxiv.org/abs/2309.15505) (2023); Yu et al., ["Language model beats diffusion: tokenizer is key to visual generation"](https://arxiv.org/abs/2310.05737) (2023); Zhao et al., ["Image and video tokenization with binary spherical quantization"](https://arxiv.org/abs/2406.07548) (2024); Lee et al., ["Autoregressive image generation using residual quantization"](https://arxiv.org/abs/2203.01941) (2022). Three further works of 2026 on stable training of quantizers were seen as abstracts and are not used in the text: [StableVQ](https://arxiv.org/abs/2609.26774), [VP-VAE](https://arxiv.org/abs/2602.17133) and [distributional matching](https://arxiv.org/abs/2607.15933).
+
+**Latent spaces for generators.** Abstract and the sections on the autoencoder: Rombach et al., ["High-resolution image synthesis with latent diffusion models"](https://arxiv.org/abs/2112.10752) (2021). Abstracts: Yao et al., ["Reconstruction vs. generation"](https://arxiv.org/abs/2501.01423) (2025); Hansen-Estruch et al., ["Learnings from scaling visual tokenizers"](https://arxiv.org/abs/2501.09755) (2025); Zheng et al., ["Diffusion transformers with representation autoencoders"](https://arxiv.org/abs/2510.11690) (2025); Tong et al., ["Scaling text-to-image diffusion transformers with representation autoencoders"](https://arxiv.org/abs/2601.16208) (2026); Singh et al., ["Improved baselines with representation autoencoders"](https://arxiv.org/abs/2605.18324) (2026); Du et al., ["Rethinking the reconstruction-generation gap in representation autoencoders"](https://arxiv.org/abs/2609.31620) (2026); Leng et al., ["REPA-E"](https://arxiv.org/abs/2504.10483) (2025); Chen et al., ["Deep compression autoencoder"](https://arxiv.org/abs/2410.10733) (2024); Yu et al., ["An image is worth 32 tokens for reconstruction and generation"](https://arxiv.org/abs/2406.07550) (2024); Zhang et al., ["NesTok"](https://arxiv.org/abs/2609.36756) (2026); Zhang et al., ["FeaTok"](https://arxiv.org/abs/2610.22060) (2026); Kubaty et al., ["Same tokenizer, better tokens"](https://arxiv.org/abs/2611.33261) (2026); Tschannen et al., ["GIVT"](https://arxiv.org/abs/2312.02116) (2023); Li et al., ["Autoregressive image generation without vector quantization"](https://arxiv.org/abs/2406.11838) (2024). On one representation for both tasks: [Chameleon](https://arxiv.org/abs/2405.09818) (2024); Wu et al., ["Janus"](https://arxiv.org/abs/2410.13848) (2024); Du et al., ["VQRAE"](https://arxiv.org/abs/2511.23386) (2025); Li et al., ["EvoTok"](https://arxiv.org/abs/2603.12108) (2026); Zhuang et al., ["UniWeTok"](https://arxiv.org/abs/2602.14178) (2026); Zhang et al., ["HYDRA-X"](https://arxiv.org/abs/2606.13289) (2026). This is a selection. Several new tokenizers appear every month, and the search was not exhaustive.
+
+**Evaluation.** Abstract and the sections on likelihood and on nearest neighbours: Theis et al., ["A note on the evaluation of generative models"](https://arxiv.org/abs/1511.01844) (2015). Abstracts: Heusel et al., ["GANs trained by a two time-scale update rule converge to a local Nash equilibrium"](https://arxiv.org/abs/1706.08500) (2017), which introduced FID; Chong and Forsyth, ["Effectively unbiased FID and Inception Score and where to find them"](https://arxiv.org/abs/1911.07023) (2019); Parmar et al., ["On aliased resizing and surprising subtleties in GAN evaluation"](https://arxiv.org/abs/2104.11222) (2021); Bińkowski et al., ["Demystifying MMD GANs"](https://arxiv.org/abs/1801.01401) (2018); Sajjadi et al., ["Assessing generative models via precision and recall"](https://arxiv.org/abs/1806.00035) (2018); Kynkäänniemi et al., ["Improved precision and recall metric for assessing generative models"](https://arxiv.org/abs/1904.06991) (2019); Naeem et al., ["Reliable fidelity and diversity metrics for generative models"](https://arxiv.org/abs/2002.09797) (2020); Jayasumana et al., ["Rethinking FID"](https://arxiv.org/abs/2401.09603) (2023); Stein et al., ["Exposing flaws of generative model evaluation metrics"](https://arxiv.org/abs/2306.04675) (2023); Yang et al., ["Representation Fréchet loss for visual generation"](https://arxiv.org/abs/2604.28190) (2026).
+
+**Energies and memories.** Abstracts: Krotov and Hopfield, ["Dense associative memory for pattern recognition"](https://arxiv.org/abs/1606.01164) (2016); Demircigil et al., ["On a model of associative memory with huge storage capacity"](https://arxiv.org/abs/1702.01929) (2017); Ramsauer et al., ["Hopfield networks is all you need"](https://arxiv.org/abs/2008.02217) (2020); Pham, ["Memorization and generalization in generative models"](https://arxiv.org/abs/2611.26797) (2026, a thesis); Du and Mordatch, ["Implicit generation and generalization in energy-based models"](https://arxiv.org/abs/1903.08689) (2019); Grathwohl et al., ["Your classifier is secretly an energy based model"](https://arxiv.org/abs/1912.03263) (2019); Lee et al., ["Scaling transformer energy-based models for high quality image synthesis"](https://arxiv.org/abs/2610.31889) (2026); Wang and Du, ["Equilibrium matching"](https://arxiv.org/abs/2510.02300) (2025). Summaries of the abstract pages were read for Gutmann and Hyvärinen, ["Noise-contrastive estimation"](https://proceedings.mlr.press/v9/gutmann10a.html) (2010), Erhan et al., ["Why does unsupervised pre-training help deep learning?"](https://www.jmlr.org/papers/v11/erhan10a.html) (2010), and Amit, Gutfreund and Sompolinsky, ["Storing infinite numbers of patterns in a spin-glass model of neural networks"](https://journals.aps.org/prl/abstract/10.1103/PhysRevLett.55.1530) (1985), and a search extract for Sutskever and Tieleman, ["On the convergence properties of contrastive divergence"](https://proceedings.mlr.press/v9/sutskever10a.html) (2010). In Hinton, Osindero and Teh, ["A fast learning algorithm for deep belief nets"](https://www.cs.toronto.edu/~hinton/absps/fastnc.pdf) (2006), the passage on the bound was read. Not opened again: Hopfield (PNAS 1982); Hinton, "Training products of experts by minimizing contrastive divergence" (2002); Tieleman (ICML 2008); Salakhutdinov and Hinton, "Deep Boltzmann machines" (2009); Hinton and Salakhutdinov (Science, 2006).
+
+The questions marked as reported come from PracHub: [VAEs, ELBO, KL and reparameterization](https://prachub.com/interview-questions/explain-vaes-elbo-kl-and-reparameterization) (the page names Google, a technical screen, August 2026), [KL divergence in language models](https://prachub.com/interview-questions/explain-kl-divergence-in-language-models) (Google, the same round and month; our question treats one of its follow-ups), [the reconstruction loss of an autoencoder](https://prachub.com/interview-questions/what-is-the-reconstruction-loss-in-an-autoencoder-measuring-conceptually) and [the asymmetry of the KL divergence](https://prachub.com/interview-questions/why-is-kl-divergence-not-symmetric) (both without a company, November 2026). We saw all four pages as summaries. The wording and the answers are ours. Whether and where these questions were really asked was not verified.

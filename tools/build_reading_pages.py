@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SPLIT = {
     'ml-interview-book': ['01-linear-algebra', '03-probability-information', '04-statistics-experiments-causality',
                           '08-kernels-svm-knn-bayes', '10-clustering-mixtures-dimensionality',
-                          '12-learning-theory-scaling', '15-recurrent-networks', '19-state-space-linear-recurrence-ode',
+                          '12-learning-theory-scaling', '15-recurrent-networks', '19-state-space-linear-recurrence-ode', '22-generative-modelling-vae',
                           '24-diffusion-score-flow-matching',
                           '61-probability-logic-estimation'],
     'ml-system-design-book': ['148-classical-ml-from-scratch',

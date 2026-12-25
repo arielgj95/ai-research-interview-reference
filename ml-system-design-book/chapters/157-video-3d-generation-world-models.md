@@ -12,7 +12,7 @@ A **world model** also receives *actions*, such as "turn left", and predicts wha
 
 At the end we look at a system that must do this with a deadline: a video call in which the other person appears in 3D.
 
-**What you should know.** The chapter uses diffusion and flow matching (Chapter 24), attention (Chapter 25), and cameras, neural radiance fields and Gaussian splatting (Chapter 51). The main ideas are repeated in short form where they are needed.
+**What you should know.** The chapter uses diffusion and flow matching (Chapter 24), attention (Chapter 16), and cameras, neural radiance fields and Gaussian splatting (Chapter 51). The main ideas are repeated in short form where they are needed.
 
 ```python
 import math
