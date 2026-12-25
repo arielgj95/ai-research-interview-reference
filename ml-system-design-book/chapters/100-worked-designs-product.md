@@ -106,7 +106,7 @@ Here $\tau$ is the length of the memory. An event one $\tau$ ago counts $e^{-1}\
 
 Take “rome hotels”, typed 36 times per hour all year round. And take “rome strike”, usually twice per hour, but since the announcement 300 times per hour.
 
-First, a constant stream. With $r$ events per hour, the sum becomes $r\tau$, because we add $r$ per hour and lose the fraction $1/\tau$ of the stock per hour, and these two are in balance at $r=C/\tau$. This means that the raw number depends on the memory. With $\tau=240$ hours, “rome hotels” has the count $36\cdot240=8{,}640$. With $\tau=1$ hour it has 36. Whoever keeps two indexes, a slow one and a fast one, must not compare their raw counts. *Divide by $`\tau`$*, and both are typed searches per hour.
+First, a constant stream. With $r$ events per hour, the sum becomes $r\tau$, because we add $r$ per hour and lose the fraction $1/\tau$ of the stock per hour, and these two are in balance at $r=C/\tau$. This means that the raw number depends on the memory. With $\tau=240$ hours, “rome hotels” has the count $36\cdot240=8{,}640$. With $\tau=1$ hour it has 36. Whoever keeps two indexes, a slow one and a fast one, must not compare their raw counts. *Divide by* $\tau$, and both are typed searches per hour.
 
 Now the news. After $t$ hours, the old balance has faded by $e^{-t/\tau}$ and the new one has been built up to the rest:
 

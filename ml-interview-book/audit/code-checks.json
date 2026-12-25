@@ -3424,64 +3424,136 @@
  },
  {
   "file": "chapters/28-tabular-control-dqn.md",
-  "python_fences": 8,
+  "python_fences": 20,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "2268f549b14e180685755a069406b2fe26cbb325534c658fb7891dbe67b66512",
+  "python_code_sha256": "3bbbfe0ac32c9c6f5e5372a0ef3947a1f86648bcacf444607afae00e69d71de6",
   "execution": {
    "status": "pass",
-   "seconds": 15.4,
+   "seconds": 118.2,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.16,
-     "stdout": "Control: E[max of two normals] 0.5641895835477566 double/single estimates -0.1228018898528915 0.42586643703017146 soft value 1.2997504218455056 PER variance 2.7777777777777786\n"
+     "seconds": 1.93,
+     "stdout": "exact, greedy later:     [[25.0, 20.0], [11.0, 20.0]]\nexact, exploring later:  [[22.6, 17.69], [9.76, 17.69]]\nsarsa     [[22.52, 17.65], [9.45, 17.66]] largest spread 0.43\nexpected  [[22.56, 17.66], [9.39, 17.66]] largest spread 0.40\nq         [[24.99, 19.99], [10.61, 19.99]] largest spread 0.42\ndouble    [[24.98, 19.99], [11.41, 19.99]] largest spread 0.25\n"
     },
     {
      "block": 2,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "sarsa    [13.4, 22.2, 22.84]\nexpected [18.44, 21.752, 22.533]\nmax      [19.0, 22.2, 22.84]\ntree, eps 0.2 [18.44, 19.275, 19.305]\ntree, eps 0.0 [19.0, 19.0, 19.0]\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 5.48,
+     "stdout": "lock  epsilon-greedy       setting 0.03  share of the best pay 0.18, worst tenth 0.18\nlock  softmax              setting 0.1   share of the best pay 0.19, worst tenth 0.19\nlock  UCB on the choice    setting 20    share of the best pay 0.21, worst tenth 0.15\nlock  optimistic start     setting 0.03  share of the best pay 0.91, worst tenth 0.84\nlock  bonus in the target  setting 0.01  share of the best pay 0.49, worst tenth 0.43\nlock  posterior sampling   setting 0.03  share of the best pay 0.89, worst tenth 0.82\nhill  epsilon-greedy       setting 0.3   share of the best pay 0.88, worst tenth 0.73\nhill  softmax              setting 2     share of the best pay 0.88, worst tenth 0.86\nhill  UCB on the choice    setting 5     share of the best pay 0.97, worst tenth 0.91\nhill  optimistic start     setting 1     share of the best pay 1.00, worst tenth 0.99\nhill  bonus in the target  setting 0.01  share of the best pay 1.00, worst tenth 0.99\nhill  posterior sampling   setting 1     share of the best pay 0.95, worst tenth 0.94\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.68,
+     "stdout": "levers pay -0.1, single go: episodes 1-50 0.86, 251-300 0.12, Q(go) -0.028\nlevers pay -0.1, double go: episodes 1-50 0.29, 251-300 0.07, Q(go) -0.039\nlevers pay +0.1, single go: episodes 1-50 0.89, 251-300 0.60, Q(go) +0.101\nlevers pay +0.1, double go: episodes 1-50 0.40, 251-300 0.14, Q(go) -0.023\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 90.63,
+     "stdout": "version                       rate     all  last 4  predicted   real\nstandard                     0.001     211     207       60.5   78.7\nslowly averaged target      0.0003     181     199       57.2   82.2\nno target network            0.003       9       9  8024061.0    8.9\nno target, squared loss      0.003     167     155    18847.0   60.0\nno target, layer norm        0.003      87      93      117.3   47.7\nsquared loss                 0.001     276     300       68.2   91.9\nmemory of 32 steps           0.003     153     156       58.0   75.9\ndouble                      0.0003      99     141       63.0   75.4\n3-step                       0.003     328     334       92.5   87.0\n3-step, double, layer norm   0.003     388     417       90.0   96.3\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "sum 10, drawn shares [0.102 0.297 0.202 0.4  ]\nafter changing one weight: sum 12, u = 6 falls on leaf 2\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 1.75,
+     "stdout": "by hand: 7 + 0.8 * 10 = 15 -> [0.0, 0.0, 0.5, 0.5, 0.0]  end with -1 -> [0.1, 0.9, 0.0, 0.0, 0.0]\nexact: mean 5.000, P(return > 20) 0.062\n51 bins on [-10, 40]: mean 5.000, P(return > 20) 0.042\n 6 bins on [-10, 40]: mean 5.000, P(return > 20) 0.030\n51 bins on [  0, 40]: mean 5.833, P(return > 20) 0.053\n51 bins on [-10, 15]: mean 4.420, P(return > 20) 0.000\n  4 quantiles: mean 4.040, lowest quarter -1.00\n 32 quantiles: mean 4.939, lowest quarter -1.00\n256 quantiles: mean 4.996, lowest quarter -1.00\nquantile loss finds [-1.   -0.99  6.2  16.56]  sample quantiles [-1.   -1.    6.2  16.57]\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 3.48,
+     "stdout": "exact   [[25.0, 20.0], [11.0, 20.0]]\nlearned [[25.02, 20.05], [11.21, 20.04]]\nspread over the noise [[0.03, 0.02], [0.79, 0.02]]\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "t = 55: state [ 0  0 55 56], sum 2.71, factor 0.729, next [56 57 58 59]\nt = 57: state [55 56 57 58], sum 1.90, factor 0.810, next [57 58 59 60]\nt = 62: state [ 0 61 62 63], sum 2.71, factor 0.000, next [63 64 65 66]\nt = 64: state [62 63 64 65], sum 1.00, factor 0.000, next [63 64 65 66]\nsampled times from 36 to 68, 0 with a closing picture\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "version                       IQM  95% interval   single runs beats std 3 seeds each\nstandard                      191    142    261     74    413      0.50         0.50\nslowly averaged target        190    138    244     95    388      0.47         0.46\nno target network               9      9      9      9     10      0.00         0.00\nno target, squared loss       146     90    220     44    290      0.34         0.23\nno target, layer norm          87     64    119     31    185      0.12         0.01\nsquared loss                  292    244    349    221    418      0.81         0.92\nmemory of 32 steps            139    128    176    115    258      0.31         0.20\ndouble                        144    114    169     62    209      0.29         0.13\n3-step                        344    283    375    200    499      0.85         0.96\n3-step, double, layer norm    412    383    451    342    500      0.97         1.00\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.18,
+     "stdout": "Control: E[max of two normals] 0.5641895835477566 double/single estimates -0.1228018898528915 0.42586643703017146 soft value 1.2997504218455056 PER variance 2.7777777777777786\n"
+    },
+    {
+     "block": 12,
      "status": "pass",
      "seconds": 0.55,
      "stdout": "one state, gamma 0.99, after 100,000 updates, |Q - Q*| (Q* = 100): 1/n 88.605, 1/n^0.7 35.827, rescaled linear 0.100 ; closed form for rescaled linear: 0.100\nsynchronous Q-learning, gamma 0.95, 5,000 iterations, mean max-error over 5 seeds: 1/n 6.929, 1/n^0.7 1.506, rescaled linear 0.097\n"
     },
     {
-     "block": 3,
+     "block": 13,
      "status": "pass",
-     "seconds": 5.77,
+     "seconds": 5.65,
      "stdout": "lock of length  4: mean steps to first reward, zero-initialised greedy (= random)        25, optimistic    13;  2^(n+1) = 32, n(n+1)/2 = 10\nlock of length  8: mean steps to first reward, zero-initialised greedy (= random)       468, optimistic    44;  2^(n+1) = 512, n(n+1)/2 = 36\nlock of length 12: mean steps to first reward, zero-initialised greedy (= random)      7107, optimistic   105;  2^(n+1) = 8192, n(n+1)/2 = 78\nlock of length 14: mean steps to first reward, zero-initialised greedy (= random)     33711, optimistic   130;  2^(n+1) = 32768, n(n+1)/2 = 105\n"
     },
     {
-     "block": 4,
+     "block": 14,
      "status": "pass",
-     "seconds": 0.69,
+     "seconds": 0.67,
      "stdout": "draws with an eigenvalue of Phi'D(I - g P_pi)Phi in the left half-plane, out of 300: {'on-policy': 0, 'off-policy': 3}\noff-policy weighting, max|Q| at 5k/10k/15k/20k updates: 8.32e+05 / 7.93e+10 / 7.57e+15 / 7.22e+20\non-policy weighting, same features, max|Q| at 5k/10k/15k/20k updates: 80.1 / 80.4 / 80.4 / 80.4\noff-policy with an L2 penalty, max|Q| after 20k updates: {0.01: '3.56e+16', 0.1: '6.87', 1.0: '0.421'}\n"
     },
     {
-     "block": 5,
+     "block": 15,
      "status": "pass",
      "seconds": 0.05,
      "stdout": "max |mean of projected target - target| over [-8, 8]: 1.88e-06; a target of 25 is read back as 9.73\ntarget 1: |d MSE / d prediction| = 2.04, ||d CE / d logits||_1 = 1.820\ntarget 5: |d MSE / d prediction| = 10.04, ||d CE / d logits||_1 = 1.833\ntarget 9: |d MSE / d prediction| = 18.04, ||d CE / d logits||_1 = 1.799\ncross-entropy optimum's mean 1.9812 vs mean of the in-support targets 1.9812\n"
     },
     {
-     "block": 6,
+     "block": 16,
      "status": "pass",
-     "seconds": 4.63,
+     "seconds": 3.41,
      "stdout": "online return (last 100): SARSA -24.6, Q-learning -52.5\ngreedy path min row: SARSA 0  Q-learning 2  (Q-learning hugs the cliff edge at row 2; SARSA takes a safer, higher route)\ntrue max value 0; single estimator bias 1.540; double estimator bias -0.000\nlearned V: [0.699 0.735 0.773 0.814 0.857 0.903 0.95  1.   ]\ntrue V*:   [0.698 0.735 0.774 0.815 0.857 0.902 0.95  1.   ]\n"
     },
     {
-     "block": 7,
+     "block": 17,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 8,
+     "block": 18,
      "status": "pass",
-     "seconds": 3.27,
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 3.39,
      "stdout": "Q1 E[max of 10 N(0,1)]: 1.5382  double estimator mean: -0.0011\nQ2 max |Q - Q*| after 400k steps: 0.0123\nQ3 uniform mean grad: 0.020173  prioritized with IS: 0.020173  without IS: 0.021646\nQ4 gamma=0.4: w after 200 updates = 1.759e-02\nQ4 gamma=0.6: w after 200 updates = 5.248e+01\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "targets [5.23 2.8 ]\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "Control: E[max of two normals] 0.5641895835477566 double/single estimates -0.1228018898528915 0.42586643703017146 soft value 1.2997504218455056 PER variance 2.7777777777777786\none state, gamma 0.99, after 100,000 updates, |Q - Q*| (Q* = 100): 1/n 88.605, 1/n^0.7 35.827, rescaled linear 0.100 ; closed form for rescaled linear: 0.100\nsynchronous Q-learning, gamma 0.95, 5,000 iterations, mean max-error over 5 seeds: 1/n 6.929, 1/n^0.7 1.506, rescaled linear 0.097\nlock of length  4: mean steps to first reward, zero-initialised greedy (= random)        25, optimistic    13;  2^(n+1) = 32, n(n+1)/2 = 10\nlock of length  8: mean steps to first reward, zero-initialised greedy (= random)       468, optimistic    44;  2^(n+1) = 512, n(n+1)/2 = 36\nlock of length 12: mean steps to first reward, zero-initialised greedy (= random)      7107, optimistic   105;  2^(n+1) = 8192, n(n+1)/2 = 78\nlock of length 14: mean steps to first reward, zero-initialised greedy (= random)     33711, optimistic   130;  2^(n+1) = 32768, n(n+1)/2 = 105\ndraws with an eigenvalue of Phi'D(I - g P_pi)Phi in the left half-plane, out of 300: {'on-policy': 0, 'off-policy': 3}\noff-policy weighting, max|Q| at 5k/10k/15k/20k updates: 8.32e+05 / 7.93e+10 / 7.57e+15 / 7.22e+20\non-policy weighting, same features, max|Q| at 5k/10k/15k/20k updates: 80.1 / 80.4 / 80.4 / 80.4\noff-policy with an L2 penalty, max|Q| after 20k updates: {0.01: '3.56e+16', 0.1: '6.87', 1.0: '0.421'}\nmax |mean of projected target - target| over [-8, 8]: 1.88e-06; a target of 25 is read back as 9.73\ntarget 1: |d MSE / d prediction| = 2.04, ||d CE / d logits||_1 = 1.820\ntarget 5: |d MSE / d prediction| = 10.04, ||d CE / d logits||_1 = 1.833\ntarget 9: |d MSE / d prediction| = 18.04, ||d CE / d logits||_1 = 1.799\ncross-entropy optimum's mean 1.9812 vs mean of the in-support targets 1.9812\nonline return (last 100): SARSA -24.6, Q-learning -52.5\ngreedy path min row: SARSA 0  Q-learning 2  (Q-learning hugs the cliff edge at row 2; SARSA takes a safer, higher route)\ntrue max value 0; single estimator bias 1.540; double estimator bias -0.000\nlearned V: [0.699 0.735 0.773 0.814 0.857 0.903 0.95  1.   ]\ntrue V*:   [0.698 0.735 0.774 0.815 0.857 0.902 0.95  1.   ]\nQ1 E[max of 10 N(0,1)]: 1.5382  double estimator mean: -0.0011\nQ2 max |Q - Q*| after 400k steps: 0.0123\nQ3 uniform mean grad: 0.020173  prioritized with IS: 0.020173  without IS: 0.021646\nQ4 gamma=0.4: w after 200 updates = 1.759e-02\nQ4 gamma=0.6: w after 200 updates = 5.248e+01\n",
+   "stdout_tail": "        0.01\nsquared loss                  292    244    349    221    418      0.81         0.92\nmemory of 32 steps            139    128    176    115    258      0.31         0.20\ndouble                        144    114    169     62    209      0.29         0.13\n3-step                        344    283    375    200    499      0.85         0.96\n3-step, double, layer norm    412    383    451    342    500      0.97         1.00\nControl: E[max of two normals] 0.5641895835477566 double/single estimates -0.1228018898528915 0.42586643703017146 soft value 1.2997504218455056 PER variance 2.7777777777777786\none state, gamma 0.99, after 100,000 updates, |Q - Q*| (Q* = 100): 1/n 88.605, 1/n^0.7 35.827, rescaled linear 0.100 ; closed form for rescaled linear: 0.100\nsynchronous Q-learning, gamma 0.95, 5,000 iterations, mean max-error over 5 seeds: 1/n 6.929, 1/n^0.7 1.506, rescaled linear 0.097\nlock of length  4: mean steps to first reward, zero-initialised greedy (= random)        25, optimistic    13;  2^(n+1) = 32, n(n+1)/2 = 10\nlock of length  8: mean steps to first reward, zero-initialised greedy (= random)       468, optimistic    44;  2^(n+1) = 512, n(n+1)/2 = 36\nlock of length 12: mean steps to first reward, zero-initialised greedy (= random)      7107, optimistic   105;  2^(n+1) = 8192, n(n+1)/2 = 78\nlock of length 14: mean steps to first reward, zero-initialised greedy (= random)     33711, optimistic   130;  2^(n+1) = 32768, n(n+1)/2 = 105\ndraws with an eigenvalue of Phi'D(I - g P_pi)Phi in the left half-plane, out of 300: {'on-policy': 0, 'off-policy': 3}\noff-policy weighting, max|Q| at 5k/10k/15k/20k updates: 8.32e+05 / 7.93e+10 / 7.57e+15 / 7.22e+20\non-policy weighting, same features, max|Q| at 5k/10k/15k/20k updates: 80.1 / 80.4 / 80.4 / 80.4\noff-policy with an L2 penalty, max|Q| after 20k updates: {0.01: '3.56e+16', 0.1: '6.87', 1.0: '0.421'}\nmax |mean of projected target - target| over [-8, 8]: 1.88e-06; a target of 25 is read back as 9.73\ntarget 1: |d MSE / d prediction| = 2.04, ||d CE / d logits||_1 = 1.820\ntarget 5: |d MSE / d prediction| = 10.04, ||d CE / d logits||_1 = 1.833\ntarget 9: |d MSE / d prediction| = 18.04, ||d CE / d logits||_1 = 1.799\ncross-entropy optimum's mean 1.9812 vs mean of the in-support targets 1.9812\nonline return (last 100): SARSA -24.6, Q-learning -52.5\ngreedy path min row: SARSA 0  Q-learning 2  (Q-learning hugs the cliff edge at row 2; SARSA takes a safer, higher route)\ntrue max value 0; single estimator bias 1.540; double estimator bias -0.000\nlearned V: [0.699 0.735 0.773 0.814 0.857 0.903 0.95  1.   ]\ntrue V*:   [0.698 0.735 0.774 0.815 0.857 0.902 0.95  1.   ]\nall small calculations of this chapter: passed\nQ1 E[max of 10 N(0,1)]: 1.5382  double estimator mean: -0.0011\nQ2 max |Q - Q*| after 400k steps: 0.0123\nQ3 uniform mean grad: 0.020173  prioritized with IS: 0.020173  without IS: 0.021646\nQ4 gamma=0.4: w after 200 updates = 1.759e-02\nQ4 gamma=0.6: w after 200 updates = 5.248e+01\ntargets [5.23 2.8 ]\n",
    "stderr_tail": ""
   }
  },
