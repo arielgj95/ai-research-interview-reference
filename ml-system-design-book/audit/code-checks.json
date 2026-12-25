@@ -4787,34 +4787,58 @@
  },
  {
   "file": "chapters/104-capstone-playbook-formulas-glossary.md",
-  "python_fences": 3,
+  "python_fences": 7,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "312fa05f91a0b65d3867c642c0d33eb5f2b91d2aba6babd0708b57af986c7e0b",
+  "python_code_sha256": "814f789f9c851c3e84fa981765fb14bf733c8cc42770eea20e019b7b1e993332",
   "execution": {
    "status": "pass",
-   "seconds": 0.5,
+   "seconds": 1.1,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": ""
+     "stdout": "discovery at the peak: 185,185/s, we design for 200,000/s\nlight scores 4.0e+08/s, heavy scores 6.0e+07/s, accelerators for the heavy ranker: 500\nassistant: 2,315 model calls/s, 2.78 million new input tokens/s, 462,963 output tokens/s\nbusy replicas 185, planned 309, accelerators 2,472\ncost per conversation: 2.4 cents\nmodel as ranker: 4e+10 tokens/s, 1,000,000 replicas\noffer state: 1 TB per copy, changes 115,741/s on average\nproduct vectors: 512 GB, as codes of 64 bytes 64 GB\ndisplay log: 8 TB per day\norders: 35/s on average, 347/s at the peak\n"
     },
     {
      "block": 2,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "average rps for 1e9 daily requests: 11,574; servers for 30k rps at 50 ms: 313\nfan-out 10 with p=0.01: P(slow) = 0.096 (approx 0.10)\nfan-out 100 with p=0.01: P(slow) = 0.634 (approx 1.00)\nthree 99.9% services in series: 99.7003%; two 99% replicas: 99.9900%\n99.90% availability: 8.76 hours of downtime per year\n99.99% availability: 0.88 hours of downtime per year\n70B parameters: bf16 weights 140 GB; Adam mixed-precision training state 1.12 TB\nKV cache: 0.328 MB per token; 4,096-token sequence 1.34 GB\n6ND = 5.88e+23 FLOPs; 8.4 days on 2048 GPUs at 40% MFU\nbatch-1 decode bound for 70B bf16 per 3.35 TB/s of bandwidth: 23.9 tokens/s\nact if p > 0.048 when a miss costs 20x a false alarm\nNDCG of relevance list [3, 2, 0, 1]: 0.9926\nusers per arm to detect 5.0% -> 5.1%: 745,644; rule of thumb 16 sigma^2/delta^2: 760,000\n"
+     "stdout": "1 no click yet:       ask the user: 329 euros?\n2 text of a seller:   refused: above the limit of this user\n3 the price changed:  ask the user: 379 euros?\n4 the reply is lost:  no reply, found in the ledger\n5 sent once more:     ordered already\n6 nothing in stock:   refused: not in stock\norders: 1   stock left: 4\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.42,
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "average rps for 1e9 daily requests: 11,574; servers for 30k rps at 50 ms: 313\nfan-out 10 with p=0.01: P(slow) = 0.096 (approx 0.10)\nfan-out 100 with p=0.01: P(slow) = 0.634 (approx 1.00)\nthree 99.9% services in series: 99.7003%; two 99% replicas: 99.9900%\n99.90% availability: 8.76 hours of downtime per year\n99.99% availability: 0.88 hours of downtime per year\n70B parameters: bf16 weights 140 GB; Adam mixed-precision training state 1.12 TB\nKV cache: 0.328 MB per token; 4,096-token sequence 1.34 GB\n6ND = 5.88e+23 FLOPs; 8.4 days on 2048 GPUs at 40% MFU\nbatch-1 decode bound for 70B bf16 per 3.35 TB/s of bandwidth: 23.9 tokens/s\nact if p > 0.048 when a miss costs 20x a false alarm\nNDCG of relevance list [3, 2, 0, 1]: 0.9926\nusers per arm to detect 5.0% -> 5.1%: 745,644; rule of thumb 16 sigma^2/delta^2: 760,000\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.49,
      "stdout": "M/M/1 rho=0.8: mean wait 4.21 (rho/(mu-lam) = 4.00); M/D/1: 2.01 (P-K = 2.00)\nM/M/4 rho=0.8: P(wait) 0.597 (Erlang C 0.596); mean wait 0.724 (C/(c mu - lam) = 0.746)\nn = 100,000 balls into bins: max load one choice 8 (~ln n/ln ln n = 4.7), two choices 3 (~ln ln n/ln 2 = 3.5)\nBloom filter m/n = 10, k = 7: false positives 0.0080 (formula (1 - e^(-kn/m))^k = 0.0082)\nburn 14.4 for 1 h of a 30-day budget: 0.020 of the budget; burn 6 for 6 h: 0.050\nYoung-Daly tau* = sqrt(2 delta M) = 1138 s; simulated waste: {400: 0.152, 800: 0.11, 1140: 0.105, 1600: 0.11, 3000: 0.146}\nbubble p = 8, m = 32: 0.179\nspeculative decoding alpha = 0.8, gamma = 4: tokens per target pass 3.360 (formula 3.362)\nparametric fit at C = 1e24: N = 4.13e+10, D = 4.04e+12, 98 tokens per parameter (vs ~20 from Hoffmann et al.'s other two methods)\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 0.55,
+     "stdout": "cache with a lifetime: hit share           seen    0.9677   formula    0.9677\nremaining hours of a running job           seen    4.0945   formula    4.1000\ntrue share behind the judge                seen    0.7141   formula    0.7150\nexpected improvement of B                  seen    0.5931   formula    0.5934\nNeyman: standard error in percent          seen    0.0355   formula    0.0353\n   the same with simple random checks                       formula    0.0546\ntwo simulators: variance                   seen    0.0161   formula    0.0163\nstep with 1,000 machines                   seen    1.1620   formula    1.1858\nwatermark: mean score                      seen    6.3888   formula    6.4000\nGaussian noise: exact 8.06, older rule 10.60\ndominant shares 0.667, tasks [3. 2.]\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "1. 5,000,000 users, 40 requests each per day, peak 3 times\n   the average, one machine does 200 per second, 70 percent busy. Machines?\n   .................... 50   (/ 86,400 * 3 / (speed * 0.7))\n2. 50 parallel calls, each slow with probability 0.001. Slow requests?\n   .................... 0.049   (1 - (1 - p) ** n)\n3. 64 layers, 8 key-value heads with 128 numbers of 2 bytes,\n   32,768 tokens. Gigabytes of cache?\n   .................... 8.6   (2 * L * n * d * b * tokens)\n4. Rate 5%, find a relative change of 5%. Users per group?\n   .................... 120,000   (16 * p * (1 - p) / change ** 2)\n5. Saving takes 1 min, a failure comes every 3 h. Minutes between savings?\n   .................... 19   (sqrt(2 * delta * M))\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "average rps for 1e9 daily requests: 11,574; servers for 30k rps at 50 ms: 313\nfan-out 10 with p=0.01: P(slow) = 0.096 (approx 0.10)\nfan-out 100 with p=0.01: P(slow) = 0.634 (approx 1.00)\nthree 99.9% services in series: 99.7003%; two 99% replicas: 99.9900%\n99.90% availability: 8.76 hours of downtime per year\n99.99% availability: 0.88 hours of downtime per year\n70B parameters: bf16 weights 140 GB; Adam mixed-precision training state 1.12 TB\nKV cache: 0.328 MB per token; 4,096-token sequence 1.34 GB\n6ND = 5.88e+23 FLOPs; 8.4 days on 2048 GPUs at 40% MFU\nbatch-1 decode bound for 70B bf16 per 3.35 TB/s of bandwidth: 23.9 tokens/s\nact if p > 0.048 when a miss costs 20x a false alarm\nNDCG of relevance list [3, 2, 0, 1]: 0.9926\nusers per arm to detect 5.0% -> 5.1%: 745,644; rule of thumb 16 sigma^2/delta^2: 760,000\nM/M/1 rho=0.8: mean wait 4.21 (rho/(mu-lam) = 4.00); M/D/1: 2.01 (P-K = 2.00)\nM/M/4 rho=0.8: P(wait) 0.597 (Erlang C 0.596); mean wait 0.724 (C/(c mu - lam) = 0.746)\nn = 100,000 balls into bins: max load one choice 8 (~ln n/ln ln n = 4.7), two choices 3 (~ln ln n/ln 2 = 3.5)\nBloom filter m/n = 10, k = 7: false positives 0.0080 (formula (1 - e^(-kn/m))^k = 0.0082)\nburn 14.4 for 1 h of a 30-day budget: 0.020 of the budget; burn 6 for 6 h: 0.050\nYoung-Daly tau* = sqrt(2 delta M) = 1138 s; simulated waste: {400: 0.152, 800: 0.11, 1140: 0.105, 1600: 0.11, 3000: 0.146}\nbubble p = 8, m = 32: 0.179\nspeculative decoding alpha = 0.8, gamma = 4: tokens per target pass 3.360 (formula 3.362)\nparametric fit at C = 1e24: N = 4.13e+10, D = 4.04e+12, 98 tokens per parameter (vs ~20 from Hoffmann et al.'s other two methods)\n",
+   "stdout_tail": " p=0.01: P(slow) = 0.634 (approx 1.00)\nthree 99.9% services in series: 99.7003%; two 99% replicas: 99.9900%\n99.90% availability: 8.76 hours of downtime per year\n99.99% availability: 0.88 hours of downtime per year\n70B parameters: bf16 weights 140 GB; Adam mixed-precision training state 1.12 TB\nKV cache: 0.328 MB per token; 4,096-token sequence 1.34 GB\n6ND = 5.88e+23 FLOPs; 8.4 days on 2048 GPUs at 40% MFU\nbatch-1 decode bound for 70B bf16 per 3.35 TB/s of bandwidth: 23.9 tokens/s\nact if p > 0.048 when a miss costs 20x a false alarm\nNDCG of relevance list [3, 2, 0, 1]: 0.9926\nusers per arm to detect 5.0% -> 5.1%: 745,644; rule of thumb 16 sigma^2/delta^2: 760,000\nM/M/1 rho=0.8: mean wait 4.21 (rho/(mu-lam) = 4.00); M/D/1: 2.01 (P-K = 2.00)\nM/M/4 rho=0.8: P(wait) 0.597 (Erlang C 0.596); mean wait 0.724 (C/(c mu - lam) = 0.746)\nn = 100,000 balls into bins: max load one choice 8 (~ln n/ln ln n = 4.7), two choices 3 (~ln ln n/ln 2 = 3.5)\nBloom filter m/n = 10, k = 7: false positives 0.0080 (formula (1 - e^(-kn/m))^k = 0.0082)\nburn 14.4 for 1 h of a 30-day budget: 0.020 of the budget; burn 6 for 6 h: 0.050\nYoung-Daly tau* = sqrt(2 delta M) = 1138 s; simulated waste: {400: 0.152, 800: 0.11, 1140: 0.105, 1600: 0.11, 3000: 0.146}\nbubble p = 8, m = 32: 0.179\nspeculative decoding alpha = 0.8, gamma = 4: tokens per target pass 3.360 (formula 3.362)\nparametric fit at C = 1e24: N = 4.13e+10, D = 4.04e+12, 98 tokens per parameter (vs ~20 from Hoffmann et al.'s other two methods)\ncache with a lifetime: hit share           seen    0.9677   formula    0.9677\nremaining hours of a running job           seen    4.0945   formula    4.1000\ntrue share behind the judge                seen    0.7141   formula    0.7150\nexpected improvement of B                  seen    0.5931   formula    0.5934\nNeyman: standard error in percent          seen    0.0355   formula    0.0353\n   the same with simple random checks                       formula    0.0546\ntwo simulators: variance                   seen    0.0161   formula    0.0163\nstep with 1,000 machines                   seen    1.1620   formula    1.1858\nwatermark: mean score                      seen    6.3888   formula    6.4000\nGaussian noise: exact 8.06, older rule 10.60\ndominant shares 0.667, tasks [3. 2.]\n1. 5,000,000 users, 40 requests each per day, peak 3 times\n   the average, one machine does 200 per second, 70 percent busy. Machines?\n   .................... 50   (/ 86,400 * 3 / (speed * 0.7))\n2. 50 parallel calls, each slow with probability 0.001. Slow requests?\n   .................... 0.049   (1 - (1 - p) ** n)\n3. 64 layers, 8 key-value heads with 128 numbers of 2 bytes,\n   32,768 tokens. Gigabytes of cache?\n   .................... 8.6   (2 * L * n * d * b * tokens)\n4. Rate 5%, find a relative change of 5%. Users per group?\n   .................... 120,000   (16 * p * (1 - p) / change ** 2)\n5. Saving takes 1 min, a failure comes every 3 h. Minutes between savings?\n   .................... 19   (sqrt(2 * delta * M))\n",
    "stderr_tail": ""
   }
  },
