@@ -597,17 +597,17 @@
  },
  {
   "file": "chapters/111-arrays-hashing-two-pointers-windows.md",
-  "python_fences": 27,
+  "python_fences": 221,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "548ced8a3b68da725cb6eb23fbfa256d65a5997fcdf9d80715699a4b780cae07",
+  "python_code_sha256": "536bb45a15b3902814215ac0cb00e9e623a883664c6175685bdad24ca4fed09b",
   "execution": {
    "status": "pass",
-   "seconds": 0.6,
+   "seconds": 1.1,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.0,
      "stdout": ""
     },
     {
@@ -629,26 +629,26 @@
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.07,
-     "stdout": "scan versus brute force, disagreements in 3,000 random arrays: {'at most 2 distinct': 0, 'sum <= 4, non-negative': 0, 'sum <= 4, signed': 505}\ncounterexample [5, -5, 4], sum <= 4: scan 2 brute force 3\nexactly-k identity holds on 500 random arrays for k = 1, 2, 3\n"
+     "seconds": 0.0,
+     "stdout": ""
     },
     {
      "block": 6,
      "status": "pass",
-     "seconds": 0.04,
-     "stdout": "Boyer-Moore: pairing invariant holds and the majority survives on 2,000 inputs\nstream of 100,000 items with 413 distinct values\nk=  10: largest undercount  2735, bound n/k = 10000\nk= 100: largest undercount    23, bound n/k = 1000\nk=1000: largest undercount     0, bound n/k = 100\n"
+     "seconds": 0.01,
+     "stdout": ""
     },
     {
      "block": 7,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "next permutation walks every multiset permutation in lexicographic order, then wraps\nmaximum-sum rectangle in O(m^2 n) agrees with brute force on 200 grids\n"
+     "stdout": ""
     },
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.21,
-     "stdout": "all array, hashing, pointer, window and prefix-sum checks pass\n"
+     "seconds": 0.0,
+     "stdout": ""
     },
     {
      "block": 9,
@@ -659,7 +659,7 @@
     {
      "block": 10,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.0,
      "stdout": ""
     },
     {
@@ -677,7 +677,7 @@
     {
      "block": 13,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.0,
      "stdout": ""
     },
     {
@@ -689,7 +689,7 @@
     {
      "block": 15,
      "status": "pass",
-     "seconds": 0.02,
+     "seconds": 0.01,
      "stdout": ""
     },
     {
@@ -701,8 +701,8 @@
     {
      "block": 17,
      "status": "pass",
-     "seconds": 0.05,
-     "stdout": "two_sum                            ok (300 random cases against brute force)\ngroup_anagrams                     ok (300 random cases against brute force)\nsubarray_sum_k (prefix hash)       ok (300 random cases against brute force)\nsubarray_xor_k                     ok (300 random cases against brute force)\nproduct_except_self                ok (300 random cases against brute force)\nrange_add (difference array)       ok (300 random cases against brute force)\ntwo_sum_sorted                     ok (300 random cases against brute force)\ndedup / move_zeroes / dutch_flag   ok (300 random cases each)\nmax_area                           ok (300 random cases against brute force)\nthree_sum                          ok (300 random cases against brute force)\nlongest_unique                     ok (300 random cases against brute force)\nmin_subarray_len (positive)        ok (300 random cases against brute force)\nchar_replacement                   ok (300 random cases against brute force)\nmin_window                         ok (300 random cases against brute force)\nkoko (binary search on answer)     ok (300 random cases against brute force)\nship_days                          ok (200 random cases against brute force)\nsearch_rotated                     ok (300 random cases against brute force)\nfind_min_rotated                   ok (300 random cases against brute force)\nmedian_two_sorted                  ok (300 random cases against brute force)\nkadane                             ok (300 random cases against brute force)\nmax_product                        ok (300 random cases against brute force)\nsqrt by bisection: sqrt(2) error 0.0e+00, sqrt(1e-6) error 0.0e+00\n"
+     "seconds": 0.0,
+     "stdout": ""
     },
     {
      "block": 18,
@@ -719,52 +719,1208 @@
     {
      "block": 20,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.0,
      "stdout": ""
     },
     {
      "block": 21,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.0,
      "stdout": ""
     },
     {
      "block": 22,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.0,
      "stdout": ""
     },
     {
      "block": 23,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.0,
      "stdout": ""
     },
     {
      "block": 24,
      "status": "pass",
-     "seconds": 0.05,
+     "seconds": 0.0,
      "stdout": ""
     },
     {
      "block": 25,
-     "status": "fragment"
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
     },
     {
      "block": 26,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.0,
      "stdout": ""
     },
     {
      "block": 27,
      "status": "pass",
      "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 28,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 29,
+     "status": "fragment"
+    },
+    {
+     "block": 30,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 31,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 32,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 33,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 34,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 35,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 36,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 37,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 38,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 39,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 40,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 41,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 42,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 43,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 44,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 45,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 46,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 47,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 48,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 49,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 50,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 51,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 52,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 53,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 54,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 55,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 56,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 57,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 58,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 59,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 60,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 61,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 62,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 63,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 64,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 65,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 66,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 67,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 68,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 69,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 70,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 71,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 72,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 73,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 74,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 75,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 76,
+     "status": "fragment"
+    },
+    {
+     "block": 77,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 78,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 79,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 80,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 81,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 82,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 83,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 84,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 85,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 86,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 87,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 88,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": ""
+    },
+    {
+     "block": 89,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 90,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 91,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 92,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 93,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 94,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 95,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 96,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 97,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 98,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 99,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 100,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 101,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 102,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 103,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 104,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 105,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 106,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 107,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 108,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 109,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 110,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 111,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 112,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 113,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 114,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 115,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 116,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 117,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 118,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 119,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 120,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 121,
+     "status": "fragment"
+    },
+    {
+     "block": 122,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 123,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 124,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 125,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 126,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 127,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 128,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 129,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 130,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 131,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 132,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 133,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 134,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 135,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 136,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 137,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 138,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 139,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 140,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 141,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 142,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 143,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 144,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 145,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 146,
+     "status": "fragment"
+    },
+    {
+     "block": 147,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 148,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 149,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 150,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 151,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 152,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 153,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 154,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 155,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 156,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 157,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 158,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 159,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 160,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 161,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 162,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 163,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 164,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 165,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 166,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 167,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 168,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": ""
+    },
+    {
+     "block": 169,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "at most 2 distinct values: 0\nsum at most 4, values 0 to 3: 0\nsum at most 4, values -5 to 5: 500\nscan on [5, -5, 4]: 2\n"
+    },
+    {
+     "block": 170,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": "distinct values: 424\nk = 10 largest loss: 2717 limit: 10000\nk = 100 largest loss: 24 limit: 1000\nk = 1000 largest loss: 0 limit: 100\n"
+    },
+    {
+     "block": 171,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 172,
+     "status": "pass",
+     "seconds": 0.38,
+     "stdout": "n, three_sum_slow, three_sum\n20 2726 698\n40 21507 2964\n80 171234 11562\n160 1367185 43522\nn, careless, with the start test\n100 10304 504\n200 40604 1004\n400 161204 2004\n800 642404 4004\n"
+    },
+    {
+     "block": 173,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 174,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 175,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 176,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 177,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 178,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 179,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 180,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 181,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 182,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 183,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 184,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 185,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 186,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 187,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 188,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 189,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 190,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 191,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 192,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 193,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 194,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 195,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 196,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 197,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 198,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 199,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 200,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 201,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 202,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 203,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 204,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 205,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 206,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 207,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 208,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 209,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 210,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 211,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": ""
+    },
+    {
+     "block": 212,
+     "status": "fragment"
+    },
+    {
+     "block": 213,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": ""
+    },
+    {
+     "block": 214,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 215,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 216,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 217,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 218,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 219,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 220,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 221,
+     "status": "pass",
+     "seconds": 0.0,
      "stdout": "small examples confirmed\n"
     }
    ],
-   "fragments": 2,
-   "stdout_tail": "scan versus brute force, disagreements in 3,000 random arrays: {'at most 2 distinct': 0, 'sum <= 4, non-negative': 0, 'sum <= 4, signed': 505}\ncounterexample [5, -5, 4], sum <= 4: scan 2 brute force 3\nexactly-k identity holds on 500 random arrays for k = 1, 2, 3\nBoyer-Moore: pairing invariant holds and the majority survives on 2,000 inputs\nstream of 100,000 items with 413 distinct values\nk=  10: largest undercount  2735, bound n/k = 10000\nk= 100: largest undercount    23, bound n/k = 1000\nk=1000: largest undercount     0, bound n/k = 100\nnext permutation walks every multiset permutation in lexicographic order, then wraps\nmaximum-sum rectangle in O(m^2 n) agrees with brute force on 200 grids\nall array, hashing, pointer, window and prefix-sum checks pass\ntwo_sum                            ok (300 random cases against brute force)\ngroup_anagrams                     ok (300 random cases against brute force)\nsubarray_sum_k (prefix hash)       ok (300 random cases against brute force)\nsubarray_xor_k                     ok (300 random cases against brute force)\nproduct_except_self                ok (300 random cases against brute force)\nrange_add (difference array)       ok (300 random cases against brute force)\ntwo_sum_sorted                     ok (300 random cases against brute force)\ndedup / move_zeroes / dutch_flag   ok (300 random cases each)\nmax_area                           ok (300 random cases against brute force)\nthree_sum                          ok (300 random cases against brute force)\nlongest_unique                     ok (300 random cases against brute force)\nmin_subarray_len (positive)        ok (300 random cases against brute force)\nchar_replacement                   ok (300 random cases against brute force)\nmin_window                         ok (300 random cases against brute force)\nkoko (binary search on answer)     ok (300 random cases against brute force)\nship_days                          ok (200 random cases against brute force)\nsearch_rotated                     ok (300 random cases against brute force)\nfind_min_rotated                   ok (300 random cases against brute force)\nmedian_two_sorted                  ok (300 random cases against brute force)\nkadane                             ok (300 random cases against brute force)\nmax_product                        ok (300 random cases against brute force)\nsqrt by bisection: sqrt(2) error 0.0e+00, sqrt(1e-6) error 0.0e+00\nsmall examples confirmed\n",
+   "fragments": 6,
+   "stdout_tail": "at most 2 distinct values: 0\nsum at most 4, values 0 to 3: 0\nsum at most 4, values -5 to 5: 500\nscan on [5, -5, 4]: 2\ndistinct values: 424\nk = 10 largest loss: 2717 limit: 10000\nk = 100 largest loss: 24 limit: 1000\nk = 1000 largest loss: 0 limit: 100\nn, three_sum_slow, three_sum\n20 2726 698\n40 21507 2964\n80 171234 11562\n160 1367185 43522\nn, careless, with the start test\n100 10304 504\n200 40604 1004\n400 161204 2004\n800 642404 4004\nsmall examples confirmed\n",
    "stderr_tail": ""
   }
  },
