@@ -40,6 +40,7 @@ def main() -> None:
             sources[number] = path
 
     assert set(sources) == CHAPTERS
+    practice_prompt_count = 0
     for number, path in sources.items():
         relative_name = path.relative_to(ROOT).as_posix()
         planned_hash = variant["sources_sha256"][relative_name]
@@ -49,9 +50,16 @@ def main() -> None:
         practice = content.split("\n## Fundamentals and follow-up\n", 1)[1]
         practice = practice.split("\n## ", 1)[0]
         prompts, solutions = practice.split("\n### Worked solutions\n")
-        for part in (prompts, solutions):
-            for heading in ("Fundamentals", "Follow-up"):
-                assert re.search(rf"^\*\*{heading}\.\*\* \S", part, re.M), (number, heading)
+        for heading in ("Fundamentals", "Follow-up"):
+            prompt_label = rf"^\*\*{heading}\.\*\* \S"
+            # Some chapters prefix the answers with the name of their practice scenario.
+            solution_label = rf"^\*\*(?:[^*\n]+, )?{heading}\.\*\* \S"
+            prompt_count = len(re.findall(prompt_label, prompts, re.M | re.I))
+            solution_count = len(re.findall(solution_label, solutions, re.M | re.I))
+            assert prompt_count == solution_count and prompt_count > 0, (
+                number, heading, prompt_count, solution_count
+            )
+            practice_prompt_count += prompt_count
 
     reader = PdfReader(args.pdf)
     with pymupdf.open(args.pdf) as pdf:
@@ -93,7 +101,7 @@ def main() -> None:
     print(json.dumps({"pages": output["pages"], "chapters": len(sources),
                       "printed_chapter_links": len(chapters),
                       "bookmarked_practice_sections": len(practice_sections),
-                      "new_exercises": 2 * len(practice_sections),
+                      "fundamentals_and_follow_up_prompts": practice_prompt_count,
                       "embedded_files": 0, "sha256": digest}, indent=2))
 
 

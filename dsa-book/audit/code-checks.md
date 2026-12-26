@@ -14,7 +14,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 112-linked-lists-stacks-queues-monotonic.md | 41 | 7 | pass | 0.5 |
 | 113-binary-search-sorting-selection-intervals.md | 27 | 3 | pass | 1.8 |
 | 114-trees-bsts-traversals-tree-dp.md | 30 | 3 | pass | 1.5 |
-| 115-heaps-priority-queues-topk-streaming.md | 31 | 1 | pass | 3.7 |
+| 115-heaps-priority-queues-topk-streaming.md | 32 | 1 | pass | 6.8 |
 | 116-graphs-traversal-topological-shortest-paths.md | 36 | 2 | pass | 0.4 |
 | 117-union-find-mst-connectivity.md | 11 | 1 | pass | 11.9 |
 | 118-backtracking-constraint-search.md | 12 | 1 | pass | 5.5 |

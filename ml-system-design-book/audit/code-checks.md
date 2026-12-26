@@ -72,7 +72,7 @@ Interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/python`. Each chapte
 | 159-speech-audio-generation-language-models.md | 19 | 0 | pass | 11.4 |
 | 160-explainable-robust-multimodal-reasoning.md | 24 | 1 | pass | 38.7 |
 | 161-progressive-multi-level-coding-projects.md | 5 | 0 | pass | 0.1 |
-| 162-practical-engineering-rounds.md | 5 | 0 | pass | 0.1 |
+| 162-practical-engineering-rounds.md | 5 | 0 | pass | 0.3 |
 | 163-ml-coding-debugging-ai-assisted-take-home.md | 4 | 0 | pass | 2.5 |
 | 164-quizzes-timed-tests-logic.md | 2 | 0 | pass | 1.7 |
 | 165-amazon-applied-scientist-loop.md | 2 | 0 | pass | 0.4 |

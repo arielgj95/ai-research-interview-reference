@@ -7585,15 +7585,15 @@
   "file": "chapters/162-practical-engineering-rounds.md",
   "python_fences": 5,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "b9a169e6db658f8210152aca0ccf973211ff34fc7958ed5462aaa4eb14344fae",
+  "python_code_sha256": "cb06ce27d3f85c7cad41a6e1e2f0cd53e0a166ceeb6f666ed3c932d50a5b4c90",
   "execution": {
    "status": "pass",
-   "seconds": 0.1,
+   "seconds": 0.3,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.01,
      "stdout": "spreadsheet: pass\n"
     },
     {
@@ -7611,7 +7611,7 @@
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.05,
+     "seconds": 0.26,
      "stdout": "log store: 6 segments before compaction, 444 -> 88 bytes; recovery and compaction pass\nserialisation: pass\n"
     },
     {

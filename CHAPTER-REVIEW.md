@@ -1,14 +1,30 @@
 # Chapter-by-chapter release check
 
+## Interim reading edition · 26 December 2026
+
+The clarity rewrite covers **101 of 166 chapters**. The rewritten chapters are 1–38, 44, 49–51, 56, 58, 68–104, 111–116, 119 and 148–160. Sixty-five chapters remain in the rewrite. The [release](https://github.com/arielgj95/ai-research-interview-reference/releases/tag/v0.4.0) includes the reading PDF and its [verification record](verification.json).
+
+Five chapters were sampled across the three underlying books. Chapters 26, 29, 38 and 89 were compared with the 22 December interim edition. Chapter 115 was also compared with the 20 December edition because the heap rewrite was already in the 22 December release. The page ranges below use physical PDF pages in the source books.
+
+| Chapter | Source passages | What the sample showed |
+| --- | --- | --- |
+| [26 · Multimodal learning and sensor fusion](ml-interview-book/chapters/26-multimodal-learning.md) | ML research, pp. 1395–1425 and 3280–3283 | Three image–caption pairs make the two directions of contrastive training concrete. The wall example derives inverse-variance weights, then tests what changes when sensors share errors. The review added the intermediate steps for differentiating a normalized embedding and fusing any number of independent sensors. |
+| [29 · Policy gradients and PPO](ml-interview-book/chapters/29-policy-gradients-ppo.md) | ML research, pp. 1610–1696 | The two-action example builds the score-function estimate from an ordinary derivative. The baseline calculation and both signs of PPO clipping are worked with numbers. The review made the support and differentiation assumptions explicit. |
+| [38 · GPU architecture and CUDA](ml-interview-book/chapters/38-gpu-architecture-cuda.md) | ML research, pp. 877–908 | The row reduction spells out ownership, stride, tail handling and barriers. The test now demonstrates the event dependency between two streams and detects non-finite or unwritten results across two launches. All 27 shapes passed on an RTX 3090, with zero memory-check errors and zero racecheck hazards. |
+| [89 · Large-model inference platforms](ml-system-design-book/chapters/89-large-model-inference-platforms.md) | ML system design, pp. 415–456 | The chapter derives cache memory, explains exact speculative sampling, and catches a capacity plan with a prefill time above its latency target. The review specified the arrivals and service assumptions behind the queue calculation and explained why long jobs are seen more often. |
+| [115 · Heaps and streaming selection](dsa-book/chapters/115-heaps-priority-queues-topk-streaming.md) | DSA, pp. 186–203 | Small traces lead into graded problems and reference checks. The review restored the streaming `KthLargest.add` example and specified cold-start and invalid-window behavior. Both median implementations and streaming rank matched direct calculations across 21,324 small input and rank combinations. |
+
+The source comparisons record coverage in the sampled passages. A complete proof, exercise and source review across all 166 chapters remains open. Human review is welcome.
+
 ## Interim reading edition · 22 December 2026
 
 This edition was published while the book is being rewritten for clarity. In 36 of the 166 chapters the rewrite is finished: 1–5, 7–13, 16, 33, 35, 36, 44, 50, 51, 58, 68, 69, 76, 78, 79, 94, 111–116, 119, 152, 154 and 155. They introduce each idea with small numbers, show the steps of the mathematics, and contain more graded exercises with solutions. The other 130 chapters keep the text of the 20 December edition with smaller corrections.
 
-The [verification record](verification.json) gives the page count (5,981), the checksum and the chapter navigation counts. It lists the twelve pages that were looked at in the finished PDF. The [build report](build-report.json) records the source files. The rewritten chapters have not yet been read by an independent human expert.
+The [verification record](https://github.com/arielgj95/ai-research-interview-reference/releases/download/v0.3.0/verification.json) gives the page count (5,981), the checksum and the chapter navigation counts. The [build report](https://github.com/arielgj95/ai-research-interview-reference/releases/download/v0.3.0/build-report.json) records the source files.
 
 ## Revised reading edition · 20 December 2026
 
-All 166 chapters received a detailed rewrite. Each chapter contains a fundamentals question and a worked follow-up. The [verification record](verification.json) gives the PDF page count, checksum and chapter navigation counts. The [build report](build-report.json) records the source files used to typeset the edition.
+This edition added a fundamentals question and a worked follow-up to every chapter. The [release](https://github.com/arielgj95/ai-research-interview-reference/releases/tag/v0.2.0) includes the reading PDF and its build records.
 
 The source review indexed the three available archives and compared selected proofs, examples and exercises directly. Exact comparisons for every inherited proof and exercise remain open. The public PDF contains the unified teaching chapters and references.
 

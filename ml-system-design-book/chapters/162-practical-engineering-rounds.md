@@ -642,8 +642,9 @@ def test_partial_line():
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "unicode.jsonl")
         complete = '{"name":"Café"}\n'.encode("utf-8")
-        partial = '{"name":"東京"}\n'.encode("utf-8")
-        cut = partial.index("東".encode("utf-8")) + 1
+        city = "\u6771\u4eac"  # Tokyo, stored as two Unicode code points.
+        partial = f'{{"name":"{city}"}}\n'.encode("utf-8")
+        cut = partial.index(city[0].encode("utf-8")) + 1
         with open(path, "wb") as stream:
             stream.write(complete + partial[:cut])
         iterator = ResumableJsonlIterator([path])
@@ -663,7 +664,7 @@ def test_partial_line():
             stream.seek(before["offset"])
             assert stream.read() == partial
         resumed = ResumableJsonlIterator([path], before)
-        assert list(resumed) == [{"name": "東京"}]
+        assert list(resumed) == [{"name": city}]
 
 test_partial_line()
 ```

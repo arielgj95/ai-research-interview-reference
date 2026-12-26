@@ -135,11 +135,38 @@ We want the $k$ largest of $n$ elements. Keep a **min-heap with at most $`k`$ el
 
 It is confusing at first that the $k$ *largest* need a *min*-heap. Think of a team with $k$ places. When a better candidate comes, the *weakest* member must leave, so this is the one we want to find quickly.
 
-Why is the result right? We claim that after each step the heap contains the $k$ largest elements read so far. Suppose that this is true, and a new element $x$ arrives. If $x$ is not larger than the root, there are already $k$ elements at least as large, and $x$ is not needed. If it is larger, the old root has now $k$ elements at least as large as itself, so it can go. In both cases the claim stays true. At the end, the root is the $k$-th largest element.
+For $k\ge 1$, after $m$ arrivals the heap holds the largest $\min(k,m)$ observations. It starts empty. Before the heap is full, inserting the next observation keeps everything seen so far. Once it is full, the root is the smallest of the $k$ retained observations. If a new value $x$ is at most the root, all $k$ retained values are at least as large as $x$. If $x$ is larger than the root, replacing the root keeps $k$ values that are at least as large as the discarded one. These cases prove the claim after every insertion. The root gives the $k$-th largest value once at least $k$ observations have arrived. Repeats count as separate observations.
 
-The time is $O(n\log k)$ and the memory $O(k)$. The input need not be stored, so the method works for a **stream**, where elements arrive one by one and may never end. There are three alternatives. Sorting takes $O(n\log n)$ and is the simplest if $n$ is small. Quickselect finds one $k$-th element in $O(n)$ expected time if the whole array is in memory (Chapter 113). Or turn the whole array into a heap and pop $k$ times, in $O(n+k\log n)$.
+The scan takes $O(n\log(k+1))$ time and uses $O(k)$ memory. The $+1$ includes the case $k=1$, when each update takes constant time. Sorting the retained values for an ordered answer adds $O(\min(k,n)\log(\min(k,n)+1))$ time. The input need not be stored, so the method works for a **stream**, where elements arrive one by one and may never end. Sorting the whole input takes $O(n\log n)$ and is simple when $n$ is small. Quickselect partitions the array around a pivot and keeps only the side containing the desired rank. With random pivots it finds that rank in $O(n)$ expected time. A third option is to build a max-heap over the whole input in $O(n)$ time and pop the largest value $k$ times, for $O(n+k\log n)$ time.
 
-**Kth largest element in a stream** keeps the size-$`k`$ min-heap and answers each query with the root: $O(\log k)$ per added element.
+**Kth largest element in a stream.** Design an object that accepts an initial stream and returns the current $k$-th largest value after each `add`. Return `None` while fewer than $k$ integers have arrived. The heap maintenance is the same as above. Once there is an answer, reading the root takes constant time.
+
+```python
+import heapq
+
+
+class KthLargest:
+    def __init__(self, k, initial=()):
+        if k < 1:
+            raise ValueError("k must be positive")
+        self.k = k
+        self.heap = []
+        for value in initial:
+            self.add(value)
+
+    def add(self, value):
+        if len(self.heap) < self.k:
+            heapq.heappush(self.heap, value)
+        elif value > self.heap[0]:
+            heapq.heapreplace(self.heap, value)
+        if len(self.heap) == self.k:
+            return self.heap[0]
+        return None
+
+
+stream = KthLargest(3, [4])
+assert [stream.add(x) for x in [1, 4, 3, 5]] == [None, 1, 3, 4]
+```
 
 **Top $k$ frequent elements**: count with a `Counter` in $O(n)$, then select the $k$ most frequent of the $u$ distinct values with a size-$`k`$ heap ($`O(u\log k)`$), or with **bucket sort** by frequency (frequencies are between 1 and $n$, so an array of $n+1$ buckets, read from the highest, gives $`O(n)`$). Ties need a stated rule.
 
@@ -253,7 +280,7 @@ Look at the third step in detail. The value 8 is first pushed into `low`, which 
 
 Why are the middle values at the roots? By the first rule, a sorted list of all elements would show first the elements of `low` and then those of `high`. The largest of `low` and the smallest of `high` stand side by side at the border. By the second rule, the border is in the middle.
 
-**Sliding-window median.** Here only the last few values count, so a value must be removed when it leaves the window. It may be deep inside a heap, where we cannot reach it cheaply. **Lazy deletion** solves this. Write in a dictionary that the value should be removed, and remove it only when it comes to the root. Until then it is still in the heap but does not count. So the *live* sizes must be tracked separately, since `len` counts dead entries too. A step costs $O(\log n)$ on average over the whole run, because each value is pushed and removed once from each heap it enters. A sorted structure in which any element can be deleted is simpler if one is available (Chapter 124).
+**Sliding-window median.** Given $n$ values and a window size $k$ with $1\le k\le n$, return one median for each complete window. A value stops counting when it leaves the window. It may be deep inside a heap, where we cannot reach it cheaply. With **lazy deletion**, we record the expired value in a counter and physically remove it when it reaches the root. The live sizes must be tracked separately, since `len` counts dead entries too. Each step adds one value and can move only a constant number of live values between heaps to restore balance. Across the run there are also at most $n$ stale entries to remove. The heaps can hold up to $n$ physical entries, so the total time is $O(n\log(n+1))$ and the auxiliary memory can reach $O(n)$. An ordered structure that supports deleting a specified occurrence can keep only the $k$ live values.
 
 Here is a case where the leaving element cannot be removed at once. The values are 1, 5, 9, 6 and the window has length 3. After three values, `low` holds 1, 5 and `high` holds 9, so the median is 5. Now 6 arrives and 1 leaves. The value 6 is larger than the top of `low`, so it goes to `high`, which holds 6, 9. The value 1 is in `low`, but it is not at the top. We cannot reach it. So we write "delete one copy of 1" in the dictionary and reduce the *live* size of `low` from 2 to 1.
 
@@ -1005,6 +1032,8 @@ for _ in range(300):
 
 # Sliding-window median with lazy deletion.
 def sliding_median(nums, k):
+    if not 1 <= k <= len(nums):
+        raise ValueError("window size must be between 1 and len(nums)")
     low, high, delayed, out = [], [], Counter(), []
     low_size = high_size = 0
     def prune(heap, sign):
@@ -1380,6 +1409,8 @@ class RunningMedian:                                  # max-heap 'lo' (negated) 
         if len(s.hi) > len(s.lo): heapq.heappush(s.lo, -heapq.heappop(s.hi))
     def median(s): return -s.lo[0] if len(s.lo) > len(s.hi) else (-s.lo[0] + s.hi[0]) / 2
 def sliding_median(a, k):                             # two heaps with lazy deletion
+    if not 1 <= k <= len(a):
+        raise ValueError("window size must be between 1 and len(a)")
     lo, hi, dead, out = [], [], Counter(), []
     bal = 0                                           # (valid in lo) - (valid in hi)
     def prune(h, sign):

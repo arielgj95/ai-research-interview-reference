@@ -2,7 +2,7 @@
 
 An image search system can use a photograph and its caption to learn what the words “red kayak” look like. A robot can use two sensors to estimate the distance to the same wall. Both systems learn from more than one kind of input. Each kind of input is called a **modality**: images, text, sound, touch, laser distances, or the angles of a robot's joints. But the two systems have different needs. For search, the image and the text must be comparable even when only one of them is available at query time. For the distance, the sensors are present together, and their measurements have to agree in time and space.
 
-This chapter needs only basic knowledge of machine learning: what a softmax and a cross-entropy loss are, what a gradient is, and what mean and variance mean. We begin with two examples that fit on paper, three pictures with three captions, and two readings of one wall. We follow both through the chapter. The first leads to contrastive training, zero-shot classification, the modality gap and vision-language models. The second leads to weights, correlated errors, delays and calibration. In between stands a question that both share: when a model receives several inputs, does it really use them all?
+We begin with three pictures and their captions, then turn to two readings of one wall. The picture example shows how an encoder learns to match images with text and how to tell when that matching fails. The wall example shows how to combine measurements and what happens when two sensors make the same mistake. Both examples help answer the same question. When a model receives several inputs, does it use the information in each one?
 
 ## Two small examples
 
@@ -52,7 +52,7 @@ Take a batch of $N$ pairs of image $x_i$ and text $t_i$. Normalize the outputs t
 S_{ij}=\frac{u_i^\top w_j}{\tau}.
 ```
 
-The **temperature** $\tau>0$ sets the scale. We often write $\kappa=1/\tau$ for its inverse. Row $i$ of $S$ now looks like the output of a classifier with $N$ classes, "which caption belongs to image $i$?", and the correct class is $i$. Column $j$ asks "which image belongs to caption $j$?". The loss is the average of the two cross-entropies:
+The **temperature** $\tau>0$ sets the scale. We write $\kappa=1/\tau$ for its inverse. Row $i$ of $S$ asks which caption belongs to image $i$. To turn the scores in that row into probabilities, take the exponential of each score and divide it by the sum of those exponentials. This is the **softmax**. The target is caption $i$, so the **cross-entropy loss** for that row is the negative logarithm of the probability of caption $i$. Column $j$ repeats the same calculation with captions and pictures exchanged. We average the $N$ row losses and the $N$ column losses with equal weight.
 
 ```math
 \mathcal L=\frac1{2N}\sum_{i=1}^N\Big[-\log\frac{e^{S_{ii}}}{\sum_je^{S_{ij}}}-\log\frac{e^{S_{ii}}}{\sum_je^{S_{ji}}}\Big].
@@ -78,7 +78,7 @@ For the wrong pair of picture 3 and the kayak caption we find $R=0.548$ and $C=0
 =\frac1{2N\tau}\Big[\sum_j(R_{ij}+C_{ij})\thinspace w_j-2w_i\Big].
 ```
 
-The part with $R$ compares the picture with different captions. The part with $C$ measures how often this picture gets in the way when other captions look for theirs. The vector $u_i$ was normalized inside the network, so backpropagation continues through the division by the length. This keeps only the part of the gradient at a right angle to $u_i$ (Chapter 25 derives it).
+The part with $R$ compares the picture with different captions. The part with $C$ measures how often this picture gets in the way when other captions look for theirs. Backpropagation also has to pass through the normalization. Let $z$ be the image vector before normalization, $a=\lVert z\rVert>0$ its length, and $u=z/a$. A small change $dz$ changes the length by $da=z^\top dz/a=u^\top dz$: this follows by differentiating $a^2=z^\top z$. The quotient rule then gives $du=dz/a-z\,da/a^2=(dz-u(u^\top dz))/a$. If $g$ is the gradient of the loss with respect to $u$, then the change in loss is $g^\top du$. Collecting the coefficient of $dz$ gives the gradient with respect to $z$, namely $(g-u(u^\top g))/a$. The subtraction removes the component along $u$, and the division accounts for the original length.
 
 ```python
 # Three pictures, three captions: the symmetric loss and its gradient.
@@ -1524,7 +1524,11 @@ V_{\min}=\frac{v_2^2v_1+v_1^2v_2}{(v_1+v_2)^2}=\frac{v_1v_2}{v_1+v_2}=\Big(\frac
 
 The inverse of a variance is called **precision**. The rule in words: *weight by precision, and the precisions add*. For the wall, $w=4/5=0.8$, the estimate is $0.8\cdot10+0.2\cdot12=10.4$ m, and the variance is $4/5=0.8\thinspace\mathrm m^2$. The standard deviation is 0.89 m. The poor sensor has improved the good one, from 1 m to 0.89 m.
 
-For $K$ independent sensors the same steps give weights proportional to $1/v_k$ and the precision $\sum_k1/v_k$. The Gaussian distribution was not used. For any error distribution with these variances, this is the best *linear* unbiased combination. If the errors are Gaussian, it is also the maximum-likelihood estimate, and no other unbiased rule is better.
+For $K$ independent sensors with positive variances $v_k$, let $w_k$ be the weights, with $\sum_k w_k=1$ for an unbiased estimate. Independence gives variance $\sum_k v_k w_k^2$. Introduce a multiplier $\eta$ for the sum constraint and differentiate $\sum_k v_k w_k^2-\eta(\sum_k w_k-1)$ with respect to $w_k$. This gives $2v_k w_k=\eta$, so each weight is proportional to $1/v_k$. If $A=\sum_k 1/v_k$, then the constraint gives $w_k=1/(Av_k)$. Substituting these weights gives variance $\sum_k 1/(A^2v_k)=1/A$. The objective is strictly convex because each $v_k>0$, so this stationary point is the unique minimum.
+
+This proves the result for linear unbiased estimates without specifying the error distributions. For independent Gaussian errors with known variances, the log-likelihood for $m$ is a constant minus $\frac12\sum_k(Y_k-m)^2/v_k$. Its derivative, the **score**, is $U=\sum_k(Y_k-m)/v_k$, and its second derivative is $-A<0$. Setting $U=0$ gives the same weights, so the estimate also maximizes the likelihood.
+
+In this Gaussian model the variance $1/A$ is a lower bound for any unbiased estimator with finite variance. Write that estimator as $T(Y)$, with $\mathbb E_m[T]=m$. Differentiate this identity with respect to $m$. In this fixed-support Gaussian model with finite second moments, differentiation under the integral gives $1=\mathbb E_m[TU]$: the derivative of the density is the density times its score. Since $\mathbb E_m[U]=0$, this is $\operatorname{Cov}_m(T,U)=1$. By independence, $\operatorname{Var}_m(U)=\sum_k v_k/v_k^2=A$. Cauchy–Schwarz now gives $1\le\operatorname{Var}_m(T)A$, which is the claimed bound. The weighted mean reaches it.
 
 A second example shows when fusion is worth the effort. A laser with a standard deviation of 5 cm and a stereo camera with 20 cm give together $(1/25+1/400)^{-1/2}=4.85$ cm. The camera improves the distance by 3 percent. Its value is that it still works when the laser fails, and that it sees colours and signs. The update step of the Kalman filter (Chapter 48) is this formula, applied to a prediction and a new measurement.
 

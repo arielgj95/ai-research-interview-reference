@@ -1197,7 +1197,7 @@ All questions, numbers and solutions below are ours. The label “interview topi
 
 **Exercise 77.18 (medium).** A PSI is calculated with ten classes from only 200 values per day. Every day it is about 0.05, although nothing changes. Why? Estimate the size of the effect.
 
-*Solution.* With few values, the shares vary by chance. For equal distributions, the PSI is on average about (number of classes − 1) · (1/n₁ + 1/n₂). With a large reference and $n_2=200$, this is $9/200=0.045$. So compare with this value, use fewer classes, or collect a week.
+*Solution.* With few values, the shares vary by chance. If the true distributions agree, $K$ is the number of classes, and $n_1,n_2$ are the reference and current sample sizes, the average PSI is about $(K-1)(1/n_1+1/n_2)$. With a much larger reference sample and $n_2=200$, the contribution from $1/n_1$ is negligible. The expected PSI is about $9/200=0.045$. So compare with this value, use fewer classes, or collect a week.
 
 **Exercise 77.19 (medium).** Which costs less if the fraud check fails? 0.5 percent of the payments are fraud with an average loss of 80 euros. Blocking an honest payment costs 2 euros. From which amount on is blocking better, if the loss equals the amount?
 

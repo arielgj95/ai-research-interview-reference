@@ -2091,7 +2091,9 @@ Test the lengths where something changes: 0, 1, 31, 32, 33, 255, 256, 257. Test 
 
 The tools of the last sections complete this and do not replace it. A kernel that reads the gap stays inside its allocated memory, so memcheck is satisfied. A kernel that adds a column twice has no race, so racecheck is satisfied. Only the comparison with the right answer finds these.
 
-This is the complete program with its test ([source file](../cuda/strided_rows.cu)):
+The test below also shows a handoff between two streams. The host fills pinned memory and enqueues the upload on `copies`. It then records `input_ready` on that same stream, so the event completes after the upload. The wait on `compute` is queued before the kernel. The input is therefore ready when the kernel starts. The download runs on `compute` after the kernel, and `cudaStreamSynchronize(compute)` waits before the CPU reads the result or frees either buffer. This test synchronizes for each result. A pipeline uses separate buffers for successive batches so the next upload can overlap the current kernel. [CUDA Programming Guide](https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/asynchronous-execution.html)
+
+Each launch starts with a NaN in every output slot. If a valid row is never written, the NaN survives. The check rejects non-finite values explicitly because a comparison such as `abs(NaN) > tolerance` is false. [Source file](../cuda/strided_rows.cu)
 
 {{include:cuda/strided_rows.cu|cpp}}
 
@@ -2105,7 +2107,7 @@ compute-sanitizer --tool memcheck /tmp/strided-rows
 compute-sanitizer --tool racecheck /tmp/strided-rows
 ```
 
-The option `sm_70` is a choice of the example and works for many later chips. The program returns 77 if there is no usable device. When the older edition was printed, the program had only been compiled, because the machine had no driver. For this edition we ran it on the RTX 3090: all 27 shapes passed, memcheck reported 0 errors and racecheck 0 hazards. The numbers in the test are small and can be represented exactly, so the test concerns the indices and the synchronization, not the rounding. We make no claim about its speed.
+The option `sm_70` selects a target supported by the example. The program returns 77 if there is no usable device. An earlier version of this fixture passed all 27 shapes on an RTX 3090, with zero memcheck errors and zero racecheck hazards. The current fixture adds the two-stream handoff and checks each nonempty shape twice. The small, exactly representable inputs isolate indexing and synchronization from rounding effects.
 
 **Exercise 38.R1 (zero identity).** A row has 33 elements. Can 223 threads return before the reduction? **Solution.** No. The barriers would not hang, because threads that have ended are not counted. But the tree adds the shared-memory places of all 256 threads, and those of the 223 would contain old values. They must store zero. If a *whole block* leaves because its row does not exist, this is fine: all its threads decide the same.
 

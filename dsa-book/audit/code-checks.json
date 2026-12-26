@@ -1377,12 +1377,12 @@
  },
  {
   "file": "chapters/115-heaps-priority-queues-topk-streaming.md",
-  "python_fences": 31,
+  "python_fences": 32,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "ebac5b480d8642474dd6542277be301c451df69fca5495b7c8a9eb8564bd0a43",
+  "python_code_sha256": "ae5175bfa205e28e45ca06b6ed47a93033e8b7883a888ef55d651e4266ffa914",
   "execution": {
    "status": "pass",
-   "seconds": 3.7,
+   "seconds": 6.8,
    "blocks": [
     {
      "block": 1,
@@ -1435,38 +1435,38 @@
     {
      "block": 9,
      "status": "pass",
-     "seconds": 2.64,
-     "stdout": "pop-heavy: n pushes, n pops | comparisons per operation | d=2: 14.30, d=4: 14.59, d=8: 19.50, d=16: 30.03\npush-heavy: 8n pushes, n pops | comparisons per operation | d=2: 5.92, d=4: 5.41, d=8: 6.68, d=16: 9.64\n"
+     "seconds": 0.0,
+     "stdout": ""
     },
     {
      "block": 10,
      "status": "pass",
-     "seconds": 0.23,
-     "stdout": "V=2000, E=20000: links 18874, cuts 2525, max degree 11 (log_phi V = 15.8)\nV=5000, E=100000: links 52371, cuts 7649, max degree 12 (log_phi V = 17.7)\n"
+     "seconds": 4.38,
+     "stdout": "pop-heavy: n pushes, n pops | comparisons per operation | d=2: 14.30, d=4: 14.59, d=8: 19.50, d=16: 30.03\npush-heavy: 8n pushes, n pops | comparisons per operation | d=2: 5.92, d=4: 5.41, d=8: 6.68, d=16: 9.64\n"
     },
     {
      "block": 11,
      "status": "pass",
-     "seconds": 0.15,
-     "stdout": "k=   10: mean replacements 91, k(H_n - H_k) = 92; increasing input: 99,990\nk=  100: mean replacements 704, k(H_n - H_k) = 690; increasing input: 99,900\nk= 1000: mean replacements 4,641, k(H_n - H_k) = 4,605; increasing input: 99,000\n"
+     "seconds": 0.31,
+     "stdout": "V=2000, E=20000: links 18874, cuts 2525, max degree 11 (log_phi V = 15.8)\nV=5000, E=100000: links 52371, cuts 7649, max degree 12 (log_phi V = 17.7)\n"
     },
     {
      "block": 12,
      "status": "pass",
-     "seconds": 0.06,
-     "stdout": "Huffman cost equals the exhaustive optimum on 30 random alphabets of up to 6 symbols\n200 symbols: entropy 5.6257 bits, Huffman average length 5.6583 bits\n200 symbols: entropy 5.1215 bits, Huffman average length 5.1661 bits\n200 symbols: entropy 5.4536 bits, Huffman average length 5.4837 bits\n"
+     "seconds": 0.26,
+     "stdout": "k=   10: mean replacements 91, k(H_n - H_k) = 92; increasing input: 99,990\nk=  100: mean replacements 704, k(H_n - H_k) = 690; increasing input: 99,900\nk= 1000: mean replacements 4,641, k(H_n - H_k) = 4,605; increasing input: 99,000\n"
     },
     {
      "block": 13,
      "status": "pass",
-     "seconds": 0.37,
-     "stdout": "n=   1000: heapify swaps      992 (0.99 per element); insert one-by-one swaps     7,987 (7.99 per element)\nn=  10000: heapify swaps    9,992 (1.00 per element); insert one-by-one swaps   113,631 (11.36 per element)\nn= 100000: heapify swaps   99,990 (1.00 per element); insert one-by-one swaps 1,468,946 (14.69 per element)\nheap, top-k, merge, median, scheduling and Huffman checks pass\n"
+     "seconds": 0.19,
+     "stdout": "Huffman cost equals the exhaustive optimum on 30 random alphabets of up to 6 symbols\n200 symbols: entropy 5.6257 bits, Huffman average length 5.6583 bits\n200 symbols: entropy 5.1215 bits, Huffman average length 5.1661 bits\n200 symbols: entropy 5.4536 bits, Huffman average length 5.4837 bits\n"
     },
     {
      "block": 14,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": ""
+     "seconds": 0.99,
+     "stdout": "n=   1000: heapify swaps      992 (0.99 per element); insert one-by-one swaps     7,987 (7.99 per element)\nn=  10000: heapify swaps    9,992 (1.00 per element); insert one-by-one swaps   113,631 (11.36 per element)\nn= 100000: heapify swaps   99,990 (1.00 per element); insert one-by-one swaps 1,468,946 (14.69 per element)\nheap, top-k, merge, median, scheduling and Huffman checks pass\n"
     },
     {
      "block": 15,
@@ -1477,48 +1477,48 @@
     {
      "block": 16,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.01,
      "stdout": ""
     },
     {
      "block": 17,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.01,
      "stdout": ""
     },
     {
      "block": 18,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.02,
      "stdout": ""
     },
     {
      "block": 19,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.04,
      "stdout": ""
     },
     {
      "block": 20,
      "status": "pass",
-     "seconds": 0.03,
+     "seconds": 0.01,
      "stdout": ""
     },
     {
      "block": 21,
      "status": "pass",
-     "seconds": 0.09,
-     "stdout": "heap sort with array heap          ok (300 random cases against brute force)\ntop_k_frequent                     ok (300 random cases against brute force)\nk_way_merge                        ok (300 random cases against brute force)\nk_smallest_pairs (sums)            ok (300 random cases against brute force)\nrunning median (two heaps)         ok (300 random streams)\nsliding_median (lazy deletion)     ok (300 random cases against brute force)\nmerge_intervals                    ok (300 random cases against brute force)\nmin_rooms (sweep)                  ok (300 random cases against brute force)\nmin_rooms (heap)                   ok (300 random cases against brute force)\nmax_nonoverlapping (earliest end)  ok (300 random cases against brute force)\nmin_arrows                         ok (300 random cases against brute force)\ncan_jump                           ok (300 random cases against brute force)\nmin_jumps                          ok (300 random cases against brute force)\ngas_station                        ok (300 random cases against brute force)\npartition_labels                   ok (300 random cases against brute force)\ntask_scheduler (formula vs simulation) ok (300 random cases against brute force)\nreorganize_string                  ok (300 random strings; feasibility = max count <= ceil(n/2))\nconnect_ropes (Huffman)            ok (300 random cases against brute force)\ncoin change {1, 3, 4}, amount 6: greedy 3 coins, optimal 2\nboats (two pointers)               ok (300 random cases against brute force)\nsmallest_range covering k lists    ok (300 random cases against brute force)\njob_sequencing (deadline heap)     ok (300 random cases against brute force)\n"
+     "seconds": 0.08,
+     "stdout": ""
     },
     {
      "block": 22,
-     "status": "fragment"
+     "status": "pass",
+     "seconds": 0.24,
+     "stdout": "heap sort with array heap          ok (300 random cases against brute force)\ntop_k_frequent                     ok (300 random cases against brute force)\nk_way_merge                        ok (300 random cases against brute force)\nk_smallest_pairs (sums)            ok (300 random cases against brute force)\nrunning median (two heaps)         ok (300 random streams)\nsliding_median (lazy deletion)     ok (300 random cases against brute force)\nmerge_intervals                    ok (300 random cases against brute force)\nmin_rooms (sweep)                  ok (300 random cases against brute force)\nmin_rooms (heap)                   ok (300 random cases against brute force)\nmax_nonoverlapping (earliest end)  ok (300 random cases against brute force)\nmin_arrows                         ok (300 random cases against brute force)\ncan_jump                           ok (300 random cases against brute force)\nmin_jumps                          ok (300 random cases against brute force)\ngas_station                        ok (300 random cases against brute force)\npartition_labels                   ok (300 random cases against brute force)\ntask_scheduler (formula vs simulation) ok (300 random cases against brute force)\nreorganize_string                  ok (300 random strings; feasibility = max count <= ceil(n/2))\nconnect_ropes (Huffman)            ok (300 random cases against brute force)\ncoin change {1, 3, 4}, amount 6: greedy 3 coins, optimal 2\nboats (two pointers)               ok (300 random cases against brute force)\nsmallest_range covering k lists    ok (300 random cases against brute force)\njob_sequencing (deadline heap)     ok (300 random cases against brute force)\n"
     },
     {
      "block": 23,
-     "status": "pass",
-     "seconds": 0.0,
-     "stdout": ""
+     "status": "fragment"
     },
     {
      "block": 24,
@@ -1535,35 +1535,41 @@
     {
      "block": 26,
      "status": "pass",
-     "seconds": 0.04,
+     "seconds": 0.03,
      "stdout": ""
     },
     {
      "block": 27,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.06,
      "stdout": ""
     },
     {
      "block": 28,
      "status": "pass",
-     "seconds": 0.05,
+     "seconds": 0.01,
      "stdout": ""
     },
     {
      "block": 29,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.09,
      "stdout": ""
     },
     {
      "block": 30,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.01,
      "stdout": ""
     },
     {
      "block": 31,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 32,
      "status": "pass",
      "seconds": 0.01,
      "stdout": "small examples confirmed\n"

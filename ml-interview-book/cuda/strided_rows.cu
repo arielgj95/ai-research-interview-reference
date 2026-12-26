@@ -41,6 +41,11 @@ int main() {
     std::puts("SKIP: usable CUDA driver/device unavailable");
     return 77;
   }
+  cudaStream_t copies, compute;
+  cudaEvent_t input_ready;
+  checked(cudaStreamCreateWithFlags(&copies, cudaStreamNonBlocking));
+  checked(cudaStreamCreateWithFlags(&compute, cudaStreamNonBlocking));
+  checked(cudaEventCreateWithFlags(&input_ready, cudaEventDisableTiming));
   int cases = 0;
   for (int rows : {0, 1, 3}) {
     for (int cols : {0, 1, 31, 32, 33, 255, 256, 257, 1003}) {
@@ -56,29 +61,46 @@ int main() {
       float *input = nullptr, *output = nullptr;
       checked(cudaMalloc(&input, host.size()*sizeof(float)));
       checked(cudaMalloc(&output, std::max(1, rows)*sizeof(float)));
-      checked(cudaMemcpy(input, host.data(), host.size()*sizeof(float), cudaMemcpyHostToDevice));
+      float *staging = nullptr, *result = nullptr;
+      checked(cudaMallocHost(&staging, host.size()*sizeof(float)));
+      checked(cudaMallocHost(&result, std::max(1, rows)*sizeof(float)));
+      std::copy(host.begin(), host.end(), staging);
+      checked(cudaMemcpyAsync(input, staging, host.size()*sizeof(float),
+                              cudaMemcpyHostToDevice, copies));
+      checked(cudaEventRecord(input_ready, copies));
+      checked(cudaStreamWaitEvent(compute, input_ready, 0));
       // A zero-sized CUDA grid is invalid: the host skips empty output.
-      if (rows) {
-        row_sum<<<rows, 256>>>(input, output, rows, cols, stride);
+      for (int launch = 0; rows > 0 && launch < 2; ++launch) {
+        // All-one bytes encode a NaN in a CUDA float. Missing writes must fail.
+        checked(cudaMemsetAsync(output, 0xFF, rows*sizeof(float), compute));
+        row_sum<<<rows, 256, 0, compute>>>(input, output, rows, cols, stride);
         checked(cudaGetLastError());
-        checked(cudaDeviceSynchronize());
-        std::vector<float> result(rows);
-        checked(cudaMemcpy(result.data(), output, rows*sizeof(float), cudaMemcpyDeviceToHost));
+        checked(cudaMemcpyAsync(result, output, rows*sizeof(float),
+                                cudaMemcpyDeviceToHost, compute));
+        checked(cudaStreamSynchronize(compute));
         for (int row = 0; row < rows; ++row)
-          if (std::abs(double(result[row])-expected[row]) > 1e-5) {
-            std::fprintf(stderr, "wrong row sum: rows=%d cols=%d row=%d\n", rows, cols, row);
+          if (!std::isfinite(result[row]) || std::abs(double(result[row])-expected[row]) > 1e-5) {
+            std::fprintf(stderr, "wrong row sum: rows=%d cols=%d row=%d launch=%d\n",
+                         rows, cols, row, launch);
             return 1;
           }
       }
+      checked(cudaStreamSynchronize(compute));  // Also waits for the copy when rows == 0.
       std::vector<float> after(host.size());
       checked(cudaMemcpy(after.data(), input, host.size()*sizeof(float), cudaMemcpyDeviceToHost));
       if (after != host) {
         std::fputs("input/padding changed\n", stderr);
         return 1;
       }
-      checked(cudaFree(input)); checked(cudaFree(output));
+      checked(cudaFree(input));
+      checked(cudaFree(output));
+      checked(cudaFreeHost(staging));
+      checked(cudaFreeHost(result));
       ++cases;
     }
   }
+  checked(cudaEventDestroy(input_ready));
+  checked(cudaStreamDestroy(compute));
+  checked(cudaStreamDestroy(copies));
   std::printf("strided row reduction: %d shape cases pass\n", cases);
 }

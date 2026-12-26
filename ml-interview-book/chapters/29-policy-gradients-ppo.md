@@ -116,7 +116,7 @@ The discounted return of the whole run is $R(\tau)=\sum_{t=0}^{T-1}\gamma^tr_{t+
 
 ### The log-derivative trick
 
-Suppose first that there are finitely many trajectories. Then $J=\sum_\tau p_\theta(\tau)R(\tau)$ is a finite sum, and we may differentiate each term. As with the streets, we multiply and divide by the probability. This is the same as using the derivative of the logarithm, $\nabla\log p=\nabla p/p$, wherever $p>0$:
+Suppose first that there are finitely many trajectories, each with a probability that is differentiable near the current $\theta$. Suppose also that the set of trajectories with positive probability is fixed there. A trajectory outside that set contributes zero to $J$ and has zero derivative, since its probability stays zero. Sum over the remaining trajectories. The sum is finite, so we may differentiate each term. For each of these terms, $p_\theta(\tau)>0$, and the derivative of the logarithm gives $\nabla_\theta p_\theta(\tau)=p_\theta(\tau)\nabla_\theta\log p_\theta(\tau)$.
 
 ```math
 \begin{aligned}
@@ -128,7 +128,7 @@ Suppose first that there are finitely many trajectories. Then $J=\sum_\tau p_\th
 
 The last line is a mean over trajectories, so we can estimate it by acting. This step is known as the **log-derivative trick**, and the result is a **score-function** estimate.
 
-We must say what we assumed. The set of actions with positive probability must not change with $\theta$. A softmax or a Gaussian policy satisfies this. For continuous states or actions the sum becomes an integral, and we must be allowed to exchange derivative and integral. This holds, for example, if near the present $\theta$ the size of $R\nabla p_\theta$ stays below a fixed function with a finite integral. For the usual policies with bounded rewards it holds.
+A softmax over a fixed list of actions gives every action positive probability. With fixed environment dynamics, the set of possible trajectories is then fixed too. For continuous states or actions we use a density over trajectories and replace the sum by an integral. Over a fixed support, a sufficient condition for exchanging the derivative and integral is an integrable function that bounds $\lVert R(\tau)\nabla_\theta p_\theta(\tau)\rVert$ for every $\theta$ in a neighborhood of the current parameters. A bound on the rewards controls $R$ over the finite horizon. The density derivatives must still satisfy the integrable bound.
 
 Now comes the important simplification. The logarithm turns the product $p_\theta(\tau)$ into a sum:
 
@@ -939,7 +939,7 @@ Write $r_t(\theta)=\pi_\theta(a_t\mid s_t)/\pi_{\theta_{\text{old}}}(a_t\mid s_t
 L^{\text{CLIP}}(\theta)=\mathbb{E}_t\Big[\min\big(r_t(\theta)\hat A_t,\ \mathrm{clip}(r_t(\theta),1-\epsilon,1+\epsilon)\hat A_t\big)\Big],
 ```
 
-where $\mathrm{clip}(x,l,u)$ replaces $x$ by the nearest number between $l$ and $u$. The number $\epsilon$ is typically 0.1 to 0.2.
+Here $\hat A_t$ is the estimated advantage of the recorded action at step $t$, and $\mathbb E_t$ averages over steps in the batch collected with the old policy. The operation $\mathrm{clip}(x,l,u)$ replaces $x$ by the nearest number between $l$ and $u$. The number $\epsilon$ is typically 0.1 to 0.2.
 
 Go through the two signs. Let $\hat A_t=+2$ and $\epsilon=0.2$. The action was good, so the objective grows with the ratio. At $r=1.1$ it is $\min(2.2,2.2)=2.2$. At $r=1.5$ it is $\min(3,2.4)=2.4$, and it remains 2.4 for all larger ratios. There is no reward for making the action even more likely on the evidence of this one batch. At $r=0.5$, where the policy moved the wrong way, it is $\min(1,1.6)=1$. The smaller number is the unclipped one, so the gradient is alive and corrects the error.
 
