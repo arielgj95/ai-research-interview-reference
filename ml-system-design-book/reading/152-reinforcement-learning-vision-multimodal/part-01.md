@@ -424,7 +424,7 @@ def plasticity_run(method, tasks=30, steps=150, seed=0):
             loss = ((net(X) - y) ** 2).mean()
             opt.zero_grad(); loss.backward(); opt.step()
         with torch.no_grad():
-            h = net[:4](../../chapters/X)                                            # second hidden layer
+            h = net[:4](X)                                            # second hidden layer
             score = h.abs().mean(0) / h.abs().mean().clamp_min(1e-12)
             dormant.append(float((score <= 0.025).float().mean()))    # dormant-unit score with tau = 0.025
             sv = torch.linalg.svdvals(h); q_sv = sv / sv.sum()

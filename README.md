@@ -14,7 +14,7 @@ This interim edition includes all 166 chapters. The clarity rewrite covers 101 c
 - **Specialist topics** include multimodal models, computer vision, speech, robotics, interpretability, and safety.
 - **Interview practice** includes fundamentals exercises, progressively harder follow-ups, worked solutions, original company-style mocks, paper critique, and technical talk preparation.
 
-Use the study routes and PDF bookmarks to jump to the topics you need. Each chapter includes a fundamentals question and a worked follow-up. On GitHub, the `chapters/` folders contain the source, and longer chapters have linked pages for reading in the browser. [Machine learning reading pages](ml-interview-book/reading/README.md) · [System design reading pages](ml-system-design-book/reading/README.md)
+Use the study routes and PDF bookmarks to jump to the topics you need. Each chapter includes a fundamentals question and a worked follow-up. On GitHub, the `chapters/` folders contain the source, and longer chapters have linked pages for reading in the browser. [Machine learning reading pages](ml-interview-book/reading/README.md) · [System design reading pages](ml-system-design-book/reading/README.md) · [Algorithm reading pages](dsa-book/reading/README.md)
 
 ## Editorial notes
 
