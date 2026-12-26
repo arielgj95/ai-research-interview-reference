@@ -2,7 +2,9 @@
 
 A study manual for AI research, research engineering and applied science interviews.
 
-**[Download the book (PDF)](https://github.com/arielgj95/ai-research-interview-reference/releases/download/v0.2.0/ai-research-interview-reference.pdf)**
+**[Download the book (PDF)](https://github.com/arielgj95/ai-research-interview-reference/releases/download/v0.4.0/ai-research-interview-reference.pdf)**
+
+The interim edition contains all 166 chapters. The clarity rewrite covers 101 chapters so far. [Release and build records](https://github.com/arielgj95/ai-research-interview-reference/releases/tag/v0.4.0)
 
 ## What’s inside
 
@@ -18,4 +20,4 @@ Use the study routes and PDF bookmarks to jump to the topics you need. Each chap
 
 [Editorial approach and acknowledgments](EDITORIAL.md) · [Build the PDF from source](CONTRIBUTING.md#building-the-reading-pdf)
 
-The book is open for detailed human review of its proofs, notation, technical claims, citations, and solutions. Researchers, engineers, and readers preparing for interviews are invited to contribute. [Chapter-by-chapter review](CHAPTER-REVIEW.md) · [Contributing](CONTRIBUTING.md)
+The book is open for detailed human review of its proofs, notation, technical claims, citations, and solutions. Researchers, engineers, and readers preparing for interviews are invited to contribute. [Chapter-by-chapter review](https://github.com/arielgj95/ai-research-interview-reference/blob/v0.4.0/CHAPTER-REVIEW.md) · [Contributing](CONTRIBUTING.md)
