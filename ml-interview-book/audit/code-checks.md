@@ -48,7 +48,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 42-tensor-pipeline-context-expert-parallelism.md | 22 | 0 | pass | 69.7 |
 | 43-large-scale-training-practice.md | 5 | 0 | pass | 8.0 |
 | 44-inference-serving.md | 8 | 0 | pass | 23.4 |
-| 45-model-compression.md | 7 | 0 | pass | 10.7 |
+| 45-model-compression.md | 33 | 0 | pass | 388.8 |
 | 46-efficiency-hardware-aware-design.md | 7 | 0 | pass | 7.1 |
 | 47-frameworks-pytorch-jax-tensorflow.md | 12 | 0 | pass | 12.3 |
 | 48-graphical-models-hmm-crf.md | 24 | 0 | pass | 192.1 |

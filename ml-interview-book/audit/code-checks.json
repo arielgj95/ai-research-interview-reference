@@ -5291,58 +5291,214 @@
  },
  {
   "file": "chapters/45-model-compression.md",
-  "python_fences": 7,
+  "python_fences": 33,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "36b9f43dccec79e02a5670b69437983ac1493fd7ca022d9d4bb56b0bd8474f9f",
+  "python_code_sha256": "bc5327dd289102b83b24af25588c82e33f3df90fce9e7e21cf449acdb68a0498",
   "execution": {
    "status": "pass",
-   "seconds": 10.7,
+   "seconds": 388.8,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.23,
-     "stdout": "Compression: optimal clip 4/8 bits 2.513951072543817 3.922204053231604 RTN vs OBS loss 0.19250000000000003 0.012499999999999995\n"
+     "seconds": 0.05,
+     "stdout": "compensation:\n   weight 1 -> 1.0, the others become [ 0. -0.]\n   weight 2 -> 0.0, the others become [0.]\ntrue outputs [3.1 0.  3.3 0.9]\nnearest, scale 0.5      [ 1.  -0.5  0. ]  weights 0.060  outputs 2.360  new input 0.04\nnearest, scale 0.4      [ 0.8 -0.4  0.4]  weights 0.130  outputs 1.150  new input 0.00\ncompensated             [1. 0. 0.]  weights 0.210  outputs 0.110  new input 0.64\nthird weight stretched  [ 1.   -0.5   0.25]  weights 0.023  outputs 0.235  new input 0.04\nthird weight removed    [ 1.1 -0.4  0. ]  weights 0.040  outputs 0.880  new input 0.00\n... and repaired        [ 1.093 -0.082  0.   ]  weights 0.141  outputs 0.008  new input 0.40\nrank 1 of W                  weights 0.0413  outputs 1.3871\nrank 1 seen from the inputs  weights 0.0723  outputs 0.9742\nsingular values [1.311 0.203] [4.833 0.987]\nT=1: teacher's probability of class 1 [0.976 0.378 0.992 0.622]\nT=2: teacher's probability of class 1 [0.864 0.438 0.917 0.562]\nT=4: teacher's probability of class 1 [0.716 0.469 0.769 0.531]\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.87,
-     "stdout": "student trained on one-hot labels     : excess test risk 0.1370 +/- 0.0072 (30 seeds, n=200)\nstudent trained on noisy teacher      : excess test risk 0.0084 +/- 0.0002 (30 seeds, n=200)\nstudent trained on Bayes probabilities: excess test risk 0.0007 +/- 0.0000 (30 seeds, n=200)\nper-example loss: one-hot mean 0.863 var 0.433; soft-label mean 0.860 var 0.138\npositions   1-  4: per-token reverse KL, teacher-forced student 0.060, on-policy student 0.034\npositions  29- 32: per-token reverse KL, teacher-forced student 0.087, on-policy student 0.035\npositions 125-128: per-token reverse KL, teacher-forced student 0.085, on-policy student 0.032\npositions 509-512: per-token reverse KL, teacher-forced student 0.080, on-policy student 0.036\nteacher-forced student: fraction of sequences in a context it never received a teacher distribution for, at position 512: 0.011\ncontexts with teacher distributions: offline 46, on-policy 60 of 60\n"
+     "seconds": 0.0,
+     "stdout": "batch   16 bits   weights 4.5 bits   FP8 for weights and inputs\n    1     17.0 ms          5.5 ms                9.0 ms\n    8     17.0 ms          5.5 ms                9.0 ms\n   32     17.0 ms          5.5 ms                9.0 ms\n   64     17.0 ms          7.7 ms                9.0 ms\n  128     17.0 ms         14.3 ms                9.0 ms\n  256     21.5 ms         27.6 ms               11.2 ms\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 7.91,
-     "stdout": "N(0,1), 16 levels: Lloyd-Max MSE 0.00950 (SQNR 20.22 dB), best uniform 0.01155 (19.37 dB)\nblocks of 64 with absmax scale, NF4                   : MSE 0.00846\nblocks of 64 with absmax scale, INT4 absmax           : MSE 0.01161\nblocks of 64 with absmax scale, Lloyd-Max levels / max: MSE 0.00791\n2 bits/dim, 1-D codebook of   4 vectors: MSE per dim 0.1182\n2 bits/dim, 2-D codebook of  16 vectors: MSE per dim 0.1107\n2 bits/dim, 4-D codebook of 256 vectors: MSE per dim 0.0983\nLloyd-Max scalar 2-bit MSE 0.1176; rate-distortion bound 2^(-2R) = 0.0625\nGPTQ (back to front) equals Babai on 200/200 rows; H-weighted error: GPTQ 0.01269 (predicted s^2/12 sum R_ii^2 = 0.01284, worst-case bound 0.03852), RTN 0.04343 (predicted s^2/12 tr H = 0.04335)\nAWQ alpha=0.00: 3-bit group-128 relative output error 0.2690\nAWQ alpha=0.25: 3-bit group-128 relative output error 0.1736\nAWQ alpha=0.50: 3-bit group-128 relative output error 0.2138\nAWQ alpha=0.75: 3-bit group-128 relative output error 0.3012\nAWQ alpha=1.00: 3-bit group-128 relative output error 0.3530\nmax/RMS per token: before 37.3, after rotation 3.27; concentration bound sqrt(2 ln(2n/0.01)) = 5.22\n4-bit per-token activations: relative output error 0.4859 unrotated, 0.1253 rotated\nRMSNorm(xQ) - RMSNorm(x)Q: 1.8e-15; LayerNorm(xQ) - LayerNorm(x)Q: 3.20\nGaussian    : INT4 g128 fp16 scale (4.125 b) SQNR 18.62 dB; MXFP4 (4.250 b) SQNR 18.79 dB; NVFP4 (4.500 b) SQNR 20.44 dB\nStudent-t(3): INT4 g128 fp16 scale (4.125 b) SQNR 12.95 dB; MXFP4 (4.250 b) SQNR 16.98 dB; NVFP4 (4.500 b) SQNR 20.81 dB\nMXFP4: block max / scale lies in [4, 8); fraction of Gaussian blocks whose max exceeds 6 and is clipped: 0.298\n"
+     "seconds": 0.69,
+     "stdout": "teacher at T=2  [[0.731 0.269]]\nstudent at T=2  [[0.5 0.5]]\nhard 0.693, loss 0.568, gradient [[-0.481  0.481]]\n"
     },
     {
      "block": 4,
-     "status": "pass",
-     "seconds": 0.25,
-     "stdout": "50% sparsity, held-out relative output error: magnitude 0.2707, Wanda 0.2037, SparseGPT (mask blocks of 128) 0.2167, SparseGPT (mask blocks of 256) 0.1797\n2:4 sparsity, held-out relative output error: magnitude 0.3588, Wanda 0.3579, SparseGPT (mask blocks of 32) 0.3075, SparseGPT (mask blocks of 128) 0.3211\nrank  16: held-out relative output error, plain SVD 0.8384, whitened SVD 0.7535\nrank  32: held-out relative output error, plain SVD 0.6994, whitened SVD 0.5724\nrank  64: held-out relative output error, plain SVD 0.4502, whitened SVD 0.3133\n"
-    },
-    {
-     "block": 5,
-     "status": "pass",
-     "seconds": 1.21,
-     "stdout": "tau=   1: autograd vs analytic 1.1e-16; |grad| * tau^2 = 1.115\ntau=   4: autograd vs analytic 1.0e-17; |grad| * tau^2 = 1.112\ntau=  16: autograd vs analytic 3.5e-18; |grad| * tau^2 = 1.026\nDistillation finite differences and affine quantization boundary cases passed.\nb=4: best range +/-2.50 sigma, SQNR 19.36 dB; uniform-noise formula at that range 20.89 dB\nb=6: best range +/-3.30 sigma, SQNR 29.81 dB; uniform-noise formula at that range 30.52 dB\nb=8: best range +/-3.90 sigma, SQNR 40.55 dB; uniform-noise formula at that range 41.11 dB\n3-bit relative output error on held-out inputs: RTN 0.2930, GPTQ 0.2560\nW8A8 relative error: per-tensor activations 0.0662, with SmoothQuant 0.0117\nmagnitude 50% pruning: relative output error 0.2611\nWanda     50% pruning: relative output error 0.0740\nrank-40 SVD error 110.641255 vs sqrt(sum tail sigma^2) 110.641255\n"
-    },
-    {
-     "block": 6,
      "status": "pass",
      "seconds": 0.02,
      "stdout": ""
     },
     {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "renormalized  : student [0.706 0.294 0.    0.    0.   ], mass outside the top two 0.001 (teacher 0.150)\nwith a bucket : student [0.6  0.25 0.05 0.05 0.05], mass outside the top two 0.150 (teacher 0.150)\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 1.29,
+     "stdout": "student trained on one-hot labels     : excess test risk 0.1370 +/- 0.0072 (30 seeds, n=200)\nstudent trained on noisy teacher      : excess test risk 0.0084 +/- 0.0002 (30 seeds, n=200)\nstudent trained on Bayes probabilities: excess test risk 0.0007 +/- 0.0000 (30 seeds, n=200)\nper-example loss: one-hot mean 0.863 var 0.433; soft-label mean 0.860 var 0.138\npositions   1-  4: per-token reverse KL, teacher-forced student 0.060, on-policy student 0.034\npositions  29- 32: per-token reverse KL, teacher-forced student 0.087, on-policy student 0.035\npositions 125-128: per-token reverse KL, teacher-forced student 0.085, on-policy student 0.032\npositions 509-512: per-token reverse KL, teacher-forced student 0.080, on-policy student 0.036\nteacher-forced student: fraction of sequences in a context it never received a teacher distribution for, at position 512: 0.011\ncontexts with teacher distributions: offline 46, on-policy 60 of 60\n"
+    },
+    {
      "block": 7,
+     "status": "pass",
+     "seconds": 41.05,
+     "stdout": "teacher (five networks)             4.57% wrong  loss 0.195  like the teacher 100.0%\none of the five                     4.81% wrong  loss 0.213  like the teacher  98.4%\nstudent, labels only                6.26% wrong  loss 0.212  like the teacher  96.5%\nstudent, teacher, T=1               6.27% wrong  loss 0.212  like the teacher  96.5%  difference +0.01 \u00b1 0.01\nstudent, teacher, T=2               6.42% wrong  loss 0.254  like the teacher  96.5%  difference +0.16 \u00b1 0.10\nstudent, teacher, T=4               6.37% wrong  loss 0.277  like the teacher  96.7%  difference +0.10 \u00b1 0.13\nstudent, teacher, T=8               6.21% wrong  loss 0.260  like the teacher  96.9%  difference -0.06 \u00b1 0.17\nstudent, teacher, T=20              6.28% wrong  loss 0.253  like the teacher  96.9%  difference +0.02 \u00b1 0.15\nT=4 without the factor 16           6.37% wrong  loss 0.277  like the teacher  96.7%  difference +0.10 \u00b1 0.13\nT=1, and 900 images, no labels      5.03% wrong  loss 0.175  like the teacher  97.5%  difference -1.23 \u00b1 0.19\nT=4, and 900 images, no labels      5.74% wrong  loss 0.242  like the teacher  97.5%  difference -0.53 \u00b1 0.18\nteacher's mean largest probability on its training images: 0.9999 (T=1), 0.8608 (T=4)\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "symmetric  per matrix scales [0.1571] codes [[7, -3, 1], [0, 0, 0]] second row [0.0, 0.0, 0.0]\nsymmetric  per row    scales [0.1571, 0.0071] codes [[7, -3, 1], [-7, 4, 1]] second row [-0.05, 0.029, 0.007]\nasymmetric per matrix scales [0.1] codes [[15, 0, 6], [4, 4, 4]] second row [0.0, 0.0, 0.0]\nasymmetric per row    scales [0.1, 0.0053] codes [[15, 0, 6], [0, 15, 11]] second row [-0.048, 0.032, 0.011]\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "largest sum 108559 (32 bits hold 2147483647), relative error 0.0056, half a step is 0.0065\n4 bits in groups of 32: 512 + 64 bytes = 4.50 bits per weight, error 0.097\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.1,
+     "stdout": "signal-to-noise ratio in dB on new data\nbell curve    8 bits: smallest and largest  40.3, 99.9% in the middle  35.9, least error  40.1\nbell curve    4 bits: smallest and largest  16.0, 99.9% in the middle  18.0, least error  19.2\nafter ReLU    8 bits: smallest and largest  45.8, 99.9% in the middle  38.1, least error  45.8\nafter ReLU    4 bits: smallest and largest  21.2, 99.9% in the middle  23.9, least error  24.3\nwith outliers 8 bits: smallest and largest   9.9, 99.9% in the middle   4.4, least error   9.9\nwith outliers 4 bits: smallest and largest   1.6, 99.9% in the middle   4.3, least error   4.5\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "Compression: optimal clip 4/8 bits 2.513951072543817 3.922204053231604 RTN vs OBS loss 0.19250000000000003 0.012499999999999995\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "input 1: missing [0.1 0. ], shares [-4.  2.], free weights [[-0.0, 0.0], [0.3, 0.1]]\ninput 2: missing [-0.  -0.2], shares [-0.636], free weights [[0.0], [-0.027]]\ninput 3: missing [ 0.    -0.027], shares [], free weights [[], []]\nnearest [[1.0, -0.5, 0.0], [-0.5, 0.5, 0.0]]  squared output errors [2.36 0.02]\nGPTQ    [[1.0, 0.0, 0.0], [-0.5, 0.5, 0.0]]  squared output errors [0.11 0.02]\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 106.1,
+     "stdout": "N(0,1), 16 levels: Lloyd-Max MSE 0.00950 (SQNR 20.22 dB), best uniform 0.01155 (19.37 dB)\nblocks of 64 with absmax scale, NF4                   : MSE 0.00846\nblocks of 64 with absmax scale, INT4 absmax           : MSE 0.01161\nblocks of 64 with absmax scale, Lloyd-Max levels / max: MSE 0.00791\n2 bits/dim, 1-D codebook of   4 vectors: MSE per dim 0.1182\n2 bits/dim, 2-D codebook of  16 vectors: MSE per dim 0.1107\n2 bits/dim, 4-D codebook of 256 vectors: MSE per dim 0.0983\nLloyd-Max scalar 2-bit MSE 0.1176; rate-distortion bound 2^(-2R) = 0.0625\nGPTQ (back to front) equals Babai on 200/200 rows; H-weighted error: GPTQ 0.01269 (predicted s^2/12 sum R_ii^2 = 0.01284, worst-case bound 0.03852), RTN 0.04343 (predicted s^2/12 tr H = 0.04335)\nAWQ alpha=0.00: 3-bit group-128 relative output error 0.2690\nAWQ alpha=0.25: 3-bit group-128 relative output error 0.1736\nAWQ alpha=0.50: 3-bit group-128 relative output error 0.2138\nAWQ alpha=0.75: 3-bit group-128 relative output error 0.3012\nAWQ alpha=1.00: 3-bit group-128 relative output error 0.3530\nmax/RMS per token: before 37.3, after rotation 3.27; concentration bound sqrt(2 ln(2n/0.01)) = 5.22\n4-bit per-token activations: relative output error 0.4859 unrotated, 0.1253 rotated\nRMSNorm(xQ) - RMSNorm(x)Q: 1.8e-15; LayerNorm(xQ) - LayerNorm(x)Q: 3.20\nGaussian    : INT4 g128 fp16 scale (4.125 b) SQNR 18.62 dB; MXFP4 (4.250 b) SQNR 18.79 dB; NVFP4 (4.500 b) SQNR 20.44 dB\nStudent-t(3): INT4 g128 fp16 scale (4.125 b) SQNR 12.95 dB; MXFP4 (4.250 b) SQNR 16.98 dB; NVFP4 (4.500 b) SQNR 20.81 dB\nMXFP4: block max / scale lies in [4, 8); fraction of Gaussian blocks whose max exceeds 6 and is clipped: 0.298\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 104.46,
+     "stdout": "five models with 469,120 parameters each, 104 seconds\nfacts recalled: [1.0, 1.0, 1.0]\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 16.31,
+     "stdout": "                              loss   added loss      KL   same   recall often/some/rare\noriginal (32)                1.749  0.0000 \u00b1 0.0000  0.0000 100.0%    99.5  98.3  97.3\n8 bits, nearest (8.5)        1.749  0.0000 \u00b1 0.0000  0.0000  99.5%    99.5  98.3  97.3\n4 bits, nearest (4.5)        1.750  0.0011 \u00b1 0.0005  0.0006  92.9%    99.5  98.2  97.2\n4 bits, GPTQ (4.5)           1.749  0.0003 \u00b1 0.0001  0.0001  98.0%    99.5  98.2  97.3\n3 bits, nearest, full range  1.754  0.0056 \u00b1 0.0027  0.0040  82.2%    99.0  96.7  95.6\n3 bits, nearest, best range  1.754  0.0057 \u00b1 0.0036  0.0042  83.8%    99.3  96.6  95.5\n3 bits, AWQ-like             1.754  0.0048 \u00b1 0.0028  0.0035  86.1%    99.3  97.3  95.8\n3 bits, rotated              1.753  0.0038 \u00b1 0.0014  0.0025  85.6%    99.3  97.4  95.9\n3 bits, GPTQ                 1.750  0.0012 \u00b1 0.0006  0.0008  94.3%    99.3  98.3  96.8\n3 bits, rotated, GPTQ        1.750  0.0013 \u00b1 0.0006  0.0008  95.1%    99.3  97.7  96.1\nhalf pruned, 4 bits, GPTQ    1.759  0.0099 \u00b1 0.0035  0.0075  89.2%    97.3  95.3  92.8\npruned to 16%, magnitude     2.818  1.0689 \u00b1 0.1321  1.0476  44.6%    39.5  23.7  19.8\npruned to 16%, Wanda         2.934  1.1849 \u00b1 0.1528  1.1623  50.6%    22.2  13.1  11.6\npruned to 16%, refitted      2.079  0.3302 \u00b1 0.0216  0.3178  72.0%    41.8  31.4  23.5\nlow rank, SVD                2.635  0.8866 \u00b1 0.1845  0.8722  53.2%    22.3  14.4  12.1\nlow rank, whitened           2.130  0.3810 \u00b1 0.0293  0.3708  77.3%    38.7  24.4  19.9\n2 bits, nearest (2.5)        1.799  0.0502 \u00b1 0.0134  0.0416  76.0%    95.7  87.6  81.8\n2 bits, GPTQ (2.5)           1.765  0.0165 \u00b1 0.0059  0.0120  83.6%    98.7  95.8  92.4\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 19.87,
+     "stdout": "KL from the original model   ordinary   with outliers   recall, rare\noriginal                       0.0000          0.0000    97.3 ->  97.3\nweights 3 bits, nearest        0.0042          0.0117    95.5 ->  92.4\nweights 3 bits, AWQ-like       0.0040          0.0030    95.9 ->  96.6\nweights 3 bits, rotated        0.0028          0.3976    97.1 ->  35.3\nweights 3 bits, GPTQ           0.0007          0.0016    97.1 ->  96.0\n... rotated, GPTQ              0.0007          0.0028    96.2 ->  96.3\ninputs 8 bits                  0.0000          0.0023    97.3 ->  95.4\ninputs 8 bits, rotated         0.0000          0.0001    97.3 ->  97.4\ninputs 4 bits                  0.0105          4.9882    94.0 ->   1.8\ninputs 4 bits, rotated         0.0107          0.0889    94.3 ->  71.6\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 21.91,
+     "stdout": "KL when only this matrix has      2 bits    3 bits    4 bits   weights\n   blocks.0.qkv                  0.00756   0.00044   0.00007     49152\n   blocks.0.out                  0.00141   0.00015   0.00005     16384\n   blocks.0.up                   0.00065   0.00003   0.00001     65536\n   blocks.0.down                 0.00132   0.00004   0.00000     65536\n   blocks.1.qkv                  0.00007   0.00000   0.00000     49152\n   blocks.1.out                  0.00002   0.00000   0.00000     16384\n   blocks.1.up                   0.00035   0.00003   0.00000     65536\n   blocks.1.down                 0.00058   0.00003   0.00000     65536\nall with 2 bits: sum of the single damages, measured together\n   ['0.0050 0.0068', '0.0428 0.0283', '0.0036 0.0081', '0.0042 0.0086', '0.0042 0.0082']\nmodel 0: bits [4, 4, 3, 3, 2, 2, 3, 3], average 3.00; KL mixed 0.00022, all 3 bits 0.00047\nmodel 1: bits [4, 4, 3, 3, 2, 2, 3, 3], average 3.00; KL mixed 0.00128, all 3 bits 0.00268\nmodel 2: bits [4, 4, 3, 3, 2, 2, 3, 3], average 3.00; KL mixed 0.00014, all 3 bits 0.00029\nmodel 3: bits [4, 4, 3, 3, 2, 2, 3, 3], average 3.00; KL mixed 0.00018, all 3 bits 0.00039\nmodel 4: bits [4, 4, 3, 3, 2, 2, 3, 3], average 3.00; KL mixed 0.00020, all 3 bits 0.00043\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "step  hidden weight  used weight   loss   gradient\n   0        0.200          0.0     1.600     -4.00\n   1        0.520          0.5     0.225     -1.50\n   2        0.640          0.5     0.225     -1.50\n   3        0.760          1.0     0.100      1.00\n   4        0.680          0.5     0.225     -1.50\n   5        0.800          1.0     0.100      1.00\n   6        0.720          0.5     0.225     -1.50\n   7        0.840          1.0     0.100      1.00\n   8        0.760          1.0     0.100      1.00\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 4.39,
+     "stdout": "full precision: 3.13% wrong, trained twice as long: -0.78 \u00b1 0.11\nweights   rounded afterwards   trained further with rounding   from the start\n4 bits         +0.31 \u00b1 0.11           -0.81 \u00b1 0.12           +0.14 \u00b1 0.07    \n3 bits         +0.89 \u00b1 0.22           -0.67 \u00b1 0.10           +0.10 \u00b1 0.09    \n2 bits         +3.32 \u00b1 0.60           -0.53 \u00b1 0.09           +1.02 \u00b1 0.17    \nternary        +8.92 \u00b1 0.99           +0.15 \u00b1 0.11           +1.34 \u00b1 0.16    \n1 bit         +19.97 \u00b1 3.05           +0.47 \u00b1 0.19           +1.69 \u00b1 0.22    \n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "3 bits: best number of tokens        80 billion, loss there 1.999, loss at 100,000 billion 16.763\n4 bits: best number of tokens       187 billion, loss there 1.710, loss at 100,000 billion 8.321\n6 bits: best number of tokens      1036 billion, loss there 1.358, loss at 100,000 billion 2.597\n8 bits: best number of tokens      5723 billion, loss there 1.181, loss at 100,000 billion 1.368\n      0 billion answered tokens: best size 10.1 billion weights, trained on 199 billion tokens\n  1,000 billion answered tokens: best size 5.3 billion weights, trained on 459 billion tokens\n100,000 billion answered tokens: best size 2.4 billion weights, trained on 6126 billion tokens\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "sizes of the inputs [ 1.    1.    1.41 13.45]\nWanda's scores      [[0.9   0.8   0.99  1.345]\n [0.05  0.04  0.042 0.269]]\nmagnitude, whole matrix [[1, 1, 1, 1], [0, 0, 0, 0]]  squared output errors [0.    0.077]\nmagnitude, each row     [[1, 1, 0, 0], [1, 1, 0, 0]]  squared output errors [2.93  0.073]\nWanda, each row         [[0, 0, 1, 1], [1, 0, 0, 1]]  squared output errors [1.45e+00 1.00e-03]\nhalf of the row    [1, 1, 1, 1, 0, 0, 0, 0]\ntwo of every four  [1, 1, 0, 0, 0, 0, 1, 1]\n"
+    },
+    {
+     "block": 23,
+     "status": "pass",
+     "seconds": 2.37,
+     "stdout": "NVIDIA GeForce RTX 3090 2.8.0+cu128\ninputs   dense with zeros   2:4 kernel   two factors   (ms)\n     1         0.176         0.177         0.063\n    64         0.246         0.171         0.078\n   256         0.565         0.328         0.200\n  1024         2.028         1.099         0.789\n  4096         7.828         4.567         2.591\ngeneral sparse format (CSR, FP32, 256 inputs):  50% kept 15.10 ms  10% kept 2.90 ms  2% kept 0.62 ms  dense 1.87 ms\n"
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 3.74,
+     "stdout": "half of the neurons: error 0.626, with refitted output matrix 0.524\nmilliseconds: all neurons 24.2, half set to zero 24.3, half removed 12.1\nquery and output matrices: (192, 256) (256, 192)\nquery heads per key head: [4, 2] - a kernel with equal groups cannot use this\n"
+    },
+    {
+     "block": 25,
+     "status": "pass",
+     "seconds": 1.08,
+     "stdout": "50% sparsity, held-out relative output error: magnitude 0.2707, Wanda 0.2037, SparseGPT (mask blocks of 128) 0.2167, SparseGPT (mask blocks of 256) 0.1797\n2:4 sparsity, held-out relative output error: magnitude 0.3588, Wanda 0.3579, SparseGPT (mask blocks of 32) 0.3075, SparseGPT (mask blocks of 128) 0.3211\nrank  16: held-out relative output error, plain SVD 0.8384, whitened SVD 0.7535\nrank  32: held-out relative output error, plain SVD 0.6994, whitened SVD 0.5724\nrank  64: held-out relative output error, plain SVD 0.4502, whitened SVD 0.3133\n"
+    },
+    {
+     "block": 26,
+     "status": "pass",
+     "seconds": 0.09,
+     "stdout": "plain                  squared output error 1.3871, numbers 5\nseen from the inputs   squared output error 0.9742, numbers 5\nbreak-even rank for 4096 x 4096: 2048\n"
+    },
+    {
+     "block": 27,
+     "status": "pass",
+     "seconds": 0.13,
+     "stdout": "Tucker 12,10: 36864 -> 2488 numbers (15 times fewer), error 0.048\nTucker  8, 8: 36864 -> 1600 numbers (23 times fewer), error 0.464\nTucker  4, 4: 36864 -> 656 numbers (56 times fewer), error 0.790\na Kronecker product: two cores of rank 8 (4096 numbers) error 0.000, ordinary rank 8 (4096 numbers) error 0.874\na random matrix: two cores of rank 8 (4096 numbers) error 0.942, ordinary rank 8 (4096 numbers) error 0.943\n"
+    },
+    {
+     "block": 28,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "round 1: codes [0, 1, 1, 2, 2, 3, 3], table [-0.9, -0.05, 0.2, 1.0], squared error 0.0300\nround 2: codes [0, 1, 1, 2, 2, 3, 3], table [-0.9, -0.05, 0.2, 1.0], squared error 0.0300\n7 weights in FP32: 224 bits; shared: 142 bits\none million weights: 16.0 times smaller\n"
+    },
+    {
+     "block": 29,
+     "status": "pass",
+     "seconds": 64.0,
+     "stdout": "                       start     100 steps, labels    100 steps, teacher\nTwoBits    KL 0.0477 rare  79%   KL 0.0030 rare  95%   KL 0.0011 rare  95%\nMasked     KL 0.3119 rare  26%   KL 0.0267 rare  84%   KL 0.0256 rare  85%\nFactors    KL 0.3665 rare  20%   KL 0.0688 rare  61%   KL 0.0675 rare  61%\n"
+    },
+    {
+     "block": 30,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": "  1000 questions, 60 lost, 50 won: flips 11.0%, difference -1.00 [-3.05, +1.05], p = 0.391\n  1000 questions, 15 lost, 5 won: flips 2.0%, difference -1.00 [-1.87, -0.13], p = 0.041\n 10000 questions, 600 lost, 500 won: flips 11.0%, difference -1.00 [-1.65, -0.35], p = 0.003\nflips 2%: about 1,566 questions, unpaired at 70% accuracy 32,928\nflips 11%: about 8,622 questions, unpaired at 70% accuracy 32,928\nflips 21%: about 16,462 questions, unpaired at 70% accuracy 32,928\nsimulation with 8621 questions: loss detected in 78%\n"
+    },
+    {
+     "block": 31,
+     "status": "pass",
+     "seconds": 0.23,
+     "stdout": "tau=   1: autograd vs analytic 1.1e-16; |grad| * tau^2 = 1.115\ntau=   4: autograd vs analytic 1.0e-17; |grad| * tau^2 = 1.112\ntau=  16: autograd vs analytic 3.5e-18; |grad| * tau^2 = 1.026\nDistillation finite differences and affine quantization boundary cases passed.\nb=4: best range +/-2.50 sigma, SQNR 19.36 dB; uniform-noise formula at that range 20.89 dB\nb=6: best range +/-3.30 sigma, SQNR 29.81 dB; uniform-noise formula at that range 30.52 dB\nb=8: best range +/-3.90 sigma, SQNR 40.55 dB; uniform-noise formula at that range 41.11 dB\n3-bit relative output error on held-out inputs: RTN 0.2930, GPTQ 0.2560\nW8A8 relative error: per-tensor activations 0.0662, with SmoothQuant 0.0117\nmagnitude 50% pruning: relative output error 0.2611\nWanda     50% pruning: relative output error 0.0740\nrank-40 SVD error 110.641255 vs sqrt(sum tail sigma^2) 110.641255\n"
+    },
+    {
+     "block": 32,
      "status": "pass",
      "seconds": 0.03,
      "stdout": "Q1 b=4: error variance 1.301e-03, Delta^2/12 1.302e-03, SQNR 24.09 dB\nQ1 b=6: error variance 8.147e-05, Delta^2/12 8.138e-05, SQNR 36.12 dB\nQ1 b=8: error variance 5.078e-06, Delta^2/12 5.086e-06, SQNR 48.18 dB\nQ2 per-tensor    : RMS error on ordinary weights 1.0025\nQ2 per-row       : RMS error on ordinary weights 0.1795\nQ2 per-group-128 : RMS error on ordinary weights 0.1667\nQ3 transform exactness: 1.1368683772161603e-13  W8A8 relative error without / with smoothing: 0.0523 0.0116\nQ6 nonzeros per group of four: [2, 2, 2, 2]  kept fraction of squared magnitude: 0.848\n"
+    },
+    {
+     "block": 33,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "ed s^2/12 sum R_ii^2 = 0.01284, worst-case bound 0.03852), RTN 0.04343 (predicted s^2/12 tr H = 0.04335)\nAWQ alpha=0.00: 3-bit group-128 relative output error 0.2690\nAWQ alpha=0.25: 3-bit group-128 relative output error 0.1736\nAWQ alpha=0.50: 3-bit group-128 relative output error 0.2138\nAWQ alpha=0.75: 3-bit group-128 relative output error 0.3012\nAWQ alpha=1.00: 3-bit group-128 relative output error 0.3530\nmax/RMS per token: before 37.3, after rotation 3.27; concentration bound sqrt(2 ln(2n/0.01)) = 5.22\n4-bit per-token activations: relative output error 0.4859 unrotated, 0.1253 rotated\nRMSNorm(xQ) - RMSNorm(x)Q: 1.8e-15; LayerNorm(xQ) - LayerNorm(x)Q: 3.20\nGaussian    : INT4 g128 fp16 scale (4.125 b) SQNR 18.62 dB; MXFP4 (4.250 b) SQNR 18.79 dB; NVFP4 (4.500 b) SQNR 20.44 dB\nStudent-t(3): INT4 g128 fp16 scale (4.125 b) SQNR 12.95 dB; MXFP4 (4.250 b) SQNR 16.98 dB; NVFP4 (4.500 b) SQNR 20.81 dB\nMXFP4: block max / scale lies in [4, 8); fraction of Gaussian blocks whose max exceeds 6 and is clipped: 0.298\n50% sparsity, held-out relative output error: magnitude 0.2707, Wanda 0.2037, SparseGPT (mask blocks of 128) 0.2167, SparseGPT (mask blocks of 256) 0.1797\n2:4 sparsity, held-out relative output error: magnitude 0.3588, Wanda 0.3579, SparseGPT (mask blocks of 32) 0.3075, SparseGPT (mask blocks of 128) 0.3211\nrank  16: held-out relative output error, plain SVD 0.8384, whitened SVD 0.7535\nrank  32: held-out relative output error, plain SVD 0.6994, whitened SVD 0.5724\nrank  64: held-out relative output error, plain SVD 0.4502, whitened SVD 0.3133\ntau=   1: autograd vs analytic 1.1e-16; |grad| * tau^2 = 1.115\ntau=   4: autograd vs analytic 1.0e-17; |grad| * tau^2 = 1.112\ntau=  16: autograd vs analytic 3.5e-18; |grad| * tau^2 = 1.026\nDistillation finite differences and affine quantization boundary cases passed.\nb=4: best range +/-2.50 sigma, SQNR 19.36 dB; uniform-noise formula at that range 20.89 dB\nb=6: best range +/-3.30 sigma, SQNR 29.81 dB; uniform-noise formula at that range 30.52 dB\nb=8: best range +/-3.90 sigma, SQNR 40.55 dB; uniform-noise formula at that range 41.11 dB\n3-bit relative output error on held-out inputs: RTN 0.2930, GPTQ 0.2560\nW8A8 relative error: per-tensor activations 0.0662, with SmoothQuant 0.0117\nmagnitude 50% pruning: relative output error 0.2611\nWanda     50% pruning: relative output error 0.0740\nrank-40 SVD error 110.641255 vs sqrt(sum tail sigma^2) 110.641255\nQ1 b=4: error variance 1.301e-03, Delta^2/12 1.302e-03, SQNR 24.09 dB\nQ1 b=6: error variance 8.147e-05, Delta^2/12 8.138e-05, SQNR 36.12 dB\nQ1 b=8: error variance 5.078e-06, Delta^2/12 5.086e-06, SQNR 48.18 dB\nQ2 per-tensor    : RMS error on ordinary weights 1.0025\nQ2 per-row       : RMS error on ordinary weights 0.1795\nQ2 per-group-128 : RMS error on ordinary weights 0.1667\nQ3 transform exactness: 1.1368683772161603e-13  W8A8 relative error without / with smoothing: 0.0523 0.0116\nQ6 nonzeros per group of four: [2, 2, 2, 2]  kept fraction of squared magnitude: 0.848\n",
+   "stdout_tail": "96 x 4096: 2048\nTucker 12,10: 36864 -> 2488 numbers (15 times fewer), error 0.048\nTucker  8, 8: 36864 -> 1600 numbers (23 times fewer), error 0.464\nTucker  4, 4: 36864 -> 656 numbers (56 times fewer), error 0.790\na Kronecker product: two cores of rank 8 (4096 numbers) error 0.000, ordinary rank 8 (4096 numbers) error 0.874\na random matrix: two cores of rank 8 (4096 numbers) error 0.942, ordinary rank 8 (4096 numbers) error 0.943\nround 1: codes [0, 1, 1, 2, 2, 3, 3], table [-0.9, -0.05, 0.2, 1.0], squared error 0.0300\nround 2: codes [0, 1, 1, 2, 2, 3, 3], table [-0.9, -0.05, 0.2, 1.0], squared error 0.0300\n7 weights in FP32: 224 bits; shared: 142 bits\none million weights: 16.0 times smaller\n                       start     100 steps, labels    100 steps, teacher\nTwoBits    KL 0.0477 rare  79%   KL 0.0030 rare  95%   KL 0.0011 rare  95%\nMasked     KL 0.3119 rare  26%   KL 0.0267 rare  84%   KL 0.0256 rare  85%\nFactors    KL 0.3665 rare  20%   KL 0.0688 rare  61%   KL 0.0675 rare  61%\n  1000 questions, 60 lost, 50 won: flips 11.0%, difference -1.00 [-3.05, +1.05], p = 0.391\n  1000 questions, 15 lost, 5 won: flips 2.0%, difference -1.00 [-1.87, -0.13], p = 0.041\n 10000 questions, 600 lost, 500 won: flips 11.0%, difference -1.00 [-1.65, -0.35], p = 0.003\nflips 2%: about 1,566 questions, unpaired at 70% accuracy 32,928\nflips 11%: about 8,622 questions, unpaired at 70% accuracy 32,928\nflips 21%: about 16,462 questions, unpaired at 70% accuracy 32,928\nsimulation with 8621 questions: loss detected in 78%\ntau=   1: autograd vs analytic 1.1e-16; |grad| * tau^2 = 1.115\ntau=   4: autograd vs analytic 1.0e-17; |grad| * tau^2 = 1.112\ntau=  16: autograd vs analytic 3.5e-18; |grad| * tau^2 = 1.026\nDistillation finite differences and affine quantization boundary cases passed.\nb=4: best range +/-2.50 sigma, SQNR 19.36 dB; uniform-noise formula at that range 20.89 dB\nb=6: best range +/-3.30 sigma, SQNR 29.81 dB; uniform-noise formula at that range 30.52 dB\nb=8: best range +/-3.90 sigma, SQNR 40.55 dB; uniform-noise formula at that range 41.11 dB\n3-bit relative output error on held-out inputs: RTN 0.2930, GPTQ 0.2560\nW8A8 relative error: per-tensor activations 0.0662, with SmoothQuant 0.0117\nmagnitude 50% pruning: relative output error 0.2611\nWanda     50% pruning: relative output error 0.0740\nrank-40 SVD error 110.641255 vs sqrt(sum tail sigma^2) 110.641255\nQ1 b=4: error variance 1.301e-03, Delta^2/12 1.302e-03, SQNR 24.09 dB\nQ1 b=6: error variance 8.147e-05, Delta^2/12 8.138e-05, SQNR 36.12 dB\nQ1 b=8: error variance 5.078e-06, Delta^2/12 5.086e-06, SQNR 48.18 dB\nQ2 per-tensor    : RMS error on ordinary weights 1.0025\nQ2 per-row       : RMS error on ordinary weights 0.1795\nQ2 per-group-128 : RMS error on ordinary weights 0.1667\nQ3 transform exactness: 1.1368683772161603e-13  W8A8 relative error without / with smoothing: 0.0523 0.0116\nQ6 nonzeros per group of four: [2, 2, 2, 2]  kept fraction of squared magnitude: 0.848\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
