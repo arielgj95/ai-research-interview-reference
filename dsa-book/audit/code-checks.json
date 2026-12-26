@@ -1926,34 +1926,42 @@
  },
  {
   "file": "chapters/112-linked-lists-stacks-queues-monotonic.md",
-  "python_fences": 41,
+  "python_fences": 206,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "ec05af5eae67fbdea6b2e44badb2f8d00da8e752e1b44fce46351aee79d946a1",
+  "python_code_sha256": "68a8637a41a2e3d0a660d520624f7357463a0a1c5d91a63afea0331c4b081656",
   "execution": {
    "status": "pass",
-   "seconds": 0.5,
+   "seconds": 0.9,
    "blocks": [
     {
      "block": 1,
-     "status": "fragment"
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
     },
     {
      "block": 2,
-     "status": "fragment"
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
     },
     {
      "block": 3,
-     "status": "fragment"
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
     },
     {
      "block": 4,
-     "status": "fragment"
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
     },
     {
      "block": 5,
      "status": "pass",
      "seconds": 0.0,
-     "stdout": "1\nNone 1\n"
+     "stdout": ""
     },
     {
      "block": 6,
@@ -1970,7 +1978,7 @@
     {
      "block": 8,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.01,
      "stdout": ""
     },
     {
@@ -1981,12 +1989,14 @@
     },
     {
      "block": 10,
-     "status": "fragment"
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
     },
     {
      "block": 11,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.01,
      "stdout": ""
     },
     {
@@ -2004,26 +2014,26 @@
     {
      "block": 14,
      "status": "pass",
-     "seconds": 0.14,
-     "stdout": "evaluations per (mu + lambda), mean over 300 random mappings: Floyd 3.91, Brent 3.06\n"
+     "seconds": 0.0,
+     "stdout": ""
     },
     {
      "block": 15,
      "status": "pass",
-     "seconds": 0.04,
-     "stdout": "stack-built Cartesian trees match the recursive definition; LCA equals range-minimum position\naggregate queue: product of the queued matrices correct; 10644 transfers in 20000 operations\n"
+     "seconds": 0.01,
+     "stdout": ""
     },
     {
      "block": 16,
      "status": "pass",
-     "seconds": 0.01,
-     "stdout": "cyclic over k+1 pages: misses {'LRU': 9000, 'FIFO': 9000, 'OPT': 1132}, LRU/OPT = 7.95\nskewed random: misses {'LRU': 2193, 'FIFO': 2818, 'OPT': 1368}, LRU/OPT = 1.60\n"
+     "seconds": 0.0,
+     "stdout": ""
     },
     {
      "block": 17,
      "status": "pass",
-     "seconds": 0.08,
-     "stdout": "linked-list, LRU, stack, monotonic stack and deque checks pass\n"
+     "seconds": 0.0,
+     "stdout": ""
     },
     {
      "block": 18,
@@ -2040,7 +2050,7 @@
     {
      "block": 20,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.01,
      "stdout": ""
     },
     {
@@ -2052,13 +2062,13 @@
     {
      "block": 22,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.0,
      "stdout": ""
     },
     {
      "block": 23,
      "status": "pass",
-     "seconds": 0.06,
+     "seconds": 0.0,
      "stdout": ""
     },
     {
@@ -2076,12 +2086,14 @@
     {
      "block": 26,
      "status": "pass",
-     "seconds": 0.04,
-     "stdout": "merge_sorted                       ok (300 random cases against brute force)\nmiddle                             ok (300 random cases against brute force)\ncycle_entry (Floyd)                ok (300 random cases against brute force)\nintersection                       ok (300 random cases against brute force)\nis_palindrome (and list restored)  ok (300 random cases against brute force)\nreverse_k_group                    ok (300 random cases against brute force)\ncopy_random (deep copy)            ok (300 random cases against brute force)\nLRU cache                          ok (200 random operation sequences against OrderedDict)\nvalid_parens                       ok (300 random cases against brute force)\nqueue from two stacks              ok (2000 random operations)\nnext_greater                       ok (300 random cases against brute force)\nnext_greater (circular)            ok (300 random cases against brute force)\ndaily_temperatures                 ok (300 random cases against brute force)\nlargest_rectangle                  ok (300 random cases against brute force)\nsliding_max                        ok (300 random cases against brute force)\nshortest_subarray_at_least (deque) ok (300 random cases against brute force)\nwildcard parentheses               ok (300 random cases against brute force)\ncalculator (+ - * and parentheses) ok (300 random cases against brute force)\n"
+     "seconds": 0.0,
+     "stdout": ""
     },
     {
      "block": 27,
-     "status": "fragment"
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
     },
     {
      "block": 28,
@@ -2108,7 +2120,7 @@
     {
      "block": 32,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.01,
      "stdout": ""
     },
     {
@@ -2126,7 +2138,7 @@
     {
      "block": 35,
      "status": "pass",
-     "seconds": 0.0,
+     "seconds": 0.01,
      "stdout": ""
     },
     {
@@ -2138,13 +2150,13 @@
     {
      "block": 37,
      "status": "pass",
-     "seconds": 0.02,
+     "seconds": 0.0,
      "stdout": ""
     },
     {
      "block": 38,
      "status": "pass",
-     "seconds": 0.01,
+     "seconds": 0.0,
      "stdout": ""
     },
     {
@@ -2162,12 +2174,992 @@
     {
      "block": 41,
      "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 42,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 43,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 44,
+     "status": "pass",
      "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 45,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 46,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 47,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 48,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 49,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 50,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 51,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 52,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 53,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 54,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 55,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 56,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 57,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 58,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 59,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 60,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 61,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": ""
+    },
+    {
+     "block": 62,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 63,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 64,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": ""
+    },
+    {
+     "block": 65,
+     "status": "fragment"
+    },
+    {
+     "block": 66,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 67,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 68,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 69,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 70,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 71,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 72,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 73,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 74,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 75,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 76,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 77,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 78,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 79,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 80,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 81,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 82,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 83,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 84,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 85,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 86,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 87,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 88,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": ""
+    },
+    {
+     "block": 89,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 90,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 91,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 92,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 93,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 94,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 95,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 96,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 97,
+     "status": "fragment"
+    },
+    {
+     "block": 98,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 99,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 100,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 101,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 102,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 103,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 104,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 105,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 106,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 107,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 108,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 109,
+     "status": "fragment"
+    },
+    {
+     "block": 110,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 111,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 112,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 113,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 114,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 115,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 116,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 117,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 118,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 119,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 120,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 121,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 122,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 123,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 124,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 125,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 126,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 127,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 128,
+     "status": "pass",
+     "seconds": 0.03,
+     "stdout": ""
+    },
+    {
+     "block": 129,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 130,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 131,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 132,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 133,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 134,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 135,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 136,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 137,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 138,
+     "status": "fragment"
+    },
+    {
+     "block": 139,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 140,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 141,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 142,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 143,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 144,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 145,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 146,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 147,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 148,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 149,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 150,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 151,
+     "status": "pass",
+     "seconds": 0.27,
+     "stdout": "floyd 3.9\nbrent 3.03\n"
+    },
+    {
+     "block": 152,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 153,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 154,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 155,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 156,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "circle (9000, 9000, 3043, 1132)\nskewed (2203, 2816, 2433, 1360)\n"
+    },
+    {
+     "block": 157,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 158,
+     "status": "pass",
+     "seconds": 0.07,
+     "stdout": "50 3978 357\n100 15453 707\n200 60903 1407\n400 241803 2807\n"
+    },
+    {
+     "block": 159,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "random order 10 996\nfalling, then one large value 999 999\nrising 1 999\n"
+    },
+    {
+     "block": 160,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": "normal 96.9 97.6\nwith scans 92.3 97.4\n"
+    },
+    {
+     "block": 161,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 162,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 163,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 164,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 165,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 166,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 167,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 168,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 169,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 170,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 171,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 172,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 173,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 174,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 175,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 176,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 177,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": ""
+    },
+    {
+     "block": 178,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 179,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 180,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 181,
+     "status": "fragment"
+    },
+    {
+     "block": 182,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 183,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 184,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 185,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 186,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 187,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 188,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 189,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 190,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 191,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 192,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 193,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 194,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 195,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 196,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 197,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 198,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 199,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 200,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 201,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 202,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 203,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 204,
+     "status": "pass",
+     "seconds": 0.02,
+     "stdout": ""
+    },
+    {
+     "block": 205,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 206,
+     "status": "pass",
+     "seconds": 0.0,
      "stdout": "small examples confirmed\n"
     }
    ],
-   "fragments": 7,
-   "stdout_tail": "1\nNone 1\nevaluations per (mu + lambda), mean over 300 random mappings: Floyd 3.91, Brent 3.06\nstack-built Cartesian trees match the recursive definition; LCA equals range-minimum position\naggregate queue: product of the queued matrices correct; 10644 transfers in 20000 operations\ncyclic over k+1 pages: misses {'LRU': 9000, 'FIFO': 9000, 'OPT': 1132}, LRU/OPT = 7.95\nskewed random: misses {'LRU': 2193, 'FIFO': 2818, 'OPT': 1368}, LRU/OPT = 1.60\nlinked-list, LRU, stack, monotonic stack and deque checks pass\nmerge_sorted                       ok (300 random cases against brute force)\nmiddle                             ok (300 random cases against brute force)\ncycle_entry (Floyd)                ok (300 random cases against brute force)\nintersection                       ok (300 random cases against brute force)\nis_palindrome (and list restored)  ok (300 random cases against brute force)\nreverse_k_group                    ok (300 random cases against brute force)\ncopy_random (deep copy)            ok (300 random cases against brute force)\nLRU cache                          ok (200 random operation sequences against OrderedDict)\nvalid_parens                       ok (300 random cases against brute force)\nqueue from two stacks              ok (2000 random operations)\nnext_greater                       ok (300 random cases against brute force)\nnext_greater (circular)            ok (300 random cases against brute force)\ndaily_temperatures                 ok (300 random cases against brute force)\nlargest_rectangle                  ok (300 random cases against brute force)\nsliding_max                        ok (300 random cases against brute force)\nshortest_subarray_at_least (deque) ok (300 random cases against brute force)\nwildcard parentheses               ok (300 random cases against brute force)\ncalculator (+ - * and parentheses) ok (300 random cases against brute force)\nsmall examples confirmed\n",
+   "fragments": 6,
+   "stdout_tail": "floyd 3.9\nbrent 3.03\ncircle (9000, 9000, 3043, 1132)\nskewed (2203, 2816, 2433, 1360)\n50 3978 357\n100 15453 707\n200 60903 1407\n400 241803 2807\nrandom order 10 996\nfalling, then one large value 999 999\nrising 1 999\nnormal 96.9 97.6\nwith scans 92.3 97.4\nsmall examples confirmed\n",
    "stderr_tail": ""
   }
  },

@@ -28,7 +28,7 @@ SPLIT = {
                           '61-probability-logic-estimation'],
     'ml-system-design-book': ['148-classical-ml-from-scratch',
                               '152-reinforcement-learning-vision-multimodal', '155-state-estimation-slam-vio'],
-    'dsa-book': ['111-arrays-hashing-two-pointers-windows'],
+    'dsa-book': ['111-arrays-hashing-two-pointers-windows', '112-linked-lists-stacks-queues-monotonic'],
 }
 # GitHub stopped rendering mathematics on pages near 2,000 units of this measure in October 2026 tests,
 # and the repository checker fails pages above 1,900. The pages aim well below both, so that a later

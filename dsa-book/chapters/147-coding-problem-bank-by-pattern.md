@@ -834,7 +834,7 @@ The table lists 150 problems that recur in coding interviews, grouped by pattern
 |  | Two Sum II | 111 |
 |  | 3Sum | 111 |
 |  | Container With Most Water | 111 |
-|  | Trapping Rain Water | 147 |
+|  | Trapping Rain Water | 111, 112 |
 | Sliding window | Best Time to Buy and Sell Stock | 120 |
 |  | Longest Substring Without Repeating Characters | 111 |
 |  | Longest Repeating Character Replacement | 111 |
@@ -842,7 +842,7 @@ The table lists 150 problems that recur in coding interviews, grouped by pattern
 |  | Minimum Window Substring | 111 |
 |  | Sliding Window Maximum | 112 |
 | Stack | Valid Parentheses | 112 |
-|  | Min Stack | 147 |
+|  | Min Stack | 112 |
 |  | Evaluate Reverse Polish Notation | 112 |
 |  | Generate Parentheses | 118 |
 |  | Daily Temperatures | 112 |
@@ -855,11 +855,11 @@ The table lists 150 problems that recur in coding interviews, grouped by pattern
 |  | Search in Rotated Sorted Array | 147 |
 |  | Time Based Key-Value Store | 147 |
 |  | Median of Two Sorted Arrays | 113 |
-| Linked list | Reverse Linked List | 147 |
+| Linked list | Reverse Linked List | 112 |
 |  | Merge Two Sorted Lists | 147 |
 |  | Reorder List | 147 |
 |  | Remove Nth Node From End | 147 |
-|  | Copy List With Random Pointer | 129 |
+|  | Copy List With Random Pointer | 112 |
 |  | Add Two Numbers | 147 |
 |  | Linked List Cycle | 112 |
 |  | Find the Duplicate Number | 147 |
