@@ -43,7 +43,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 37-nlp-evaluation-multilingual-safety.md | 8 | 0 | pass | 4.9 |
 | 38-gpu-architecture-cuda.md | 15 | 0 | pass | 2.5 |
 | 39-ml-kernels-cuda-triton.md | 6 | 0 | pass | 1.7 |
-| 40-training-memory-mixed-precision.md | 4 | 0 | pass | 3.1 |
+| 40-training-memory-mixed-precision.md | 26 | 0 | pass | 70.1 |
 | 41-data-parallelism-zero-fsdp.md | 5 | 0 | pass | 1.4 |
 | 42-tensor-pipeline-context-expert-parallelism.md | 5 | 0 | pass | 1.0 |
 | 43-large-scale-training-practice.md | 5 | 0 | pass | 8.0 |
