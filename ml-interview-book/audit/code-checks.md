@@ -51,7 +51,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 45-model-compression.md | 7 | 0 | pass | 10.7 |
 | 46-efficiency-hardware-aware-design.md | 7 | 0 | pass | 7.1 |
 | 47-frameworks-pytorch-jax-tensorflow.md | 12 | 0 | pass | 12.3 |
-| 48-graphical-models-hmm-crf.md | 12 | 0 | pass | 25.7 |
+| 48-graphical-models-hmm-crf.md | 24 | 0 | pass | 192.1 |
 | 49-graph-neural-networks-geometric.md | 16 | 0 | pass | 8.5 |
 | 50-computer-vision.md | 13 | 0 | pass | 11.6 |
 | 51-3d-vision-neural-rendering.md | 13 | 0 | pass | 9.8 |

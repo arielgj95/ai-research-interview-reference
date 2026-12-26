@@ -5492,88 +5492,160 @@
  },
  {
   "file": "chapters/48-graphical-models-hmm-crf.md",
-  "python_fences": 12,
+  "python_fences": 24,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "2dffbf0451cb66179eb92142edbad16ce3a4136e37d2c18d7190bf4ee6f30cbb",
+  "python_code_sha256": "b9399fe85a427e99d2d8db010d0ead136e9be9c00ff7d9f2a22cd49dc93b0369",
   "execution": {
    "status": "pass",
-   "seconds": 25.7,
+   "seconds": 192.1,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.07,
-     "stdout": "structured depth: CRF feature expectation and PSD curvature passed\n"
+     "seconds": 0.0,
+     "stdout": "sum of all rows: 1.000\nP(rain | {}) = 0.200\nP(rain | {'wet': 1}) = 0.360\nP(rain | {'wet': 1, 'sprinkler': 1}) = 0.263\nP(rain | {'wet': 1, 'sprinkler': 0}) = 0.667\nP(rain | {'slippery': 1}) = 0.296\nP(rain | {'slippery': 1, 'sprinkler': 1}) = 0.244\nP(rain | {'wet': 1, 'slippery': 1}) = 0.360\n"
     },
     {
      "block": 2,
+     "status": "pass",
+     "seconds": 0.05,
+     "stdout": "80 statements, 25 separated, graph and numbers agree in 80\nU and S given {}: separated\nU and S given {L}: connected\nU and S given {RL}: separated\nU and L given {W}: separated\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": "weights (dry, rain): [0.352 0.148]  P(slippery) = 0.500  P(rain | slippery) = 0.296\ngrid  4 x  4: width row by row 4, min-fill 4, random order 5\ngrid  8 x  8: width row by row 8, min-fill 10, random order 23\ngrid 12 x 12: width row by row 12, min-fill 16, random order 43\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 0.13,
+     "stdout": "Z = 108, exact P(wet):    [0.667 0.611 0.611]\nloopy belief propagation: [0.707 0.638 0.638]\nmean field:               [0.896 0.832 0.832]\nGibbs, 20,000 sweeps:     [0.662 0.609 0.612]\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 58.23,
+     "stdout": "same sign   J=0.1 | mean field 0.003, 0.003 (+-0.000) | loopy BP 0.000, 0.000 (+-0.000) | Gibbs 0.001, 0.000 (+-0.000)\nsame sign   J=0.3 | mean field 0.147, 0.147 (+-0.009) | loopy BP 0.008, 0.008 (+-0.001) | Gibbs 0.005, 0.001 (+-0.000)\nsame sign   J=0.5 | mean field 0.294, 0.294 (+-0.046) | loopy BP 0.194, 0.194 (+-0.031) | Gibbs 0.050, 0.009 (+-0.002)\nsame sign   J=0.8 | mean field 0.398, 0.398 (+-0.098) | loopy BP 0.203, 0.203 (+-0.069) | Gibbs 0.301, 0.298 (+-0.041)\nmixed signs J=0.1 | mean field 0.003, 0.003 (+-0.000) | loopy BP 0.000, 0.000 (+-0.000) | Gibbs 0.001, 0.000 (+-0.000)\nmixed signs J=0.3 | mean field 0.064, 0.064 (+-0.002) | loopy BP 0.002, 0.002 (+-0.000) | Gibbs 0.003, 0.001 (+-0.000)\nmixed signs J=0.5 | mean field 0.258, 0.258 (+-0.006) | loopy BP 0.016, 0.016 (+-0.002) | Gibbs 0.010, 0.003 (+-0.000)\nmixed signs J=0.8 | mean field 0.317, 0.317 (+-0.014) | loopy BP 0.127, 0.123 (+-0.010) | Gibbs 0.036, 0.009 (+-0.001)\n"
+    },
+    {
+     "block": 6,
      "status": "pass",
      "seconds": 0.18,
      "stdout": "|J|=0.1: BP error 0.0001 (converged in 11), damped BP 0.0001 (converged in 31), mean field 0.0047; log Z 6.5461, Bethe 6.5461, mean-field bound 6.4921; Mooij-Kappen radius 0.173\n|J|=0.3: BP error 0.0029 (converged in 22), damped BP 0.0029 (converged in 47), mean field 0.0813; log Z 6.9648, Bethe 6.9631, mean-field bound 6.4873; Mooij-Kappen radius 0.505\n|J|=0.6: BP error 0.0176 (converged in 62), damped BP 0.0176 (converged in 97), mean field 0.3780; log Z 8.4121, Bethe 8.4085, mean-field bound 7.4078; Mooij-Kappen radius 0.930\n|J|=1.0: BP error 0.3510 (not converged in 500), damped BP 0.0464 (converged in 610), mean field 0.4171; log Z 11.4116, Bethe 11.2357, mean-field bound 10.5470; Mooij-Kappen radius 1.319\nd log Z / d h_i versus E[x_i]: max difference 5.1e-09\n"
     },
     {
-     "block": 3,
+     "block": 7,
      "status": "pass",
-     "seconds": 0.56,
-     "stdout": "Chow-Liu, n=  100: 3 of 7 true edges; training log-likelihood -461.7 (learned) vs -467.8 (true tree)\nChow-Liu, n= 1000: 5 of 7 true edges; training log-likelihood -4874.7 (learned) vs -4877.4 (true tree)\nChow-Liu, n=10000: 6 of 7 true edges; training log-likelihood -48770.1 (learned) vs -48773.1 (true tree)\nmutual information of the true edges: [0.0, 0.0011, 0.0072, 0.008, 0.0127, 0.0623, 0.0768]\nGaussian chain: smallest |Sigma_ij| 0.0009; exact zeros in Theta 72\npartial correlation (0,1): by conditioning 0.4000, from the precision 0.4000\npartial correlation (0,2): by conditioning 0.0000, from the precision 0.0000\ninverse sample covariance: 9 of 9 chain edges, 36 spurious among 36 non-edges\ngraphical lasso, alpha=0.05: 9 of 9 chain edges, 6 spurious among 36 non-edges\nNOTEARS h(acyclic W) = 0.00e+00; h(W with a back edge) = 0.0308\n"
+     "seconds": 0.03,
+     "stdout": "structured depth: CRF feature expectation and PSD curvature passed\n"
     },
     {
-     "block": 4,
+     "block": 8,
      "status": "pass",
-     "seconds": 1.28,
-     "stdout": "graph cut found the brute-force minimum over 2^16 labellings in 5 of 5 random submodular grids\nantiferromagnetic pair rejected: not submodular: B + C < A + D\n"
+     "seconds": 0.38,
+     "stdout": "grass [1, 1, 0]  P(grass) = 0.11700\n  filter  P(rain): [0.36  0.467 0.077]\n  smooth  P(rain): [0.385 0.323 0.077]\n  best path [0, 0, 0] with posterior probability 0.532\n  mean of 5,000 sampled paths: [0.384 0.325 0.08 ]\ngrass [1, 1, 1, 1, 0]  P(grass) = 0.03645\n  filter  P(rain): [0.36  0.467 0.529 0.564 0.093]\n  smooth  P(rain): [0.538 0.591 0.556 0.413 0.093]\n  best path [0, 0, 0, 0, 0] with posterior probability 0.221\n  mean of 5,000 sampled paths: [0.535 0.587 0.554 0.408 0.091]\ngrass [1, None, 0]  P(grass) = 0.24000\n  filter  P(rain): [0.36 0.28 0.05]\n  smooth  P(rain): [0.3   0.175 0.05 ]\n  best path [0, 0, 0] with posterior probability 0.648\n  mean of 5,000 sampled paths: [0.298 0.183 0.05 ]\n"
     },
     {
-     "block": 5,
+     "block": 9,
      "status": "pass",
-     "seconds": 0.25,
+     "seconds": 0.24,
      "stdout": "exact moments: max |spectral - forward| over 81 sequences 1.7e-16\nfrom    10,000 triples: max relative error 0.153\nfrom 1,000,000 triples: max relative error 0.012\nduration of state 0: mean 6.667 (1/(1-a) = 6.667), P(d=1) = 0.15 is the mode\n"
     },
     {
-     "block": 6,
+     "block": 10,
      "status": "pass",
-     "seconds": 0.95,
+     "seconds": 12.27,
+     "stdout": "total variation distance to the true law of three symbols\nN=    300  counts 0.261 | spectral 0.242 (median 0.231) | EM, 1 start 0.106 | EM, best of 5 0.106 | spectral has negative values in 20 of 20\nN=   3000  counts 0.085 | spectral 0.081 (median 0.078) | EM, 1 start 0.042 | EM, best of 5 0.032 | spectral has negative values in 15 of 20\nN=  30000  counts 0.026 | spectral 0.026 (median 0.025) | EM, 1 start 0.035 | EM, best of 5 0.012 | spectral has negative values in 6 of 20\nN= 300000  counts 0.009 | spectral 0.009 (median 0.009) | EM, 1 start 0.019 | EM, best of 5 0.008 | spectral has negative values in 0 of 20\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.16,
+     "stdout": "filter  (mean, variance): [[4.4, 0.8], [4.2, 0.5]]\nsmoother mean [4.24 4.2 ] variance [0.48 0.5 ]\nvariance before, at the end of and after the gap: 0.358, 2.358, 0.719\nin the middle of the gap: filter 1.358, smoother 0.726\nrms error: readings 0.996, filter 0.555, smoother 0.471\nq=0.002: log-likelihood -1219.8, mean square of scaled innovations 4.36, lag-1 correlation +0.73\nq=0.020: log-likelihood -722.5, mean square of scaled innovations 1.72, lag-1 correlation +0.34\nq=0.200: log-likelihood -639.2, mean square of scaled innovations 0.99, lag-1 correlation -0.05\nq=2.000: log-likelihood -710.8, mean square of scaled innovations 0.48, lag-1 correlation -0.34\nsquare root against Joseph: 3e-15, gain 5e-15\n    10 particles: rms distance to the Kalman mean 0.3854\n   100 particles: rms distance to the Kalman mean 0.0968\n  1000 particles: rms distance to the Kalman mean 0.0302\n 10000 particles: rms distance to the Kalman mean 0.0081\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 95.97,
+     "stdout": "8059 training lines available, 1000 test lines, 5.8 spans per line\nn=  30 softmax 79.8 (broken 36%) | softmax + rules 80.8 | CRF 81.1 (broken 30%) | CRF + rules 81.5\n       CRF + rules minus softmax + rules: +0.7 +- 0.2; CRF minus softmax: +1.3 +- 0.1; training time x 1.4\nn= 100 softmax 91.4 (broken 17%) | softmax + rules 92.7 | CRF 92.4 (broken 12%) | CRF + rules 93.0\n       CRF + rules minus softmax + rules: +0.3 +- 0.1; CRF minus softmax: +1.0 +- 0.2; training time x 1.4\nn=1000 softmax 97.8 (broken  6%) | softmax + rules 98.3 | CRF 98.2 (broken  2%) | CRF + rules 98.4\n       CRF + rules minus softmax + rules: +0.1 +- 0.0; CRF minus softmax: +0.5 +- 0.0; training time x 1.4\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.91,
      "stdout": "MEMM: 'r o' -> (1, 2), sequence accuracy 0.60\nCRF: 'r o' -> (4, 5), sequence accuracy 1.00\nloss-augmented Viterbi = brute force in 200/200; hinge >= Hamming loss of the prediction in 200/200\ngamma=1.00: smoothed max 9.5979, bounds [7.6035, 14.1952]; |gradient - marginals| 1.1e-09; marginal mass on Viterbi labels 0.723\ngamma=0.10: smoothed max 7.6133, bounds [7.6035, 8.2627]; |gradient - marginals| 9.4e-10; marginal mass on Viterbi labels 0.984\ngamma=0.01: smoothed max 7.6035, bounds [7.6035, 7.6694]; |gradient - marginals| 7.2e-10; marginal mass on Viterbi labels 1.000\n"
     },
     {
-     "block": 7,
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.52,
+     "stdout": "Chow-Liu, n=  100: 3 of 7 true edges; training log-likelihood -461.7 (learned) vs -467.8 (true tree)\nChow-Liu, n= 1000: 5 of 7 true edges; training log-likelihood -4874.7 (learned) vs -4877.4 (true tree)\nChow-Liu, n=10000: 6 of 7 true edges; training log-likelihood -48770.1 (learned) vs -48773.1 (true tree)\nmutual information of the true edges: [0.0, 0.0011, 0.0072, 0.008, 0.0127, 0.0623, 0.0768]\nGaussian chain: smallest |Sigma_ij| 0.0009; exact zeros in Theta 72\npartial correlation (0,1): by conditioning 0.4000, from the precision 0.4000\npartial correlation (0,2): by conditioning 0.0000, from the precision 0.0000\ninverse sample covariance: 9 of 9 chain edges, 36 spurious among 36 non-edges\ngraphical lasso, alpha=0.05: 9 of 9 chain edges, 6 spurious among 36 non-edges\nNOTEARS h(acyclic W) = 0.00e+00; h(W with a back edge) = 0.0308\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 1.25,
+     "stdout": "graph cut found the brute-force minimum over 2^16 labellings in 5 of 5 random submodular grids\nantiferromagnetic pair rejected: not submodular: B + C < A + D\n"
+    },
+    {
+     "block": 16,
      "status": "pass",
      "seconds": 0.1,
      "stdout": ""
     },
     {
-     "block": 8,
+     "block": 17,
      "status": "pass",
-     "seconds": 20.83,
-     "stdout": "training log-likelihood per token: sweep 1 -3.683, sweep 10 -3.457, sweep 60 -3.335 (true-parameter value -3.352); 8.5 s\ntotal-variation distance of each matched topic: [0.12, 0.079, 0.108, 0.078]\ntop words of learned topics: [[1, 5, 6, 7, 9], [11, 13, 15, 17, 18], [22, 24, 25, 26, 28], [32, 34, 35, 38, 39]]\nheld-out perplexity: unigram 40.0, LDA K=4 31.2, true model 30.5 (vocabulary 40)\nheld-out perplexity with K=2: 36.8\nheld-out perplexity with K=8: 31.3\n"
+     "seconds": 20.58,
+     "stdout": "training log-likelihood per token: sweep 1 -3.683, sweep 10 -3.457, sweep 60 -3.335 (true-parameter value -3.352); 8.4 s\ntotal-variation distance of each matched topic: [0.12, 0.079, 0.108, 0.078]\ntop words of learned topics: [[1, 5, 6, 7, 9], [11, 13, 15, 17, 18], [22, 24, 25, 26, 28], [32, 34, 35, 38, 39]]\nheld-out perplexity: unigram 40.0, LDA K=4 31.2, true model 30.5 (vocabulary 40)\nheld-out perplexity with K=2: 36.8\nheld-out perplexity with K=8: 31.3\n"
     },
     {
-     "block": 9,
+     "block": 18,
      "status": "pass",
-     "seconds": 0.87,
-     "stdout": "corr(A,C) = -0.006; given B=0: P(A=C) = 1.000\nBP vs brute-force marginals, max error: 4.440892098500626e-16\nHMM log-likelihood: forward -11.3801006892, enumeration -11.3801006892; posterior max error 5.6e-16\nViterbi path [1, 1, 1, 1, 1, 0, 0] == enumeration argmax [1, 1, 1, 1, 1, 0, 0] | per-position argmax [1, 1, 1, 1, 1, 0, 0]\nBaum-Welch log-likelihood monotone: True (-1495.79 -> -1386.26)\nKalman filter and smoother match the batch Gaussian posterior.\nCRF log Z: forward 7.8838426341, enumeration 7.8838426341; d logZ / dU equals marginals: True\n"
+     "seconds": 0.0,
+     "stdout": "P(barks occurs) = 0.1570\nmasked       total variation distance to the true conditional law 0.655\n     the cat barks .            0.700 (true 0.045)\n     the dog barks .            0.300 (true 0.955)\nconditioned  total variation distance to the true conditional law 0.000\n     the dog barks .            0.955 (true 0.955)\n     the cat barks .            0.045 (true 0.045)\n"
     },
     {
-     "block": 10,
+     "block": 19,
+     "status": "pass",
+     "seconds": 0.18,
+     "stdout": "P(rain | {'slippery': 1}): 0.288 (exact 0.296), effective runs 14710 of 20,000\nP(rain | {'wet': 1}): 0.350 (exact 0.360), effective runs 13733 of 20,000\nP(rain | {'wet': 1, 'sprinkler': 1}): 0.261 (exact 0.263), effective runs 19516 of 20,000\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.18,
+     "stdout": "corr(A,C) = -0.006; given B=0: P(A=C) = 1.000\nBP vs brute-force marginals, max error: 4.440892098500626e-16\nHMM log-likelihood: forward -11.3801006892, enumeration -11.3801006892; posterior max error 5.6e-16\nViterbi path [1, 1, 1, 1, 1, 0, 0] == enumeration argmax [1, 1, 1, 1, 1, 0, 0] | per-position argmax [1, 1, 1, 1, 1, 0, 0]\nBaum-Welch log-likelihood monotone: True (-1495.79 -> -1386.26)\nKalman filter and smoother match the batch Gaussian posterior.\nCRF log Z: forward 6.5771072456, enumeration 6.5771072456; d logZ / dU equals marginals: True\n"
+    },
+    {
+     "block": 21,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 11,
+     "block": 22,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 12,
+     "block": 23,
      "status": "pass",
      "seconds": 0.32,
      "stdout": "Q1 Viterbi path equals brute force: True  log-probabilities: -13.335128 -13.335128\nQ1 0.1^400 in float64: 0.0\nQ2 true effect 0.100, naive difference 0.280, back-door adjusted 0.100\nQ3 lag-1 autocorrelation 0.9799 (rho^2 = 0.9801); ESS fraction (1-a)/(1+a) = 0.0102\nQ4 mean-field variances: [0.19 0.19]  true marginal variances: [1. 1.]\n"
+    },
+    {
+     "block": 24,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": "4.7 (learned) vs -4877.4 (true tree)\nChow-Liu, n=10000: 6 of 7 true edges; training log-likelihood -48770.1 (learned) vs -48773.1 (true tree)\nmutual information of the true edges: [0.0, 0.0011, 0.0072, 0.008, 0.0127, 0.0623, 0.0768]\nGaussian chain: smallest |Sigma_ij| 0.0009; exact zeros in Theta 72\npartial correlation (0,1): by conditioning 0.4000, from the precision 0.4000\npartial correlation (0,2): by conditioning 0.0000, from the precision 0.0000\ninverse sample covariance: 9 of 9 chain edges, 36 spurious among 36 non-edges\ngraphical lasso, alpha=0.05: 9 of 9 chain edges, 6 spurious among 36 non-edges\nNOTEARS h(acyclic W) = 0.00e+00; h(W with a back edge) = 0.0308\ngraph cut found the brute-force minimum over 2^16 labellings in 5 of 5 random submodular grids\nantiferromagnetic pair rejected: not submodular: B + C < A + D\nexact moments: max |spectral - forward| over 81 sequences 1.7e-16\nfrom    10,000 triples: max relative error 0.153\nfrom 1,000,000 triples: max relative error 0.012\nduration of state 0: mean 6.667 (1/(1-a) = 6.667), P(d=1) = 0.15 is the mode\nMEMM: 'r o' -> (1, 2), sequence accuracy 0.60\nCRF: 'r o' -> (4, 5), sequence accuracy 1.00\nloss-augmented Viterbi = brute force in 200/200; hinge >= Hamming loss of the prediction in 200/200\ngamma=1.00: smoothed max 9.5979, bounds [7.6035, 14.1952]; |gradient - marginals| 1.1e-09; marginal mass on Viterbi labels 0.723\ngamma=0.10: smoothed max 7.6133, bounds [7.6035, 8.2627]; |gradient - marginals| 9.4e-10; marginal mass on Viterbi labels 0.984\ngamma=0.01: smoothed max 7.6035, bounds [7.6035, 7.6694]; |gradient - marginals| 7.2e-10; marginal mass on Viterbi labels 1.000\ntraining log-likelihood per token: sweep 1 -3.683, sweep 10 -3.457, sweep 60 -3.335 (true-parameter value -3.352); 8.5 s\ntotal-variation distance of each matched topic: [0.12, 0.079, 0.108, 0.078]\ntop words of learned topics: [[1, 5, 6, 7, 9], [11, 13, 15, 17, 18], [22, 24, 25, 26, 28], [32, 34, 35, 38, 39]]\nheld-out perplexity: unigram 40.0, LDA K=4 31.2, true model 30.5 (vocabulary 40)\nheld-out perplexity with K=2: 36.8\nheld-out perplexity with K=8: 31.3\ncorr(A,C) = -0.006; given B=0: P(A=C) = 1.000\nBP vs brute-force marginals, max error: 4.440892098500626e-16\nHMM log-likelihood: forward -11.3801006892, enumeration -11.3801006892; posterior max error 5.6e-16\nViterbi path [1, 1, 1, 1, 1, 0, 0] == enumeration argmax [1, 1, 1, 1, 1, 0, 0] | per-position argmax [1, 1, 1, 1, 1, 0, 0]\nBaum-Welch log-likelihood monotone: True (-1495.79 -> -1386.26)\nKalman filter and smoother match the batch Gaussian posterior.\nCRF log Z: forward 7.8838426341, enumeration 7.8838426341; d logZ / dU equals marginals: True\nQ1 Viterbi path equals brute force: True  log-probabilities: -13.335128 -13.335128\nQ1 0.1^400 in float64: 0.0\nQ2 true effect 0.100, naive difference 0.280, back-door adjusted 0.100\nQ3 lag-1 autocorrelation 0.9799 (rho^2 = 0.9801); ESS fraction (1-a)/(1+a) = 0.0102\nQ4 mean-field variances: [0.19 0.19]  true marginal variances: [1. 1.]\n",
+   "stdout_tail": " 100: 3 of 7 true edges; training log-likelihood -461.7 (learned) vs -467.8 (true tree)\nChow-Liu, n= 1000: 5 of 7 true edges; training log-likelihood -4874.7 (learned) vs -4877.4 (true tree)\nChow-Liu, n=10000: 6 of 7 true edges; training log-likelihood -48770.1 (learned) vs -48773.1 (true tree)\nmutual information of the true edges: [0.0, 0.0011, 0.0072, 0.008, 0.0127, 0.0623, 0.0768]\nGaussian chain: smallest |Sigma_ij| 0.0009; exact zeros in Theta 72\npartial correlation (0,1): by conditioning 0.4000, from the precision 0.4000\npartial correlation (0,2): by conditioning 0.0000, from the precision 0.0000\ninverse sample covariance: 9 of 9 chain edges, 36 spurious among 36 non-edges\ngraphical lasso, alpha=0.05: 9 of 9 chain edges, 6 spurious among 36 non-edges\nNOTEARS h(acyclic W) = 0.00e+00; h(W with a back edge) = 0.0308\ngraph cut found the brute-force minimum over 2^16 labellings in 5 of 5 random submodular grids\nantiferromagnetic pair rejected: not submodular: B + C < A + D\ntraining log-likelihood per token: sweep 1 -3.683, sweep 10 -3.457, sweep 60 -3.335 (true-parameter value -3.352); 8.4 s\ntotal-variation distance of each matched topic: [0.12, 0.079, 0.108, 0.078]\ntop words of learned topics: [[1, 5, 6, 7, 9], [11, 13, 15, 17, 18], [22, 24, 25, 26, 28], [32, 34, 35, 38, 39]]\nheld-out perplexity: unigram 40.0, LDA K=4 31.2, true model 30.5 (vocabulary 40)\nheld-out perplexity with K=2: 36.8\nheld-out perplexity with K=8: 31.3\nP(barks occurs) = 0.1570\nmasked       total variation distance to the true conditional law 0.655\n     the cat barks .            0.700 (true 0.045)\n     the dog barks .            0.300 (true 0.955)\nconditioned  total variation distance to the true conditional law 0.000\n     the dog barks .            0.955 (true 0.955)\n     the cat barks .            0.045 (true 0.045)\nP(rain | {'slippery': 1}): 0.288 (exact 0.296), effective runs 14710 of 20,000\nP(rain | {'wet': 1}): 0.350 (exact 0.360), effective runs 13733 of 20,000\nP(rain | {'wet': 1, 'sprinkler': 1}): 0.261 (exact 0.263), effective runs 19516 of 20,000\ncorr(A,C) = -0.006; given B=0: P(A=C) = 1.000\nBP vs brute-force marginals, max error: 4.440892098500626e-16\nHMM log-likelihood: forward -11.3801006892, enumeration -11.3801006892; posterior max error 5.6e-16\nViterbi path [1, 1, 1, 1, 1, 0, 0] == enumeration argmax [1, 1, 1, 1, 1, 0, 0] | per-position argmax [1, 1, 1, 1, 1, 0, 0]\nBaum-Welch log-likelihood monotone: True (-1495.79 -> -1386.26)\nKalman filter and smoother match the batch Gaussian posterior.\nCRF log Z: forward 6.5771072456, enumeration 6.5771072456; d logZ / dU equals marginals: True\nQ1 Viterbi path equals brute force: True  log-probabilities: -13.335128 -13.335128\nQ1 0.1^400 in float64: 0.0\nQ2 true effect 0.100, naive difference 0.280, back-door adjusted 0.100\nQ3 lag-1 autocorrelation 0.9799 (rho^2 = 0.9801); ESS fraction (1-a)/(1+a) = 0.0102\nQ4 mean-field variances: [0.19 0.19]  true marginal variances: [1. 1.]\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
