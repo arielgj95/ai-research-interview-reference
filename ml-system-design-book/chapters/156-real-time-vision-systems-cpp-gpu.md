@@ -2235,7 +2235,7 @@ To separate the causes, I run the *same* file with the same test program on both
 
 **Exercise 156.25 (medium).** A language model with 7 billion parameters is to describe the camera images on a device with 4 GB of memory, with a context of 8,192 tokens. Does it fit with 4 bits per weight? Assume 32 layers, 8 heads for keys and values with 128 numbers each, and 16 bits per stored number.
 
-*Solution.* The weights need $7\cdot10^9\cdot0.5=3.5$ GB. For each token and layer, the model also stores keys and values, the KV cache (Chapter 45): $2\cdot32\cdot8\cdot128=65{,}536$ numbers per token, or 131,072 bytes. For 8,192 tokens that is $1.07$ GB. Together 4.57 GB, without the operating system and the camera. It does not fit.
+*Solution.* The weights need $7\cdot10^9\cdot0.5=3.5$ GB. For each token and layer, the model also stores keys and values, the KV cache (Chapter 44): $2\cdot32\cdot8\cdot128=65{,}536$ numbers per token, or 131,072 bytes. For 8,192 tokens that is $1.07$ GB. Together 4.57 GB, without the operating system and the camera. It does not fit.
 
 A cache with 8 bits saves half a gigabyte: 4.04 GB, still too much. A context of 2,048 tokens needs 0.27 GB, together 3.77 GB, but then almost nothing is left for the rest. An honest answer is: take a model with 2 to 3 billion parameters. With 3 billion and 4 bits, the weights need 1.5 GB and leave room.
 

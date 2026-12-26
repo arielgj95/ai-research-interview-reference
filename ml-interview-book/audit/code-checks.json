@@ -5036,46 +5036,148 @@
  },
  {
   "file": "chapters/42-tensor-pipeline-context-expert-parallelism.md",
-  "python_fences": 5,
+  "python_fences": 22,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "65736cb485a5f2ab85b331ff440d8e510d93d213b54bc83932fa755d97857d7a",
+  "python_code_sha256": "385d6bf0df3b0a2d989a843aec19be2517c1472f83ab580f696d0f8afafebbc5",
   "execution": {
    "status": "pass",
-   "seconds": 1.0,
+   "seconds": 69.7,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.65,
-     "stdout": ""
+     "seconds": 0.05,
+     "stdout": "one device: Y = [[6, 4], [5, 2]]  gradient of X = [[-4, 1], [2, 1]]\n  gradient of A = [[4, -2, 2, 4], [1, -4, -3, 8]] \n  gradient of B = [[4, -2], [2, -4], [5, -6], [1, -2]]\ncolumns and rows: partial Y [[[1, 2], [3, 0]], [[5, 2], [2, 2]]] \n                  partial gradients of X [[[1, -2], [1, 0]], [[-5, 3], [1, 1]]]\nrows first: ReLU of the sum [[1, 2, 3, 1], [3, 0, 2, 0]]  sum of the ReLUs [[1, 2, 3, 2], [3, 0, 3, 0]]\nexperts: outputs [[5, 2], [3, 0]]\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 0.15,
-     "stdout": "TP forward and all parameter/input gradients agree\nTP full-step bandwidth ratio at 450 GB/s: 0.127\nTP full-step bandwidth ratio at 50 GB/s: 1.139\nVocabulary loss and gradient agree, including targets on every shard\nPipeline ceiling with stage costs 1,1,1,1.5: 0.75\nmicrobatch 2: m=16, bubble=30.435%\nmicrobatch 1: m=32, bubble=17.949%\nDistributed softmax merge agrees in both orders with fully masked blocks\nCausal pairs contiguous / zigzag: [528, 1552, 2576, 3600] [2064, 2064, 2064, 2064]\n128 uniform top-1 tokens, 8 experts, capacity 16: expected dropped assignments 11.879\n128 uniform top-1 tokens, 8 experts, capacity 20: expected dropped assignments 2.379\n128 uniform top-1 tokens, 8 experts, capacity 24: expected dropped assignments 0.255\n"
+     "seconds": 1.23,
+     "stdout": "rank 0: Y [[6.0, 4.0], [5.0, 2.0]] gradient of X [[-4.0, 1.0], [2.0, 1.0]] of my A [[4.0, -2.0], [1.0, -4.0]] sent {'forward': 4, 'backward': 4}\nrank 1: Y [[6.0, 4.0], [5.0, 2.0]] gradient of X [[-4.0, 1.0], [2.0, 1.0]] of my A [[2.0, 4.0], [-3.0, 8.0]] sent {'forward': 4, 'backward': 4} \nexit codes [0, 0]\n"
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.04,
-     "stdout": "1. SUMMA on a 4x4 grid: max error 1.1e-14; received per device 672 elements = (q-1)/q (nh + hh')/q = 672\n1. t= 4: MLP pair, elements received per device: 1D  100.7 M, 2D  218.1 M (n=h=8192, h'=4h)\n1. t=16: MLP pair, elements received per device: 1D  125.8 M, 2D  163.6 M (n=h=8192, h'=4h)\n1. t=64: MLP pair, elements received per device: 1D  132.1 M, 2D   95.4 M (n=h=8192, h'=4h)\n2. comm/compute 0.13, t=8: sequential 1.130, decomposed and overlapped 1.000 (formula max(T_comp, T_comm + T_comp/t) = 1.000)\n2. comm/compute 0.50, t=8: sequential 1.500, decomposed and overlapped 1.000 (formula max(T_comp, T_comm + T_comp/t) = 1.000)\n2. comm/compute 1.14, t=8: sequential 2.140, decomposed and overlapped 1.265 (formula max(T_comp, T_comm + T_comp/t) = 1.265)\n3. p=4, m=16, (TF,TB,TW)=(1,1,1): 1F1B bubble 0.158 (formula 0.158), ZB-H1 0.059 (formula 0.059); microbatches alive from F to W: 1F1B [4, 3, 2, 1], ZB-H1 [4, 4, 4, 4]\n3. p=8, m=32, (TF,TB,TW)=(1,1,1): 1F1B bubble 0.179 (formula 0.179), ZB-H1 0.068 (formula 0.068); microbatches alive from F to W: 1F1B [8, 7, 6, 5, 4, 3, 2, 1], ZB-H1 [8, 8, 8, 8, 8, 8, 8, 8]\n3. p=8, m=32, (TF,TB,TW)=(1.0,1.2,0.8): 1F1B bubble 0.179 (formula 0.179), ZB-H1 0.093 (formula 0.093); microbatches alive from F to W: 1F1B [8, 7, 6, 5, 4, 3, 2, 1], ZB-H1 [8, 8, 8, 8, 8, 8, 8, 8]\n4. 8 stages: equal layers -> max stage 6.5, utilisation 0.669; optimal partition -> max stage 5.0, utilisation 0.870, items per stage (including embedding and head) [5, 4, 4, 4, 4, 5, 5, 3]\n5. bandwidth-only threshold F b h_kv / (2 BW h) = 1000 tokens per rank (GQA 8:1, 400 TFLOP/s, 50 GB/s)\n5. s= 131072, c= 8: per-rank bytes, ring or all-gather   0.47 GB, Ulysses   0.53 GB\n5. s= 131072, c=32: per-rank bytes, ring or all-gather   0.52 GB, Ulysses   0.15 GB\n5. s=1048576, c=32: per-rank bytes, ring or all-gather   4.16 GB, Ulysses   1.17 GB\n5. packed sequence of 16 documents, 8 ranks, document-causal work: max/mean contiguous 2.28, zigzag 1.70, work-balanced contiguous cuts 1.00\n6. 64 experts, mean load 256: mean of max load 295, mu + sqrt(2 mu ln E) = 302 (1.15 x mean)\n6. 256 experts, mean load 2048: mean of max load 2178, mu + sqrt(2 mu ln E) = 2199 (1.06 x mean)\n6. expert width 2048, 50 GB/s, remote fraction 0.88: all-to-all time / expert compute = 1.71\n6. expert width 2048, 50 GB/s, remote fraction 0.40: all-to-all time / expert compute = 0.78\n6. expert width 2048, 400 GB/s, remote fraction 0.88: all-to-all time / expert compute = 0.21\n7. rules: R x S1 -> S1, S1 x S0 -> P (Partial: all-reduce to R or reduce-scatter to S0), S0 x S1 -> needs all-gather W; Megatron MLP via the rules: error 1.1e-14, reduce-scatter shards match: True\n8. t=4 p= 1 c=1 d=256 FSDP   ckpt=no : m=  4, states   1.1 GB, activations  57.0 GB, exposed DP 0.00 s, step  9.30 s\n8. t=4 p= 2 c=2 d= 64 ZeRO-1 ckpt=no : m= 16, states  36.1 GB, activations  28.5 GB, exposed DP 0.00 s, step  9.88 s\n8. t=8 p= 1 c=1 d=128 FSDP   ckpt=no : m=  8, states   1.1 GB, activations  28.5 GB, exposed DP 0.00 s, step 10.13 s\n8. t=8 p= 1 c=1 d=128 ZeRO-1 ckpt=no : m=  8, states  36.1 GB, activations  28.5 GB, exposed DP 0.00 s, step 10.13 s\n8. t=8 p= 1 c=2 d= 64 ZeRO-1 ckpt=no : m= 16, states  36.1 GB, activations  14.3 GB, exposed DP 0.00 s, step 10.13 s\n8. 110 of 160 candidates fit; e.g. t=2 p=1 c=2 with FSDP fits but exposes 8.3 s of data-parallel traffic per step\n"
+     "seconds": 1.05,
+     "stdout": "TP errors of output, input gradient, weight gradients: 9e-16 2e-15 4e-15\n  norm gradients before their own sum: off by 3.6e-15\n  sent by rank 0, in units of n h: {'forward': 2.0, 'backward': 2.0}\nTP+SP errors of output, input gradient, weight gradients: 9e-16 2e-15 4e-15\n  norm gradients before their own sum: off by 5.2\n  sent by rank 0, in units of n h: {'forward': 2.0, 'backward': 2.0} \nexit codes [0, 0]\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.01,
-     "stdout": "TP MLP error: 1.1368683772161603e-13 (one all-reduce of an n x h tensor)\nrow-parallel A needs communication before GELU; skipping it gives error: 11.155097125841237\nTP attention (heads split) error: 4.263256414560601e-14\nVocabulary-parallel losses and gradients match the dense reference.\np=4 m=8 gpipe      : bubble 0.273 (theory 0.273), max in-flight at stage 0: 8\np=4 m=8 1f1b       : bubble 0.273 (theory 0.273), max in-flight at stage 0: 4\np=4 m=8 interleaved: bubble 0.158 (theory 0.158), max in-flight at stage 0: 16 chunk-microbatches\np=8 m=32 gpipe      : bubble 0.179 (theory 0.179), max in-flight at stage 0: 32\np=8 m=32 1f1b       : bubble 0.179 (theory 0.179), max in-flight at stage 0: 8\np=8 m=32 interleaved: bubble 0.099 (theory 0.099), max in-flight at stage 0: 64 chunk-microbatches\nring attention error: 7.216449660063518e-16 | unmasked pairs per rank, zigzag: [520, 520, 520, 520] contiguous: [136, 392, 648, 904]\nexpert loads [483, 565, 717, 888, 1088, 1233, 1470, 1748] (capacity 1280): 658 of 8192 assignments dropped; 75% of assignments cross devices\n"
+     "seconds": 0.67,
+     "stdout": ""
     },
     {
      "block": 5,
      "status": "pass",
      "seconds": 0.0,
+     "stdout": "GPipe: 27 ticks, idle 33.3%, waiting microbatches per stage: [6, 6, 6, 6]\n  stage 0  f1 f2 f3 f4 f5 f6  .  .  .  .  .  .  .  .  . d1 d1 d2 d2 d3 d3 d4 d4 d5 d5 d6 d6\n  stage 1   . f1 f2 f3 f4 f5 f6  .  .  .  .  .  . d1 d1 d2 d2 d3 d3 d4 d4 d5 d5 d6 d6  .  .\n  stage 2   .  . f1 f2 f3 f4 f5 f6  .  .  . d1 d1 d2 d2 d3 d3 d4 d4 d5 d5 d6 d6  .  .  .  .\n  stage 3   .  .  . f1 f2 f3 f4 f5 f6 d1 d1 d2 d2 d3 d3 d4 d4 d5 d5 d6 d6  .  .  .  .  .  .\n1F1B: 27 ticks, idle 33.3%, waiting microbatches per stage: [4, 3, 2, 1]\n  stage 0  f1 f2 f3 f4  .  .  .  .  .  . d1 d1 f5 d2 d2 f6 d3 d3  . d4 d4  . d5 d5  . d6 d6\n  stage 1   . f1 f2 f3  .  .  .  . d1 d1 f4 d2 d2 f5 d3 d3 f6 d4 d4  . d5 d5  . d6 d6  .  .\n  stage 2   .  . f1 f2  .  . d1 d1 f3 d2 d2 f4 d3 d3 f5 d4 d4 f6 d5 d5  . d6 d6  .  .  .  .\n  stage 3   .  .  . f1 d1 d1 f2 d2 d2 f3 d3 d3 f4 d4 d4 f5 d5 d5 f6 d6 d6  .  .  .  .  .  .\nZB-H1: 21 ticks, idle 14.3%, waiting microbatches per stage: [4, 3, 2, 1]\n  stage 0  f1 f2 f3 f4  .  .  . b1 w1 f5 b2 w2 f6 b3 w3 b4 w4 b5 w5 b6 w6\n  stage 1   . f1 f2 f3  .  . b1 f4 b2 w1 f5 b3 w2 f6 b4 w3 b5 w4 b6 w5 w6\n  stage 2   .  . f1 f2  . b1 f3 b2 f4 b3 w1 f5 b4 w2 f6 b5 w3 b6 w4 w5 w6\n  stage 3   .  .  . f1 b1 f2 b2 f3 b3 f4 b4 w1 f5 b5 w2 f6 b6 w3 w4 w5 w6\n"
+    },
+    {
+     "block": 6,
+     "status": "pass",
+     "seconds": 5.13,
+     "stdout": "p = 8; idle share: mean and standard deviation over 40 runs\nspread    m              GPipe             1F1B            ZB-H1   formula for 1F1B\n  0.0     8       46.7% \u00b1 0.0%     46.7% \u00b1 0.0%     22.6% \u00b1 0.0%   46.7%\n  0.0    32       17.9% \u00b1 0.0%     17.9% \u00b1 0.0%      6.8% \u00b1 0.0%   17.9%\n  0.0   128        5.2% \u00b1 0.0%      5.2% \u00b1 0.0%      1.8% \u00b1 0.0%   5.2%\n  0.0   512        1.3% \u00b1 0.0%      1.3% \u00b1 0.0%      0.5% \u00b1 0.0%   1.3%\n  0.1     8       49.0% \u00b1 0.5%     47.6% \u00b1 0.4%     25.9% \u00b1 0.7%   46.7%\n  0.1    32       21.3% \u00b1 0.4%     21.8% \u00b1 0.4%     10.0% \u00b1 0.4%   17.9%\n  0.1   128        7.7% \u00b1 0.3%     10.6% \u00b1 0.3%      3.9% \u00b1 0.2%   5.2%\n  0.1   512        2.7% \u00b1 0.1%      7.3% \u00b1 0.1%      2.1% \u00b1 0.1%   1.3%\n  0.3     8       53.2% \u00b1 1.0%     49.7% \u00b1 1.3%     32.7% \u00b1 1.9%   46.7%\n  0.3    32       27.1% \u00b1 1.4%     28.7% \u00b1 0.9%     17.0% \u00b1 1.1%   17.9%\n  0.3   128       12.3% \u00b1 0.7%     20.1% \u00b1 0.5%     11.1% \u00b1 0.6%   5.2%\n  0.3   512        5.4% \u00b1 0.4%     17.7% \u00b1 0.3%      9.5% \u00b1 0.4%   1.3%\n1F1B with m = 512 and more microbatches in flight (first stage: number)\n  spread 0.0: lead 1, extra 0 (8): 1.3% | lead 1, extra 7 (15): 1.3% | lead 2, extra 0 (15): 1.3% | lead 3, extra 0 (22): 1.3% | lead 4, extra 0 (29): 1.3%\n  spread 0.1: lead 1, extra 0 (8): 7.4% | lead 1, extra 7 (15): 7.3% | lead 2, extra 0 (15): 1.8% | lead 3, extra 0 (22): 1.6% | lead 4, extra 0 (29): 1.5%\n  spread 0.3: lead 1, extra 0 (8): 17.7% | lead 1, extra 7 (15): 17.8% | lead 2, extra 0 (15): 5.6% | lead 3, extra 0 (22): 3.9% | lead 4, extra 0 (29): 3.2%\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 3.92,
+     "stdout": "rank 0: isend, recv, wait: done\nrank 0: both send first: still waiting\nrank 1: isend, recv, wait: done\nrank 1: both send first: still waiting\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 1.73,
+     "stdout": "{'stage': 0, 'peak': 4, 'error of the block': 3e-17, 'table before the sum': 0.09, 'table after the sum': 3e-17}\n{'stage': 1, 'peak': 3, 'error of the block': 3e-17}\n{'stage': 2, 'peak': 2, 'error of the block': 6e-17}\n{'stage': 3, 'peak': 1, 'error of the block': 3e-17, 'table before the sum': 0.1, 'table after the sum': 3e-17, 'error of the loss': 0.0} \nexit codes [0, 0, 0, 0]\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 1.45,
+     "stdout": "contiguous largest error 2e-15  numbers sent per rank {'ring': 4608}\n   allowed pairs per rank (line) and step: [[36, 0, 0, 0], [36, 64, 0, 0], [36, 64, 64, 0], [36, 64, 64, 64]]\nzigzag     largest error 2e-15  numbers sent per rank {'ring': 4608}\n   allowed pairs per rank (line) and step: [[36, 32, 32, 32], [36, 32, 32, 32], [36, 32, 32, 32], [36, 32, 32, 32]]\nUlysses    largest error 0e+00  numbers sent per rank {'Ulysses': 576} \nexit codes [0, 0, 0, 0]\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 1.44,
+     "stdout": "largest error of outputs and all gradients: 7e-15\nrows computed per rank: [34, 26, 39, 29] mean 32.0\nnumbers sent for dispatch: [192, 208, 184, 200] uniform estimate 192.0\nnumbers sent for combine:  [208, 160, 240, 176] \nexit codes [0, 0, 0, 0]\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 6.86,
+     "stdout": "65536 tokens, top-8 of 64 experts on 8 ranks, 8192 per expert\nGaussian estimate for the busiest expert: 1.032\nbusiest / mean, average and standard deviation over 20 batches\nuniform            expert 1.03 \u00b1 0.01   rank 1.006 \u00b1 0.001   rank after balancing 1.000\nskewed popularity  expert 3.65 \u00b1 0.01   rank 1.362 \u00b1 0.109   rank after balancing 1.080\ntopics, no skew    expert 1.68 \u00b1 0.15   rank 1.131 \u00b1 0.040   rank after balancing 1.008\nboth               expert 3.15 \u00b1 0.39   rank 1.288 \u00b1 0.114   rank after balancing 1.038\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 1.6,
+     "stdout": "R x S1, ReLU, S1 x S0                      -> P    right: True  inserted: {}\n  then ask for a full copy                 -> R    right: True  inserted: {'all_reduce': 1}\n  then ask for a share of the tokens       -> S(0) right: True  inserted: {'reduce_scatter_tensor': 1}\ntokens split, weights copied               -> S(0) right: True  inserted: {}\nA cut by rows: ReLU needs the sum first    -> R    right: True  inserted: {'all_reduce': 1} \nexit codes [0, 0]\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.71,
+     "stdout": "weights by columns, then rows    right: True  inserted: ['all-reduce']\ntokens split, weights copied     right: True  inserted: []\nfirst weight by rows             right: True  inserted: ['all-reduce']\n\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "fastest first: ('tp', 'cp', 'pp', 'dp')\n  tp:  8 groups, the first one [0, 1, 2, 3]     inside a node of 8\n  cp: 16 groups, the first one [0, 4]           inside a node of 8\n  pp: 16 groups, the first one [0, 8]           spread over 2 nodes\n  dp: 16 groups, the first one [0, 16]          spread over 2 nodes\nfastest first: ('dp', 'pp', 'cp', 'tp')\n  dp: 16 groups, the first one [0, 1]           inside a node of 8\n  pp: 16 groups, the first one [0, 2]           inside a node of 8\n  cp: 16 groups, the first one [0, 4]           inside a node of 8\n  tp:  8 groups, the first one [0, 8, 16, 24]   spread over 4 nodes\nrank 13 in the first order: {'tp': [12, 13, 14, 15], 'cp': [9, 13], 'pp': [5, 13], 'dp': [13, 29]}\n"
+    },
+    {
+     "block": 15,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "mutant                                    t = 1          zero biases               output        gradient of x  gradient of weights\nNone                                          -                    -                    -                    -                    -\nno sum in backward                            -                    -                    -              notices                    -\nbias added on every rank                      -                    -              notices                    -              notices\ncolumns swapped                               -              notices              notices              notices              notices\noutput averaged                               -              notices              notices              notices              notices\ngradient counted t times                      -                    -                    -              notices              notices\n"
+    },
+    {
+     "block": 16,
+     "status": "pass",
+     "seconds": 0.22,
+     "stdout": "TP forward and all parameter/input gradients agree\nTP full-step bandwidth ratio at 450 GB/s: 0.127\nTP full-step bandwidth ratio at 50 GB/s: 1.139\nVocabulary loss and gradient agree, including targets on every shard\nPipeline ceiling with stage costs 1,1,1,1.5: 0.75\nmicrobatch 2: m=16, bubble=30.435%\nmicrobatch 1: m=32, bubble=17.949%\nDistributed softmax merge agrees in both orders with fully masked blocks\nCausal pairs contiguous / zigzag: [528, 1552, 2576, 3600] [2064, 2064, 2064, 2064]\n128 uniform top-1 tokens, 8 experts, capacity 16: expected dropped assignments 11.879\n128 uniform top-1 tokens, 8 experts, capacity 20: expected dropped assignments 2.379\n128 uniform top-1 tokens, 8 experts, capacity 24: expected dropped assignments 0.255\n"
+    },
+    {
+     "block": 17,
+     "status": "pass",
+     "seconds": 0.04,
+     "stdout": "1. SUMMA on a 4x4 grid: max error 1.1e-14; received per device 672 elements = (q-1)/q (nh + hh')/q = 672\n1. t= 4: MLP pair, elements received per device: 1D  100.7 M, 2D  218.1 M (n=h=8192, h'=4h)\n1. t=16: MLP pair, elements received per device: 1D  125.8 M, 2D  163.6 M (n=h=8192, h'=4h)\n1. t=64: MLP pair, elements received per device: 1D  132.1 M, 2D   95.4 M (n=h=8192, h'=4h)\n2. comm/compute 0.13, t=8: sequential 1.130, decomposed and overlapped 1.000 (formula max(T_comp, T_comm + T_comp/t) = 1.000)\n2. comm/compute 0.50, t=8: sequential 1.500, decomposed and overlapped 1.000 (formula max(T_comp, T_comm + T_comp/t) = 1.000)\n2. comm/compute 1.14, t=8: sequential 2.140, decomposed and overlapped 1.265 (formula max(T_comp, T_comm + T_comp/t) = 1.265)\n3. p=4, m=16, (TF,TB,TW)=(1,1,1): 1F1B bubble 0.158 (formula 0.158), ZB-H1 0.059 (formula 0.059); microbatches alive from F to W: 1F1B [4, 3, 2, 1], ZB-H1 [4, 4, 4, 4]\n3. p=8, m=32, (TF,TB,TW)=(1,1,1): 1F1B bubble 0.179 (formula 0.179), ZB-H1 0.068 (formula 0.068); microbatches alive from F to W: 1F1B [8, 7, 6, 5, 4, 3, 2, 1], ZB-H1 [8, 8, 8, 8, 8, 8, 8, 8]\n3. p=8, m=32, (TF,TB,TW)=(1.0,1.2,0.8): 1F1B bubble 0.179 (formula 0.179), ZB-H1 0.093 (formula 0.093); microbatches alive from F to W: 1F1B [8, 7, 6, 5, 4, 3, 2, 1], ZB-H1 [8, 8, 8, 8, 8, 8, 8, 8]\n4. 8 stages: equal layers -> max stage 6.5, utilisation 0.669; optimal partition -> max stage 5.0, utilisation 0.870, items per stage (including embedding and head) [5, 4, 4, 4, 4, 5, 5, 3]\n5. bandwidth-only threshold F b h_kv / (2 BW h) = 1000 tokens per rank (GQA 8:1, 400 TFLOP/s, 50 GB/s)\n5. s= 131072, c= 8: per-rank bytes, ring or all-gather   0.47 GB, Ulysses   0.53 GB\n5. s= 131072, c=32: per-rank bytes, ring or all-gather   0.52 GB, Ulysses   0.15 GB\n5. s=1048576, c=32: per-rank bytes, ring or all-gather   4.16 GB, Ulysses   1.17 GB\n5. packed sequence of 16 documents, 8 ranks, document-causal work: max/mean contiguous 2.28, zigzag 1.70, work-balanced contiguous cuts 1.00\n6. 64 experts, mean load 256: mean of max load 295, mu + sqrt(2 mu ln E) = 302 (1.15 x mean)\n6. 256 experts, mean load 2048: mean of max load 2178, mu + sqrt(2 mu ln E) = 2199 (1.06 x mean)\n6. expert width 2048, 50 GB/s, remote fraction 0.88: all-to-all time / expert compute = 1.71\n6. expert width 2048, 50 GB/s, remote fraction 0.40: all-to-all time / expert compute = 0.78\n6. expert width 2048, 400 GB/s, remote fraction 0.88: all-to-all time / expert compute = 0.21\n7. rules: R x S1 -> S1, S1 x S0 -> P (Partial: all-reduce to R or reduce-scatter to S0), S0 x S1 -> needs all-gather W; Megatron MLP via the rules: error 1.1e-14, reduce-scatter shards match: True\n8. t=4 p= 1 c=1 d=256 FSDP   ckpt=no : m=  4, states   1.1 GB, activations  57.0 GB, exposed DP 0.00 s, step  9.30 s\n8. t=4 p= 2 c=2 d= 64 ZeRO-1 ckpt=no : m= 16, states  36.1 GB, activations  28.5 GB, exposed DP 0.00 s, step  9.88 s\n8. t=8 p= 1 c=1 d=128 FSDP   ckpt=no : m=  8, states   1.1 GB, activations  28.5 GB, exposed DP 0.00 s, step 10.13 s\n8. t=8 p= 1 c=1 d=128 ZeRO-1 ckpt=no : m=  8, states  36.1 GB, activations  28.5 GB, exposed DP 0.00 s, step 10.13 s\n8. t=8 p= 1 c=2 d= 64 ZeRO-1 ckpt=no : m= 16, states  36.1 GB, activations  14.3 GB, exposed DP 0.00 s, step 10.13 s\n8. 110 of 160 candidates fit; e.g. t=2 p=1 c=2 with FSDP fits but exposes 8.3 s of data-parallel traffic per step\n"
+    },
+    {
+     "block": 18,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "as above                      t=4 p=1 c=1 FSDP 9.30 s; t=4 p=2 c=2 ZeRO-1 9.88 s; t=8 p=1 c=1 FSDP 10.13 s\nnetwork 25 GB/s               t=4 p=2 c=2 ZeRO-1 9.88 s; t=8 p=1 c=1 ZeRO-1 10.13 s; t=8 p=1 c=2 ZeRO-1 10.13 s\nnetwork 100 GB/s              t=2 p=1 c=2 FSDP 8.88 s; t=4 p=1 c=1 FSDP 9.30 s; t=4 p=1 c=2 FSDP 9.30 s\nmemory 48 GB                  t=8 p=1 c=1 FSDP 10.13 s; t=4 p=8 c=2 ZeRO-1 10.31 s; t=4 p=16 c=2 ZeRO-1 10.39 s\n256 sequences per step        t=4 p=1 c=1 FSDP 2.32 s; t=8 p=1 c=1 FSDP 2.53 s; t=8 p=1 c=1 ZeRO-1 2.53 s\n32,768 tokens, 256 sequences  t=8 p=1 c=2 FSDP 10.13 s; t=8 p=2 c=2 FSDP 11.40 s; t=2 p=1 c=2 FSDP ckpt 11.84 s\nn =   2048: break-even grid side 17.50;  2D / 1D volume 6.17 3.70 2.06 for t = 4, 16, 64\nn =   8192: break-even grid side  5.50;  2D / 1D volume 2.17 1.30 0.72 for t = 4, 16, 64\nn =  32768: break-even grid side  2.50;  2D / 1D volume 1.17 0.70 0.39 for t = 4, 16, 64\nn = 131072: break-even grid side  1.75;  2D / 1D volume 0.92 0.55 0.31 for t = 4, 16, 64\n"
+    },
+    {
+     "block": 19,
+     "status": "pass",
+     "seconds": 43.35,
+     "stdout": "one process, 1, 4, 8, 16 microbatches: 101.1 105.5 118.5 138.2 ms\nthe same step in 2 and in 4 processes at once: 105.9 and 111.5 ms\nway          ranks  measured ms (range)    model   ratio   with controls  ratio\ndata:1           2     67.6 (60.3-68.5)      54.2    1.25         56.7       1.19\ntensor:1         2     58.2 (57.8-60.5)      53.8    1.08         56.2       1.04\npipeline:4       2     70.1 (69.1-70.7)      63.2    1.11         69.1       1.01\npipeline:8       2     71.4 (70.3-75.8)      56.9    1.26         69.8       1.02\npipeline:16      2     82.3 (82.0-82.3)      53.7    1.53         76.9       1.07\ndata:1           4     42.6 (41.7-42.9)      37.0    1.15         39.6       1.08\ntensor:1         4     39.6 (38.0-40.5)      34.8    1.14         37.4       1.06\npipeline:4       4     51.5 (51.1-54.3)      44.2    1.17         50.9       1.01\npipeline:8       4     50.3 (47.4-52.6)      34.8    1.45         44.9       1.12\npipeline:16      4     52.3 (49.9-56.0)      30.0    1.74         45.3       1.16\nlargest relative difference of a pipeline loss from one process: 9e-08\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "TP MLP error: 1.1368683772161603e-13 (one all-reduce of an n x h tensor)\nrow-parallel A needs communication before GELU; skipping it gives error: 11.155097125841237\nTP attention (heads split) error: 4.263256414560601e-14\nVocabulary-parallel losses and gradients match the dense reference.\np=4 m=8 gpipe      : bubble 0.273 (theory 0.273), max in-flight at stage 0: 8\np=4 m=8 1f1b       : bubble 0.273 (theory 0.273), max in-flight at stage 0: 4\np=4 m=8 interleaved: bubble 0.158 (theory 0.158), max in-flight at stage 0: 16 chunk-microbatches\np=8 m=32 gpipe      : bubble 0.179 (theory 0.179), max in-flight at stage 0: 32\np=8 m=32 1f1b       : bubble 0.179 (theory 0.179), max in-flight at stage 0: 8\np=8 m=32 interleaved: bubble 0.099 (theory 0.099), max in-flight at stage 0: 64 chunk-microbatches\nring attention error: 7.216449660063518e-16 | unmasked pairs per rank, zigzag: [520, 520, 520, 520] contiguous: [136, 392, 648, 904]\nexpert loads [483, 565, 717, 888, 1088, 1233, 1470, 1748] (capacity 1280): 658 of 8192 assignments dropped; 75% of assignments cross devices\n"
+    },
+    {
+     "block": 21,
+     "status": "pass",
+     "seconds": 0.0,
      "stdout": "Q1 activation 67 MB, per all-reduce 117 MB, 0.26 ms; four: 1.04 ms; compute per layer per GPU 6.18 ms\nQ2 reduce-scatter + all-gather vs all-reduce: 0.0\nQ3 p=8, m=32, v=1: bubble 0.179\nQ3 p=8, m=128, v=1: bubble 0.052\nQ3 p=8, m=32, v=4: bubble 0.052\nQ5 column/row split error: 1.0658141036401503e-14  GELU applied before the reduction differs by: 6.314\n"
+    },
+    {
+     "block": 22,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": ": per-rank bytes, ring or all-gather   4.16 GB, Ulysses   1.17 GB\n5. packed sequence of 16 documents, 8 ranks, document-causal work: max/mean contiguous 2.28, zigzag 1.70, work-balanced contiguous cuts 1.00\n6. 64 experts, mean load 256: mean of max load 295, mu + sqrt(2 mu ln E) = 302 (1.15 x mean)\n6. 256 experts, mean load 2048: mean of max load 2178, mu + sqrt(2 mu ln E) = 2199 (1.06 x mean)\n6. expert width 2048, 50 GB/s, remote fraction 0.88: all-to-all time / expert compute = 1.71\n6. expert width 2048, 50 GB/s, remote fraction 0.40: all-to-all time / expert compute = 0.78\n6. expert width 2048, 400 GB/s, remote fraction 0.88: all-to-all time / expert compute = 0.21\n7. rules: R x S1 -> S1, S1 x S0 -> P (Partial: all-reduce to R or reduce-scatter to S0), S0 x S1 -> needs all-gather W; Megatron MLP via the rules: error 1.1e-14, reduce-scatter shards match: True\n8. t=4 p= 1 c=1 d=256 FSDP   ckpt=no : m=  4, states   1.1 GB, activations  57.0 GB, exposed DP 0.00 s, step  9.30 s\n8. t=4 p= 2 c=2 d= 64 ZeRO-1 ckpt=no : m= 16, states  36.1 GB, activations  28.5 GB, exposed DP 0.00 s, step  9.88 s\n8. t=8 p= 1 c=1 d=128 FSDP   ckpt=no : m=  8, states   1.1 GB, activations  28.5 GB, exposed DP 0.00 s, step 10.13 s\n8. t=8 p= 1 c=1 d=128 ZeRO-1 ckpt=no : m=  8, states  36.1 GB, activations  28.5 GB, exposed DP 0.00 s, step 10.13 s\n8. t=8 p= 1 c=2 d= 64 ZeRO-1 ckpt=no : m= 16, states  36.1 GB, activations  14.3 GB, exposed DP 0.00 s, step 10.13 s\n8. 110 of 160 candidates fit; e.g. t=2 p=1 c=2 with FSDP fits but exposes 8.3 s of data-parallel traffic per step\nTP MLP error: 1.1368683772161603e-13 (one all-reduce of an n x h tensor)\nrow-parallel A needs communication before GELU; skipping it gives error: 11.155097125841237\nTP attention (heads split) error: 4.263256414560601e-14\nVocabulary-parallel losses and gradients match the dense reference.\np=4 m=8 gpipe      : bubble 0.273 (theory 0.273), max in-flight at stage 0: 8\np=4 m=8 1f1b       : bubble 0.273 (theory 0.273), max in-flight at stage 0: 4\np=4 m=8 interleaved: bubble 0.158 (theory 0.158), max in-flight at stage 0: 16 chunk-microbatches\np=8 m=32 gpipe      : bubble 0.179 (theory 0.179), max in-flight at stage 0: 32\np=8 m=32 1f1b       : bubble 0.179 (theory 0.179), max in-flight at stage 0: 8\np=8 m=32 interleaved: bubble 0.099 (theory 0.099), max in-flight at stage 0: 64 chunk-microbatches\nring attention error: 7.216449660063518e-16 | unmasked pairs per rank, zigzag: [520, 520, 520, 520] contiguous: [136, 392, 648, 904]\nexpert loads [483, 565, 717, 888, 1088, 1233, 1470, 1748] (capacity 1280): 658 of 8192 assignments dropped; 75% of assignments cross devices\nQ1 activation 67 MB, per all-reduce 117 MB, 0.26 ms; four: 1.04 ms; compute per layer per GPU 6.18 ms\nQ2 reduce-scatter + all-gather vs all-reduce: 0.0\nQ3 p=8, m=32, v=1: bubble 0.179\nQ3 p=8, m=128, v=1: bubble 0.052\nQ3 p=8, m=32, v=4: bubble 0.052\nQ5 column/row split error: 1.0658141036401503e-14  GELU applied before the reduction differs by: 6.314\n",
+   "stdout_tail": "P 10.13 s; t=8 p=2 c=2 FSDP 11.40 s; t=2 p=1 c=2 FSDP ckpt 11.84 s\nn =   2048: break-even grid side 17.50;  2D / 1D volume 6.17 3.70 2.06 for t = 4, 16, 64\nn =   8192: break-even grid side  5.50;  2D / 1D volume 2.17 1.30 0.72 for t = 4, 16, 64\nn =  32768: break-even grid side  2.50;  2D / 1D volume 1.17 0.70 0.39 for t = 4, 16, 64\nn = 131072: break-even grid side  1.75;  2D / 1D volume 0.92 0.55 0.31 for t = 4, 16, 64\none process, 1, 4, 8, 16 microbatches: 101.1 105.5 118.5 138.2 ms\nthe same step in 2 and in 4 processes at once: 105.9 and 111.5 ms\nway          ranks  measured ms (range)    model   ratio   with controls  ratio\ndata:1           2     67.6 (60.3-68.5)      54.2    1.25         56.7       1.19\ntensor:1         2     58.2 (57.8-60.5)      53.8    1.08         56.2       1.04\npipeline:4       2     70.1 (69.1-70.7)      63.2    1.11         69.1       1.01\npipeline:8       2     71.4 (70.3-75.8)      56.9    1.26         69.8       1.02\npipeline:16      2     82.3 (82.0-82.3)      53.7    1.53         76.9       1.07\ndata:1           4     42.6 (41.7-42.9)      37.0    1.15         39.6       1.08\ntensor:1         4     39.6 (38.0-40.5)      34.8    1.14         37.4       1.06\npipeline:4       4     51.5 (51.1-54.3)      44.2    1.17         50.9       1.01\npipeline:8       4     50.3 (47.4-52.6)      34.8    1.45         44.9       1.12\npipeline:16      4     52.3 (49.9-56.0)      30.0    1.74         45.3       1.16\nlargest relative difference of a pipeline loss from one process: 9e-08\nTP MLP error: 1.1368683772161603e-13 (one all-reduce of an n x h tensor)\nrow-parallel A needs communication before GELU; skipping it gives error: 11.155097125841237\nTP attention (heads split) error: 4.263256414560601e-14\nVocabulary-parallel losses and gradients match the dense reference.\np=4 m=8 gpipe      : bubble 0.273 (theory 0.273), max in-flight at stage 0: 8\np=4 m=8 1f1b       : bubble 0.273 (theory 0.273), max in-flight at stage 0: 4\np=4 m=8 interleaved: bubble 0.158 (theory 0.158), max in-flight at stage 0: 16 chunk-microbatches\np=8 m=32 gpipe      : bubble 0.179 (theory 0.179), max in-flight at stage 0: 32\np=8 m=32 1f1b       : bubble 0.179 (theory 0.179), max in-flight at stage 0: 8\np=8 m=32 interleaved: bubble 0.099 (theory 0.099), max in-flight at stage 0: 64 chunk-microbatches\nring attention error: 7.216449660063518e-16 | unmasked pairs per rank, zigzag: [520, 520, 520, 520] contiguous: [136, 392, 648, 904]\nexpert loads [483, 565, 717, 888, 1088, 1233, 1470, 1748] (capacity 1280): 658 of 8192 assignments dropped; 75% of assignments cross devices\nQ1 activation 67 MB, per all-reduce 117 MB, 0.26 ms; four: 1.04 ms; compute per layer per GPU 6.18 ms\nQ2 reduce-scatter + all-gather vs all-reduce: 0.0\nQ3 p=8, m=32, v=1: bubble 0.179\nQ3 p=8, m=128, v=1: bubble 0.052\nQ3 p=8, m=32, v=4: bubble 0.052\nQ5 column/row split error: 1.0658141036401503e-14  GELU applied before the reduction differs by: 6.314\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },
