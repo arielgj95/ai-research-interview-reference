@@ -4903,46 +4903,134 @@
  },
  {
   "file": "chapters/41-data-parallelism-zero-fsdp.md",
-  "python_fences": 5,
+  "python_fences": 20,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "6155e5b46592b1dbc6ba406f1986d0c9dbbbb26ca85a8663da4fddbbe5093415",
+  "python_code_sha256": "a6d1f6edd4d7b9c2779c8dc8d0e598d35ed36d22e5a0c416bd8c71a2a29f430c",
   "execution": {
    "status": "pass",
-   "seconds": 1.4,
+   "seconds": 80.2,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
-     "seconds": 0.99,
-     "stdout": "1. N=8: 1 MB ring 0.140 ms, tree 0.110 ms; 1 GB ring 70.1 ms, tree 80.0 ms; crossover 4.0 MB\n1. N=1024: 1 MB ring 10.310 ms, tree 0.180 ms; 1 GB ring 90.2 ms, tree 80.1 ms; crossover 129664.0 MB\n2. 2 GB gradient, 8 GPUs x 16 nodes: flat ring 159 ms, hierarchical 30 ms\n3. B=  4: measured decrease 0.1215, predicted 0.1228 (B_noise = 30.5)\n3. B= 32: measured decrease 0.5393, predicted 0.5420 (B_noise = 30.5)\n3. B=256: measured decrease 0.9449, predicted 0.9457 (B_noise = 30.5)\n4. Adam first-step ratio (summed / averaged) with eps 1e-8: 1.0009; with eps 1e-4: 4.36\n5. global clip norm 1.000; average of locally clipped 0.512; cosine 0.584\n6. median relative error of a 64-rank sum: bf16 accumulation 5.11e-03, fp32 7.84e-08, single bf16 rounding 1.38e-03\n7. tokens per GPU to hide communication: DDP 4000, FSDP (ZeRO-3) 6000\n8. sharded states 17.5 GB, one gathered block 1.75 GB, peak model-state memory 22.8 GB\n9. N=   8: expected slowest-rank time 1.071 x mean (asymptotic 1 + 0.05 sqrt(2 ln N) = 1.102)\n9. N=  64: expected slowest-rank time 1.117 x mean (asymptotic 1 + 0.05 sqrt(2 ln N) = 1.144)\n9. N=1024: expected slowest-rank time 1.162 x mean (asymptotic 1 + 0.05 sqrt(2 ln N) = 1.186)\n"
+     "seconds": 0.05,
+     "stdout": "one machine: loss 2.625 gradients [-2. -1. -2. -1.] [ 1. -1.  2. -2.]\nloss after the step: 1.7162\nrank 0: gradient of layer 2 = [ 0.  0.  2. -1.]\nrank 1: gradient of layer 2 = [ 3. -2.  3. -2.]\nrank 2: gradient of layer 2 = [ 0. -1.  0. -2.]\nrank 3: gradient of layer 2 = [ 1. -1.  3. -3.]\nstart                                  live  24 B   sent so far   0 B\ngather W1                              live  40 B   sent so far  12 B\nforward 1 done, free W1                live  24 B   sent so far  12 B\ngather W2                              live  40 B   sent so far  24 B\nforward 2 done, free W2                live  24 B   sent so far  24 B\ngather W2 again                        live  40 B   sent so far  36 B\nfull local gradient of W2              live  56 B   sent so far  36 B\nreduce-scatter: my part                live  60 B   sent so far  48 B\nfree W2 and its full gradient          live  28 B   sent so far  48 B\ngather W1 again                        live  44 B   sent so far  60 B\nfull local gradient of W1              live  60 B   sent so far  60 B\nreduce-scatter: my part                live  64 B   sent so far  72 B\nfree W1 and its full gradient          live  32 B   sent so far  72 B\nupdate my numbers                      live  32 B   sent so far  72 B\npeak 64 B; a full copy of all states needs 128 B\n"
     },
     {
      "block": 2,
+     "status": "pass",
+     "seconds": 0.6,
+     "stdout": "drop_last False -> [[0, 2, 4], [1, 3, 0]]\ndrop_last True -> [[0, 2], [1, 3]]\naccuracy: true 0.200, with the repeated example 0.333\nrank 0, two epochs without set_epoch: [4, 7, 2, 1] [4, 7, 2, 1] with: [5, 2, 7, 1]\none batch: [-1.07, -0.53, 0.0, 1.6] | two ranks: [-1.0, 1.0, -1.0, 1.0]\nfrom sums: 5.0 14.0 | average of the local variances: 5.0\n"
+    },
+    {
+     "block": 3,
+     "status": "pass",
+     "seconds": 1.19,
+     "stdout": "rank 0 of 4: all-reduce [4.0, -4.0, 8.0, -8.0] | reduce-scatter [4.0] | all-gather [4.0, -4.0, 8.0, -8.0] | broadcast [3.0, -2.0, 3.0, -2.0]\nrank 1 of 4: all-reduce [4.0, -4.0, 8.0, -8.0] | reduce-scatter [-4.0] | all-gather [4.0, -4.0, 8.0, -8.0] | broadcast [3.0, -2.0, 3.0, -2.0]\nrank 2 of 4: all-reduce [4.0, -4.0, 8.0, -8.0] | reduce-scatter [8.0] | all-gather [4.0, -4.0, 8.0, -8.0] | broadcast [3.0, -2.0, 3.0, -2.0]\nrank 3 of 4: all-reduce [4.0, -4.0, 8.0, -8.0] | reduce-scatter [-8.0] | all-gather [4.0, -4.0, 8.0, -8.0] | broadcast [3.0, -2.0, 3.0, -2.0] \nexit codes [0, 0, 0, 0]\n"
+    },
+    {
+     "block": 4,
+     "status": "pass",
+     "seconds": 1.69,
+     "stdout": "3 buckets | largest difference to one process: MiniDDP 3e-17, DDP 3e-17, MiniDDP with accumulation 3e-17 [0, 0, 0, 0]\n"
+    },
+    {
+     "block": 5,
+     "status": "pass",
+     "seconds": 0.09,
+     "stdout": "2 ranks: 2 messages, 2(N-1) = 2\n3 ranks: 4 messages, 2(N-1) = 4\n4 ranks: 6 messages, 2(N-1) = 6\n"
+    },
+    {
+     "block": 6,
      "status": "pass",
      "seconds": 0.0,
      "stdout": ""
     },
     {
-     "block": 3,
+     "block": 7,
+     "status": "pass",
+     "seconds": 29.18,
+     "stdout": "from two ranks: alpha = 46 us, 1/beta = 5.78 GB/s\nbytes         N=2: ms (range)  ring   N=4: ms (range)  ring   N=8: ms (range)  ring   N=16: ms (range)  ring\n       16    0.119 (0.117-0.123)  0.092   0.246 (0.235-0.251)  0.276   0.482 (0.463-0.491)  0.645   0.911 (0.897-0.966)  1.382\n       64    0.116 (0.075-0.122)  0.092   0.326 (0.287-0.351)  0.276   0.831 (0.827-0.854)  0.645   1.419 (1.388-1.485)  1.382\n      256    0.110 (0.070-0.114)  0.092   0.293 (0.291-0.306)  0.277   0.846 (0.834-0.850)  0.645   2.197 (2.161-2.215)  1.382\n     1024    0.069 (0.068-0.113)  0.092   0.344 (0.206-0.348)  0.277   0.842 (0.829-0.868)  0.645   2.178 (2.174-2.180)  1.383\n     4096    0.107 (0.066-0.122)  0.093   0.311 (0.231-0.315)  0.278   0.846 (0.837-0.848)  0.646   2.181 (2.161-2.204)  1.384\n    16384    0.076 (0.070-0.114)  0.095   0.343 (0.289-0.346)  0.281   0.867 (0.838-0.874)  0.650   2.207 (2.201-2.241)  1.388\n    65536    0.119 (0.079-0.137)  0.103   0.355 (0.348-0.365)  0.293   0.887 (0.876-0.898)  0.665   2.257 (2.254-2.294)  1.404\n   262144    0.186 (0.118-0.187)  0.138   0.411 (0.388-0.432)  0.344   0.993 (0.989-1.023)  0.724   2.407 (2.403-2.427)  1.467\n  1048576    0.241 (0.236-0.465)  0.274   0.770 (0.605-0.826)  0.549   1.443 (1.423-1.548)  0.963   3.168 (3.006-3.194)  1.722\n  4194304    0.733 (0.721-1.104)  0.818   2.226 (2.115-2.321)  1.365   3.814 (3.744-3.906)  1.915   6.454 (6.439-6.583)  2.743\n 16777216    3.692 (3.479-4.103)  2.995   8.145 (8.120-9.455)  4.631  18.838 (18.805-18.990)  5.726  36.184 (35.926-36.187)  6.826\nN=2: 16 MiB, bytes sent per rank and second 4.54 GB/s, all ranks together 9.1 GB/s\nN=4: 16 MiB, bytes sent per rank and second 3.09 GB/s, all ranks together 12.4 GB/s\nN=8: 16 MiB, bytes sent per rank and second 1.56 GB/s, all ranks together 12.5 GB/s\nN=16: 16 MiB, bytes sent per rank and second 0.87 GB/s, all ranks together 13.9 GB/s\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 1.79,
+     "stdout": "323 parameters, padded to 324; this rank keeps 162 numbers of Adam instead of 646\nlargest difference to one process after 10 steps: 1e-16; ring traffic 486 numbers per step [0, 0, 0, 0]\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 4.31,
+     "stdout": "weights kept after the forward pass: False {'_allgather_base_': 7, '_reduce_scatter_base_': 4}\nweights kept after the forward pass: True {'_allgather_base_': 4, '_reduce_scatter_base_': 4}\nonly sums: False | gradient / correct gradient [4.0, 4.0, 4.0]\nonly sums: True | gradient / correct gradient [1.0, 1.0, 1.0]\nrank 0: weight (6, 6), here (2, 6), (Shard(dim=0),)\n4 ranks, save: difference to one process after 6 steps 3e-08\nrank 1: weight (6, 6), here (2, 6), (Shard(dim=0),)\nrank 2: weight (6, 6), here (2, 6), (Shard(dim=0),)\nrank 3: weight (6, 6), here (0, 6), (Shard(dim=0),) [0, 0, 0, 0]\n2 ranks, load: difference to one process after 6 steps 3e-08 [0, 0]\nfiles: ['.metadata', '__0_0.distcp', '__1_0.distcp', '__2_0.distcp', '__3_0.distcp']\n"
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "1.5B parameters, 64 GPUs, 8,192 tokens each\n   DDP                states    24.0 GB, with activations    25.6 GB: fits    step  0.492 s, efficiency 1.00\n   ZeRO-1             states     6.3 GB, with activations     7.9 GB: fits    step  0.513 s, efficiency 0.96\n   ZeRO-2             states     3.3 GB, with activations     5.0 GB: fits    step  0.513 s, efficiency 0.96\n   HSDP, groups of 8  states     3.2 GB, with activations     4.8 GB: fits    step  0.492 s, efficiency 1.00\n   HSDP, groups of 32 states     0.9 GB, with activations     2.6 GB: fits    step  0.492 s, efficiency 1.00\n   FSDP over all      states     0.6 GB, with activations     2.2 GB: fits    step  0.492 s, efficiency 1.00\n8B parameters, 64 GPUs, 8,192 tokens each\n   DDP                states   128.0 GB, with activations   131.7 GB: too big step  2.621 s, efficiency 1.00\n   ZeRO-1             states    33.5 GB, with activations    37.2 GB: fits    step  2.738 s, efficiency 0.96\n   ZeRO-2             states    17.8 GB, with activations    21.4 GB: fits    step  2.738 s, efficiency 0.96\n   HSDP, groups of 8  states    17.5 GB, with activations    21.2 GB: fits    step  2.621 s, efficiency 1.00\n   HSDP, groups of 32 states     5.5 GB, with activations     9.2 GB: fits    step  2.621 s, efficiency 1.00\n   FSDP over all      states     3.5 GB, with activations     7.2 GB: fits    step  2.621 s, efficiency 1.00\n8B parameters, 64 GPUs, 512 tokens each\n   DDP                states   128.0 GB, with activations   128.2 GB: too big step  0.274 s, efficiency 0.60\n   ZeRO-1             states    33.5 GB, with activations    33.7 GB: fits    step  0.281 s, efficiency 0.58\n   ZeRO-2             states    17.8 GB, with activations    18.0 GB: fits    step  0.281 s, efficiency 0.58\n   HSDP, groups of 8  states    17.5 GB, with activations    17.7 GB: fits    step  0.280 s, efficiency 0.59\n   HSDP, groups of 32 states     5.5 GB, with activations     5.7 GB: fits    step  0.340 s, efficiency 0.48\n   FSDP over all      states     3.5 GB, with activations     3.7 GB: fits    step  0.350 s, efficiency 0.47\n70B parameters, 256 GPUs, 8,192 tokens each\n   DDP                states  1120.0 GB, with activations  1133.9 GB: too big step 22.938 s, efficiency 1.00\n   ZeRO-1             states   283.3 GB, with activations   297.2 GB: too big step 24.024 s, efficiency 0.95\n   ZeRO-2             states   143.8 GB, with activations   157.8 GB: too big step 24.024 s, efficiency 0.95\n   HSDP, groups of 8  states   145.2 GB, with activations   159.2 GB: too big step 22.938 s, efficiency 1.00\n   HSDP, groups of 32 states    40.2 GB, with activations    54.2 GB: fits    step 22.938 s, efficiency 1.00\n   FSDP over all      states     9.6 GB, with activations    23.6 GB: fits    step 22.938 s, efficiency 1.00\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "true value 120\nfrom one step each: median 123, middle 80 % from 100 to 151\nlengths averaged over 200 steps first: 122\nwrong, with the length of a rank's gradient as the signal: 25\n"
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.29,
+     "stdout": "1. N=8: 1 MB ring 0.140 ms, tree 0.110 ms; 1 GB ring 70.1 ms, tree 80.0 ms; crossover 4.0 MB\n1. N=1024: 1 MB ring 10.310 ms, tree 0.180 ms; 1 GB ring 90.2 ms, tree 80.1 ms; crossover 129664.0 MB\n2. 2 GB gradient, 8 GPUs x 16 nodes: flat ring 159 ms, hierarchical 30 ms\n3. B=  4: measured decrease 0.1215, predicted 0.1228 (B_noise = 30.5)\n3. B= 32: measured decrease 0.5393, predicted 0.5420 (B_noise = 30.5)\n3. B=256: measured decrease 0.9449, predicted 0.9457 (B_noise = 30.5)\n4. Adam first-step ratio (summed / averaged) with eps 1e-8: 1.0009; with eps 1e-4: 4.36\n5. global clip norm 1.000; average of locally clipped 0.512; cosine 0.584\n6. median relative error of a 64-rank sum: bf16 accumulation 5.11e-03, fp32 7.84e-08, single bf16 rounding 1.38e-03\n7. tokens per GPU to hide communication: DDP 4000, FSDP (ZeRO-3) 6000\n8. sharded states 17.5 GB, one gathered block 1.75 GB, peak model-state memory 22.8 GB\n9. N=   8: expected slowest-rank time 1.071 x mean (asymptotic 1 + 0.05 sqrt(2 ln N) = 1.102)\n9. N=  64: expected slowest-rank time 1.117 x mean (asymptotic 1 + 0.05 sqrt(2 ln N) = 1.144)\n9. N=1024: expected slowest-rank time 1.162 x mean (asymptotic 1 + 0.05 sqrt(2 ln N) = 1.186)\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 18.95,
+     "stdout": "method; MB sent per worker | mixed data: rate, loss, errors | sorted data\nevery step, all numbers           8.10 |   0.3 0.096+-0.002  2.7% |   0.3 0.097+-0.002  2.6%\nbatch 8x larger, 1/8 updates      1.01 |   1.0 0.125+-0.005  3.2% |   0.3 0.127+-0.002  3.7%\nbatch 32x larger, 1/32 updates    0.25 |   1.0 0.179+-0.004  5.6% |   1.0 0.181+-0.003  5.8%\ntop 1%, rest thrown away          0.65 |   0.3 0.170+-0.004  4.7% |   0.1 0.210+-0.005  6.0%\ntop 1%, rest remembered           0.65 |  0.03 0.149+-0.003  4.2% |  0.03 0.138+-0.001  3.8%\n8 local steps                     1.01 |   0.1 0.098+-0.002  2.9% |   0.1 0.142+-0.002  4.1%\n32 local steps                    0.25 |   0.1 0.099+-0.002  2.9% |   0.1 0.379+-0.027 12.3%\n32 local steps, outer momentum    0.25 |  0.01 0.142+-0.003  4.1% |  0.03 0.173+-0.003  5.0%\n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "cosine between the update of the matrix and of 4 row blocks: 0.81\nan elementwise rule (sign) does not notice the cut: True\n32 layers on   8 ranks: busiest rank 1.00 x mean work, 1.00 x mean memory, 0 ranks without a matrix\n32 layers on  64 ranks: busiest rank 1.11 x mean work, 1.08 x mean memory, 0 ranks without a matrix\n32 layers on 512 ranks: busiest rank 4.44 x mean work, 4.31 x mean memory, 288 ranks without a matrix\n"
+    },
+    {
+     "block": 15,
      "status": "pass",
      "seconds": 0.04,
      "stdout": "1. N=   8, n=  1e+03 B: ring 0.070, recursive doubling 0.015, halving-doubling 0.030, double binary tree 0.030 ms; best recursive doubling; lower bound 0.015 ms\n1. N=   8, n=  1e+06 B: ring 0.140, recursive doubling 0.135, halving-doubling 0.100, double binary tree 0.110 ms; best halving-doubling; lower bound 0.070 ms\n1. N=   8, n=  1e+09 B: ring 70.070, recursive doubling 120.015, halving-doubling 70.030, double binary tree 80.030 ms; best halving-doubling; lower bound 70.000 ms\n1. N=  64, n=  1e+03 B: ring 0.630, recursive doubling 0.030, halving-doubling 0.060, double binary tree 0.060 ms; best recursive doubling; lower bound 0.030 ms\n1. N=  64, n=  1e+06 B: ring 0.709, recursive doubling 0.270, halving-doubling 0.139, double binary tree 0.140 ms; best halving-doubling; lower bound 0.079 ms\n1. N=  64, n=  1e+09 B: ring 79.380, recursive doubling 240.030, halving-doubling 78.810, double binary tree 80.060 ms; best halving-doubling; lower bound 78.750 ms\n1. N=1024, n=  1e+03 B: ring 10.230, recursive doubling 0.050, halving-doubling 0.100, double binary tree 0.100 ms; best recursive doubling; lower bound 0.050 ms\n1. N=1024, n=  1e+06 B: ring 10.310, recursive doubling 0.450, halving-doubling 0.180, double binary tree 0.180 ms; best halving-doubling; lower bound 0.080 ms\n1. N=1024, n=  1e+09 B: ring 90.152, recursive doubling 400.050, halving-doubling 80.022, double binary tree 80.100 ms; best halving-doubling; lower bound 79.922 ms\n2. halving-doubling all-reduce, N=8: correct True, 6 steps (2 log2 N = 6), elements sent per rank 14000 (2(N-1)/N n = 14000)\n3. Bruck all-to-all, N= 8: correct True, 3 steps (ceil log2 N = 3), blocks sent per rank 12.0 (direct exchange: 7 messages of 1 block)\n3. Bruck all-to-all, N= 6: correct True, 3 steps (ceil log2 N = 3), blocks sent per rank 7.0 (direct exchange: 5 messages of 1 block)\n3. Bruck all-to-all, N=13: correct True, 4 steps (ceil log2 N = 4), blocks sent per rank 22.0 (direct exchange: 12 messages of 1 block)\n4. N=8: ring bytes per rank 2(N-1)/N n = 1.75 n; switch reduction n in + n out -> bandwidth term 1.75x smaller\n4. N=72: ring bytes per rank 2(N-1)/N n = 1.97 n; switch reduction n in + n out -> bandwidth term 1.97x smaller\n5. bucket      1 MB: exposed communication  1217.6 ms\n5. bucket     10 MB: exposed communication    84.5 ms\n5. bucket     25 MB: exposed communication    10.4 ms\n5. bucket    100 MB: exposed communication     8.5 ms\n5. bucket    250 MB: exposed communication    20.3 ms\n5. bucket   1000 MB: exposed communication    79.4 ms\n5. simulated optimum 31 MB (3.1 ms exposed); analytic b* = alpha_eff / (T/G - c) = 29.6 MB with exposed alpha_eff + b* c = 3.0 ms; total communication 158 ms vs backward 200 ms\n6. cross-node volume: ZeRO-3 3.00 M, ZeRO++ 0.75 M (INT8 weights, intra-node secondary copy, INT4 hierarchical gradients)\n7. 4096x4096 matrix, 4e+06 tokens per step: Newton-Schulz FLOPs / training FLOPs = 0.0051\n7. 4096x14336 matrix, 4e+06 tokens per step: Newton-Schulz FLOPs / training FLOPs = 0.0039\n7. 8192x28672 matrix, 2e+07 tokens per step: Newton-Schulz FLOPs / training FLOPs = 0.0020\n"
     },
     {
-     "block": 4,
+     "block": 16,
+     "status": "pass",
+     "seconds": 21.65,
+     "stdout": "A. rank 2 skips an all-reduce\nrank 0: error: waiting 3000ms for recv operation to complete after 3 s\nrank 1: error: waiting 3000ms for recv operation to complete after 3 s\nrank 2: finished after 0 s\nrank 3: error: waiting 3000ms for send operation to complete after 3 s\nB. the same with a barrier that takes attendance\n[Rank 0]: Ranks 2 failed to pass monitoredBarrier in 2000 ms\nC. two ranks, different order, checks switched on\nrank 0: Detected mismatch between collectives on ranks. Rank 0 is running collective: CollectiveFingerPrint(SequenceNumber=0, OpType=ALL\nrank 1: Detected mismatch between collectives on ranks. Rank 1 is running collective: CollectiveFingerPrint(SequenceNumber=0, OpType=BRO\nD. the same without checks\n\nSTOPPED AFTER THE TIME LIMIT\nrank 1: [/pytorch/third_party/gloo/gloo/transport/tcp/pair.cc:544] Connection closed by peer [127.0.0.1]:63149\n\nSTOPPED AFTER THE TIME LIMIT\n"
+    },
+    {
+     "block": 17,
      "status": "pass",
      "seconds": 0.1,
      "stdout": "ring all-reduce correct: True | elements sent per rank 14000 vs 2(N-1)/N*n = 14000\nzero1: max |param - DDP| = 0.0e+00; optimizer elems/rank 4275 vs DDP 17100; elements sent per step 8550 vs DDP 8550\nzero3: max |param - DDP| = 0.0e+00; optimizer elems/rank 4275 vs DDP 17100; elements sent per step 8550 vs DDP 8550\nZeRO-3 would add one more all-gather in backward: 12825 elements per step per rank (1.5x DDP)\ninter-node 200 Gb/s: T_loc >= 4,000 tokens per GPU per step\nNVLink 300 GB/s: T_loc >= 333 tokens per GPU per step\nH100-class, 400 Gb/s: T_loc >= 5,333 tokens per GPU per step\n"
     },
     {
-     "block": 5,
+     "block": 18,
+     "status": "fragment"
+    },
+    {
+     "block": 19,
      "status": "pass",
      "seconds": 0.07,
      "stdout": "Q1 NVLink ring over 8 GPUs: 54 ms; inter-node stage over 64 nodes: 69 ms\nQ2 ring latency term 10.23 ms, tree latency term 0.10 ms\nQ3 ring all-reduce error: 4.440892098500626e-16  elements sent per rank / n: 1.5  2(p-1)/p = 1.5\nQ3 ZeRO-3 vs DDP traffic: 1.5\nQ6 error feedback=False: w[3] after 5000 steps = 0.9752 (optimum 0)\nQ6 error feedback=True: w[3] after 5000 steps = 0.0069 (optimum 0)\n"
+    },
+    {
+     "block": 20,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
     }
    ],
-   "fragments": 0,
-   "stdout_tail": " ms; best recursive doubling; lower bound 0.050 ms\n1. N=1024, n=  1e+06 B: ring 10.310, recursive doubling 0.450, halving-doubling 0.180, double binary tree 0.180 ms; best halving-doubling; lower bound 0.080 ms\n1. N=1024, n=  1e+09 B: ring 90.152, recursive doubling 400.050, halving-doubling 80.022, double binary tree 80.100 ms; best halving-doubling; lower bound 79.922 ms\n2. halving-doubling all-reduce, N=8: correct True, 6 steps (2 log2 N = 6), elements sent per rank 14000 (2(N-1)/N n = 14000)\n3. Bruck all-to-all, N= 8: correct True, 3 steps (ceil log2 N = 3), blocks sent per rank 12.0 (direct exchange: 7 messages of 1 block)\n3. Bruck all-to-all, N= 6: correct True, 3 steps (ceil log2 N = 3), blocks sent per rank 7.0 (direct exchange: 5 messages of 1 block)\n3. Bruck all-to-all, N=13: correct True, 4 steps (ceil log2 N = 4), blocks sent per rank 22.0 (direct exchange: 12 messages of 1 block)\n4. N=8: ring bytes per rank 2(N-1)/N n = 1.75 n; switch reduction n in + n out -> bandwidth term 1.75x smaller\n4. N=72: ring bytes per rank 2(N-1)/N n = 1.97 n; switch reduction n in + n out -> bandwidth term 1.97x smaller\n5. bucket      1 MB: exposed communication  1217.6 ms\n5. bucket     10 MB: exposed communication    84.5 ms\n5. bucket     25 MB: exposed communication    10.4 ms\n5. bucket    100 MB: exposed communication     8.5 ms\n5. bucket    250 MB: exposed communication    20.3 ms\n5. bucket   1000 MB: exposed communication    79.4 ms\n5. simulated optimum 31 MB (3.1 ms exposed); analytic b* = alpha_eff / (T/G - c) = 29.6 MB with exposed alpha_eff + b* c = 3.0 ms; total communication 158 ms vs backward 200 ms\n6. cross-node volume: ZeRO-3 3.00 M, ZeRO++ 0.75 M (INT8 weights, intra-node secondary copy, INT4 hierarchical gradients)\n7. 4096x4096 matrix, 4e+06 tokens per step: Newton-Schulz FLOPs / training FLOPs = 0.0051\n7. 4096x14336 matrix, 4e+06 tokens per step: Newton-Schulz FLOPs / training FLOPs = 0.0039\n7. 8192x28672 matrix, 2e+07 tokens per step: Newton-Schulz FLOPs / training FLOPs = 0.0020\nring all-reduce correct: True | elements sent per rank 14000 vs 2(N-1)/N*n = 14000\nzero1: max |param - DDP| = 0.0e+00; optimizer elems/rank 4275 vs DDP 17100; elements sent per step 8550 vs DDP 8550\nzero3: max |param - DDP| = 0.0e+00; optimizer elems/rank 4275 vs DDP 17100; elements sent per step 8550 vs DDP 8550\nZeRO-3 would add one more all-gather in backward: 12825 elements per step per rank (1.5x DDP)\ninter-node 200 Gb/s: T_loc >= 4,000 tokens per GPU per step\nNVLink 300 GB/s: T_loc >= 333 tokens per GPU per step\nH100-class, 400 Gb/s: T_loc >= 5,333 tokens per GPU per step\nQ1 NVLink ring over 8 GPUs: 54 ms; inter-node stage over 64 nodes: 69 ms\nQ2 ring latency term 10.23 ms, tree latency term 0.10 ms\nQ3 ring all-reduce error: 4.440892098500626e-16  elements sent per rank / n: 1.5  2(p-1)/p = 1.5\nQ3 ZeRO-3 vs DDP traffic: 1.5\nQ6 error feedback=False: w[3] after 5000 steps = 0.9752 (optimum 0)\nQ6 error feedback=True: w[3] after 5000 steps = 0.0069 (optimum 0)\n",
+   "fragments": 1,
+   "stdout_tail": "75 n; switch reduction n in + n out -> bandwidth term 1.75x smaller\n4. N=72: ring bytes per rank 2(N-1)/N n = 1.97 n; switch reduction n in + n out -> bandwidth term 1.97x smaller\n5. bucket      1 MB: exposed communication  1217.6 ms\n5. bucket     10 MB: exposed communication    84.5 ms\n5. bucket     25 MB: exposed communication    10.4 ms\n5. bucket    100 MB: exposed communication     8.5 ms\n5. bucket    250 MB: exposed communication    20.3 ms\n5. bucket   1000 MB: exposed communication    79.4 ms\n5. simulated optimum 31 MB (3.1 ms exposed); analytic b* = alpha_eff / (T/G - c) = 29.6 MB with exposed alpha_eff + b* c = 3.0 ms; total communication 158 ms vs backward 200 ms\n6. cross-node volume: ZeRO-3 3.00 M, ZeRO++ 0.75 M (INT8 weights, intra-node secondary copy, INT4 hierarchical gradients)\n7. 4096x4096 matrix, 4e+06 tokens per step: Newton-Schulz FLOPs / training FLOPs = 0.0051\n7. 4096x14336 matrix, 4e+06 tokens per step: Newton-Schulz FLOPs / training FLOPs = 0.0039\n7. 8192x28672 matrix, 2e+07 tokens per step: Newton-Schulz FLOPs / training FLOPs = 0.0020\nA. rank 2 skips an all-reduce\nrank 0: error: waiting 3000ms for recv operation to complete after 3 s\nrank 1: error: waiting 3000ms for recv operation to complete after 3 s\nrank 2: finished after 0 s\nrank 3: error: waiting 3000ms for send operation to complete after 3 s\nB. the same with a barrier that takes attendance\n[Rank 0]: Ranks 2 failed to pass monitoredBarrier in 2000 ms\nC. two ranks, different order, checks switched on\nrank 0: Detected mismatch between collectives on ranks. Rank 0 is running collective: CollectiveFingerPrint(SequenceNumber=0, OpType=ALL\nrank 1: Detected mismatch between collectives on ranks. Rank 1 is running collective: CollectiveFingerPrint(SequenceNumber=0, OpType=BRO\nD. the same without checks\n\nSTOPPED AFTER THE TIME LIMIT\nrank 1: [/pytorch/third_party/gloo/gloo/transport/tcp/pair.cc:544] Connection closed by peer [127.0.0.1]:63149\n\nSTOPPED AFTER THE TIME LIMIT\nring all-reduce correct: True | elements sent per rank 14000 vs 2(N-1)/N*n = 14000\nzero1: max |param - DDP| = 0.0e+00; optimizer elems/rank 4275 vs DDP 17100; elements sent per step 8550 vs DDP 8550\nzero3: max |param - DDP| = 0.0e+00; optimizer elems/rank 4275 vs DDP 17100; elements sent per step 8550 vs DDP 8550\nZeRO-3 would add one more all-gather in backward: 12825 elements per step per rank (1.5x DDP)\ninter-node 200 Gb/s: T_loc >= 4,000 tokens per GPU per step\nNVLink 300 GB/s: T_loc >= 333 tokens per GPU per step\nH100-class, 400 Gb/s: T_loc >= 5,333 tokens per GPU per step\nQ1 NVLink ring over 8 GPUs: 54 ms; inter-node stage over 64 nodes: 69 ms\nQ2 ring latency term 10.23 ms, tree latency term 0.10 ms\nQ3 ring all-reduce error: 4.440892098500626e-16  elements sent per rank / n: 1.5  2(p-1)/p = 1.5\nQ3 ZeRO-3 vs DDP traffic: 1.5\nQ6 error feedback=False: w[3] after 5000 steps = 0.9752 (optimum 0)\nQ6 error feedback=True: w[3] after 5000 steps = 0.0069 (optimum 0)\nall small calculations of this chapter: passed\n",
    "stderr_tail": ""
   }
  },

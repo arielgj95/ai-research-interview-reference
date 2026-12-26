@@ -44,7 +44,7 @@ Latest selected-run interpreter: `/home/agjaci-iit.local/miniconda3/envs/ss/bin/
 | 38-gpu-architecture-cuda.md | 15 | 0 | pass | 2.5 |
 | 39-ml-kernels-cuda-triton.md | 15 | 0 | pass | 7.2 |
 | 40-training-memory-mixed-precision.md | 26 | 0 | pass | 70.1 |
-| 41-data-parallelism-zero-fsdp.md | 5 | 0 | pass | 1.4 |
+| 41-data-parallelism-zero-fsdp.md | 20 | 1 | pass | 80.2 |
 | 42-tensor-pipeline-context-expert-parallelism.md | 5 | 0 | pass | 1.0 |
 | 43-large-scale-training-practice.md | 5 | 0 | pass | 8.0 |
 | 44-inference-serving.md | 8 | 0 | pass | 23.4 |
