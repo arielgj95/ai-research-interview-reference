@@ -4627,52 +4627,106 @@
  },
  {
   "file": "chapters/39-ml-kernels-cuda-triton.md",
-  "python_fences": 6,
+  "python_fences": 15,
   "interpreter": "/home/agjaci-iit.local/miniconda3/envs/ss/bin/python",
-  "python_code_sha256": "2ea01e35663c80c4cb85772e6484b191b262de223ad608b73787c7812804f428",
+  "python_code_sha256": "0df65460d3bef82430ac7833f8d285f253fe805c6cd8695b4bfee375d583c636",
   "execution": {
    "status": "pass",
-   "seconds": 1.7,
+   "seconds": 7.2,
    "blocks": [
     {
      "block": 1,
      "status": "pass",
      "seconds": 0.05,
-     "stdout": ""
+     "stdout": "scores\n [[0 1 1 2]\n [1 0 1 0]\n [1 1 2 2]\n [0 2 2 4]]\nfirst output column: [3.     2.3333 2.8333 3.4   ]  numbers moved: 96\ntiles of 1: numbers moved 80\n  row 3, keys [0 1]: m = 2, l = 1.25, first weighted value = 2.25\n  row 3, keys [2 3]: m = 4, l = 1.5625, first weighted value = 5.3125\ntiles of 2: numbers moved 48\ntiles of 4: numbers moved 32\ncausal, tiles of 2: numbers moved 40  output [1.     1.3333 2.25   3.4   ]\n"
     },
     {
      "block": 2,
      "status": "pass",
-     "seconds": 1.29,
-     "stdout": "1. M=  8192: B_r=  64, HBM elements   2228224, formula 2Nd+2N^2d/B_r =   2228224, ~4N^2d^2/M =   2097152; naive S and P traffic 4N^2 = 4194304; max error 3.9e-16\n1. M= 32768: B_r= 256, HBM elements    655360, formula 2Nd+2N^2d/B_r =    655360, ~4N^2d^2/M =    524288; naive S and P traffic 4N^2 = 4194304; max error 3.9e-16\n1. M=131072: B_r=1024, HBM elements    262144, formula 2Nd+2N^2d/B_r =    262144, ~4N^2d^2/M =    131072; naive S and P traffic 4N^2 = 4194304; max error 3.9e-16\n1. causal: error 6.7e-16, K/V traffic ratio causal/full 0.625\n2. tiled backward, causal=False: max |dQ|, |dK|, |dV| errors vs autograd 1.4e-15\n2. tiled backward, causal=True: max |dQ|, |dK|, |dV| errors vs autograd 2.0e-15\n3. degree-3 polynomial 2^x: max relative error 8.7e-05 in float32 (bf16 half-ulp 2.0e-03); after bf16 rounding equal to correctly rounded 2^x on 99.0%, within 1 bf16 ulp on 100.0%\n4. random scores           , tau=  0:   8 rescales over 128 blocks, max error 1.5e-16\n4. random scores           , tau=  8:   1 rescales over 128 blocks, max error 5.6e-17\n4. slowly increasing scores, tau=  0: 128 rescales over 128 blocks, max error 2.1e-17\n4. slowly increasing scores, tau=  8:   5 rescales over 128 blocks, max error 3.8e-17\n4. i.i.d. scores, mean rescales over 300 rows: tau=0 5.40 (expected number of records among 128 block maxima H_128 = 5.43), tau=8 1.00\n5. QK^T in E4M3 with outlier channels: relative RMS error 0.0232 plain, 0.0062 with Hadamard (ratio 3.7); row max/RMS 8.6 -> 1.8; rotation exact in float64: 5.1e-11\n"
+     "seconds": 0.01,
+     "stdout": ""
     },
     {
      "block": 3,
      "status": "pass",
-     "seconds": 0.04,
-     "stdout": "Triton laboratory skipped: no CUDA device\n"
+     "seconds": 1.65,
+     "stdout": "1. M=  8192: B_r=  64, HBM elements   2228224, formula 2Nd+2N^2d/B_r =   2228224, ~4N^2d^2/M =   2097152; naive S and P traffic 4N^2 = 4194304; max error 3.9e-16\n1. M= 32768: B_r= 256, HBM elements    655360, formula 2Nd+2N^2d/B_r =    655360, ~4N^2d^2/M =    524288; naive S and P traffic 4N^2 = 4194304; max error 3.9e-16\n1. M=131072: B_r=1024, HBM elements    262144, formula 2Nd+2N^2d/B_r =    262144, ~4N^2d^2/M =    131072; naive S and P traffic 4N^2 = 4194304; max error 3.9e-16\n1. causal: error 5.6e-16, K/V traffic ratio causal/full 0.625\n2. tiled backward, causal=False: max |dQ|, |dK|, |dV| errors vs autograd 1.4e-15\n2. tiled backward, causal=True: max |dQ|, |dK|, |dV| errors vs autograd 3.6e-15\n3. degree-3 polynomial 2^x: max relative error 8.7e-05 in float32 (bf16 half-ulp 2.0e-03); after bf16 rounding equal to correctly rounded 2^x on 99.0%, within 1 bf16 ulp on 100.0%\n4. random scores           , tau=  0:   8 rescales over 128 blocks, max error 1.7e-17\n4. random scores           , tau=  8:   1 rescales over 128 blocks, max error 9.7e-17\n4. slowly increasing scores, tau=  0: 128 rescales over 128 blocks, max error 1.6e-17\n4. slowly increasing scores, tau=  8:   5 rescales over 128 blocks, max error 3.1e-17\n4. i.i.d. scores, mean rescales over 300 rows: tau=0 5.40 (expected number of records among 128 block maxima H_128 = 5.43), tau=8 1.00\n5. QK^T in E4M3 with outlier channels: relative RMS error 0.0232 plain, 0.0062 with Hadamard (ratio 3.7); row max/RMS 8.6 -> 1.8; rotation exact in float64: 5.8e-11\n"
     },
     {
      "block": 4,
      "status": "pass",
-     "seconds": 0.0,
-     "stdout": "Triton flash-attention laboratory skipped: no CUDA device\n"
+     "seconds": 0.04,
+     "stdout": "y      largest difference from autograd 4.4e-14\ndx     largest difference from autograd 2.3e-14\ndgamma largest difference from autograd 9.1e-14\ndbeta  largest difference from autograd 1.8e-15\nmean of squares minus square of mean   relative error 2.1e-03\nWelford, one pass                      relative error 1.0e-06\ntwo passes                             relative error 8.9e-09\n"
     },
     {
      "block": 5,
      "status": "pass",
-     "seconds": 0.16,
-     "stdout": "1. chunked CE, filter threshold 0.0e+00: loss error 0.0e+00, gradient relative error 4.1e-15, blocks skipped 0%\n1. chunked CE, filter threshold 2.4e-04: loss error 0.0e+00, gradient relative error 1.1e-03, blocks skipped 73%\n1. logits held at once: 131,072 values per chunk instead of 2,097,152; for 16,384 tokens and V = 128,000 in fp32: 7.8 GiB unchunked\n2. AdamW moves 28 bytes and ~15 FLOPs per parameter (intensity 0.54 FLOP/B); 7e9 parameters at 3.35 TB/s: 59 ms unsharded, 0.91 ms sharded over 64 ranks\n2. launch overhead of one kernel per tensor for 1,000 tensors x 3 kernels at 5 us: 15 ms; a multi-tensor kernel: tens of launches\n3. uniform router: loads 213..293 (mean 256); capacity 320: rows computed 20480, dropped 0 (0.0%), wasted 20.0%; dropless with tiles of 128: rows 20096, wasted 18.5%\n3. skewed router: loads 25..867 (mean 256); capacity 320: rows computed 20480, dropped 2916 (17.8%), wasted 34.2%; dropless with tiles of 128: rows 19840, wasted 17.4%\n4. 16-byte chunk column read: 8-way plain, 1-way swizzled; swizzled layout is a bijection on 512 offsets\n4. thread-value layout covers the 512-element tile exactly once: True; thread 3, value 5 -> offset 53\n5. causal              : blocks computed 36/64 (56%), partial 8; allowed pairs 50%; max error 6.7e-16\n5. causal, window 256  : blocks computed 21/64 (33%), partial 14; allowed pairs 22%; max error 6.7e-16\n5. causal, documents   : blocks computed 18/64 (28%), partial 18; allowed pairs 11%; max error 6.7e-16\n"
+     "seconds": 0.0,
+     "stdout": "by hand: -5 -5  real value -0.625\n 1 scale(s) per row: 4.031 bits per weight, error of the product 0.473\n 4 scale(s) per row: 4.125 bits per weight, error of the product 0.233\n16 scale(s) per row: 4.500 bits per weight, error of the product 0.147\nINT8 products up to length 133144\n"
     },
     {
      "block": 6,
+     "status": "pass",
+     "seconds": 0.06,
+     "stdout": "Triton kernels can run here: True\n"
+    },
+    {
+     "block": 7,
+     "status": "pass",
+     "seconds": 2.51,
+     "stdout": "add: True\nsoftmax max error: 4.76837158203125e-07\nlayernorm max error: 9.1552734375e-05\nmatmul+GELU max relative error: 0.0003923385520465672\nfused Triton matmul+GELU 60.0 TFLOP/s; cuBLAS matmul then GELU 54.8 TFLOP/s\n"
+    },
+    {
+     "block": 8,
+     "status": "pass",
+     "seconds": 0.66,
+     "stdout": "Triton flash attention max error vs fp32 reference: 0.0009245872497558594\npeak extra memory at S=8192: tiled 16 MiB, naive 8192 MiB\n"
+    },
+    {
+     "block": 9,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": ""
+    },
+    {
+     "block": 10,
+     "status": "pass",
+     "seconds": 1.7,
+     "stdout": "65 True relative errors of O, dQ, dK, dV: 2.3e-04 2.5e-04 2.5e-04 1.9e-04\n300 False relative errors of O, dQ, dK, dV: 2.7e-04 2.2e-04 2.1e-04 2.1e-04\n1000 True relative errors of O, dQ, dK, dV: 2.5e-04 2.4e-04 2.3e-04 2.0e-04\n"
+    },
+    {
+     "block": 11,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": ""
+    },
+    {
+     "block": 12,
+     "status": "pass",
+     "seconds": 0.15,
+     "stdout": "1. chunked CE, filter threshold 0.0e+00: loss error 4.4e-16, gradient relative error 4.1e-15, blocks skipped 0%\n1. chunked CE, filter threshold 2.4e-04: loss error 4.4e-16, gradient relative error 1.1e-03, blocks skipped 73%\n1. logits held at once: 131,072 values per chunk instead of 2,097,152; for 16,384 tokens and V = 128,000 in fp32: 7.8 GiB unchunked\n2. AdamW moves 28 bytes and ~15 FLOPs per parameter (intensity 0.54 FLOP/B); 7e9 parameters at 3.35 TB/s: 59 ms unsharded, 0.91 ms sharded over 64 ranks\n2. launch overhead of one kernel per tensor for 1,000 tensors x 3 kernels at 5 us: 15 ms; a multi-tensor kernel: tens of launches\n3. uniform router: loads 213..293 (mean 256); capacity 320: rows computed 20480, dropped 0 (0.0%), wasted 20.0%; dropless with tiles of 128: rows 20096, wasted 18.5%\n3. skewed router: loads 25..867 (mean 256); capacity 320: rows computed 20480, dropped 2916 (17.8%), wasted 34.2%; dropless with tiles of 128: rows 19840, wasted 17.4%\n4. 16-byte chunk column read: 8-way plain, 1-way swizzled; swizzled layout is a bijection on 512 offsets\n4. thread-value layout covers the 512-element tile exactly once: True; thread 3, value 5 -> offset 53\n5. causal              : blocks computed 36/64 (56%), partial 8; allowed pairs 50%; max error 6.7e-16\n5. causal, window 256  : blocks computed 21/64 (33%), partial 14; allowed pairs 22%; max error 6.7e-16\n5. causal, documents   : blocks computed 18/64 (28%), partial 18; allowed pairs 11%; max error 6.7e-16\n"
+    },
+    {
+     "block": 13,
+     "status": "pass",
+     "seconds": 0.01,
+     "stdout": "planted mistake          one tile  constant input  two full tiles  causal  causal, N=33\nnone                     -         -               -               -       -           \nsum not rescaled         -         -               found           found   found       \nvalues not rescaled      -         -               found           found   found       \nscale forgotten          found     -               found           found   found       \nmask one too wide        -         -               -               found   found       \ndiagonal tile left out   -         -               -               found   found       \ntail dropped             -         -               -               -       found       \n"
+    },
+    {
+     "block": 14,
+     "status": "pass",
+     "seconds": 0.0,
+     "stdout": "all small calculations of this chapter: passed\n"
+    },
+    {
+     "block": 15,
      "status": "pass",
      "seconds": 0.0,
      "stdout": "Q1 merged vs full attention: 8.326672684688674e-17\nQ2 d^2/M: 0.328\nQ3 n=1024, T=32: naive loads 2.15e+09, tiled 6.71e+07, reduction 32x\nQ3 n=4096, T=64: naive loads 1.37e+11, tiled 2.15e+09, reduction 64x\nQ3 tiled vs direct: 1.7763568394002505e-14\n"
     }
    ],
    "fragments": 0,
-   "stdout_tail": " formula 2Nd+2N^2d/B_r =    262144, ~4N^2d^2/M =    131072; naive S and P traffic 4N^2 = 4194304; max error 3.9e-16\n1. causal: error 6.7e-16, K/V traffic ratio causal/full 0.625\n2. tiled backward, causal=False: max |dQ|, |dK|, |dV| errors vs autograd 1.4e-15\n2. tiled backward, causal=True: max |dQ|, |dK|, |dV| errors vs autograd 2.0e-15\n3. degree-3 polynomial 2^x: max relative error 8.7e-05 in float32 (bf16 half-ulp 2.0e-03); after bf16 rounding equal to correctly rounded 2^x on 99.0%, within 1 bf16 ulp on 100.0%\n4. random scores           , tau=  0:   8 rescales over 128 blocks, max error 1.5e-16\n4. random scores           , tau=  8:   1 rescales over 128 blocks, max error 5.6e-17\n4. slowly increasing scores, tau=  0: 128 rescales over 128 blocks, max error 2.1e-17\n4. slowly increasing scores, tau=  8:   5 rescales over 128 blocks, max error 3.8e-17\n4. i.i.d. scores, mean rescales over 300 rows: tau=0 5.40 (expected number of records among 128 block maxima H_128 = 5.43), tau=8 1.00\n5. QK^T in E4M3 with outlier channels: relative RMS error 0.0232 plain, 0.0062 with Hadamard (ratio 3.7); row max/RMS 8.6 -> 1.8; rotation exact in float64: 5.1e-11\nTriton laboratory skipped: no CUDA device\nTriton flash-attention laboratory skipped: no CUDA device\n1. chunked CE, filter threshold 0.0e+00: loss error 0.0e+00, gradient relative error 4.1e-15, blocks skipped 0%\n1. chunked CE, filter threshold 2.4e-04: loss error 0.0e+00, gradient relative error 1.1e-03, blocks skipped 73%\n1. logits held at once: 131,072 values per chunk instead of 2,097,152; for 16,384 tokens and V = 128,000 in fp32: 7.8 GiB unchunked\n2. AdamW moves 28 bytes and ~15 FLOPs per parameter (intensity 0.54 FLOP/B); 7e9 parameters at 3.35 TB/s: 59 ms unsharded, 0.91 ms sharded over 64 ranks\n2. launch overhead of one kernel per tensor for 1,000 tensors x 3 kernels at 5 us: 15 ms; a multi-tensor kernel: tens of launches\n3. uniform router: loads 213..293 (mean 256); capacity 320: rows computed 20480, dropped 0 (0.0%), wasted 20.0%; dropless with tiles of 128: rows 20096, wasted 18.5%\n3. skewed router: loads 25..867 (mean 256); capacity 320: rows computed 20480, dropped 2916 (17.8%), wasted 34.2%; dropless with tiles of 128: rows 19840, wasted 17.4%\n4. 16-byte chunk column read: 8-way plain, 1-way swizzled; swizzled layout is a bijection on 512 offsets\n4. thread-value layout covers the 512-element tile exactly once: True; thread 3, value 5 -> offset 53\n5. causal              : blocks computed 36/64 (56%), partial 8; allowed pairs 50%; max error 6.7e-16\n5. causal, window 256  : blocks computed 21/64 (33%), partial 14; allowed pairs 22%; max error 6.7e-16\n5. causal, documents   : blocks computed 18/64 (28%), partial 18; allowed pairs 11%; max error 6.7e-16\nQ1 merged vs full attention: 8.326672684688674e-17\nQ2 d^2/M: 0.328\nQ3 n=1024, T=32: naive loads 2.15e+09, tiled 6.71e+07, reduction 32x\nQ3 n=4096, T=64: naive loads 1.37e+11, tiled 2.15e+09, reduction 64x\nQ3 tiled vs direct: 1.7763568394002505e-14\n",
+   "stdout_tail": "error: 9.1552734375e-05\nmatmul+GELU max relative error: 0.0003923385520465672\nfused Triton matmul+GELU 60.0 TFLOP/s; cuBLAS matmul then GELU 54.8 TFLOP/s\nTriton flash attention max error vs fp32 reference: 0.0009245872497558594\npeak extra memory at S=8192: tiled 16 MiB, naive 8192 MiB\n65 True relative errors of O, dQ, dK, dV: 2.3e-04 2.5e-04 2.5e-04 1.9e-04\n300 False relative errors of O, dQ, dK, dV: 2.7e-04 2.2e-04 2.1e-04 2.1e-04\n1000 True relative errors of O, dQ, dK, dV: 2.5e-04 2.4e-04 2.3e-04 2.0e-04\n1. chunked CE, filter threshold 0.0e+00: loss error 4.4e-16, gradient relative error 4.1e-15, blocks skipped 0%\n1. chunked CE, filter threshold 2.4e-04: loss error 4.4e-16, gradient relative error 1.1e-03, blocks skipped 73%\n1. logits held at once: 131,072 values per chunk instead of 2,097,152; for 16,384 tokens and V = 128,000 in fp32: 7.8 GiB unchunked\n2. AdamW moves 28 bytes and ~15 FLOPs per parameter (intensity 0.54 FLOP/B); 7e9 parameters at 3.35 TB/s: 59 ms unsharded, 0.91 ms sharded over 64 ranks\n2. launch overhead of one kernel per tensor for 1,000 tensors x 3 kernels at 5 us: 15 ms; a multi-tensor kernel: tens of launches\n3. uniform router: loads 213..293 (mean 256); capacity 320: rows computed 20480, dropped 0 (0.0%), wasted 20.0%; dropless with tiles of 128: rows 20096, wasted 18.5%\n3. skewed router: loads 25..867 (mean 256); capacity 320: rows computed 20480, dropped 2916 (17.8%), wasted 34.2%; dropless with tiles of 128: rows 19840, wasted 17.4%\n4. 16-byte chunk column read: 8-way plain, 1-way swizzled; swizzled layout is a bijection on 512 offsets\n4. thread-value layout covers the 512-element tile exactly once: True; thread 3, value 5 -> offset 53\n5. causal              : blocks computed 36/64 (56%), partial 8; allowed pairs 50%; max error 6.7e-16\n5. causal, window 256  : blocks computed 21/64 (33%), partial 14; allowed pairs 22%; max error 6.7e-16\n5. causal, documents   : blocks computed 18/64 (28%), partial 18; allowed pairs 11%; max error 6.7e-16\nplanted mistake          one tile  constant input  two full tiles  causal  causal, N=33\nnone                     -         -               -               -       -           \nsum not rescaled         -         -               found           found   found       \nvalues not rescaled      -         -               found           found   found       \nscale forgotten          found     -               found           found   found       \nmask one too wide        -         -               -               found   found       \ndiagonal tile left out   -         -               -               found   found       \ntail dropped             -         -               -               -       found       \nall small calculations of this chapter: passed\nQ1 merged vs full attention: 8.326672684688674e-17\nQ2 d^2/M: 0.328\nQ3 n=1024, T=32: naive loads 2.15e+09, tiled 6.71e+07, reduction 32x\nQ3 n=4096, T=64: naive loads 1.37e+11, tiled 2.15e+09, reduction 64x\nQ3 tiled vs direct: 1.7763568394002505e-14\n",
    "stderr_tail": ""
   }
  },
